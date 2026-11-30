@@ -1,3 +1,9 @@
+## [2.1.191](https://github.com/craftandculture/Craft-Culture/compare/v2.1.190...v2.1.191) (2026-11-30)
+
+### Bug Fixes
+
+* PCO order pages show AED at the rate saved on the order, to two decimals ([2d676cf](https://github.com/craftandculture/Craft-Culture/commit/2d676cf0e2dbf77aef5c26cbc0cab36949bd840d))
+
 ## [2.1.190](https://github.com/craftandculture/Craft-Culture/compare/v2.1.189...v2.1.190) (2026-11-28)
 
 ### Bug Fixes
