@@ -70,8 +70,8 @@ const formatPrice = (amount: number, currency: Currency) => {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(amount);
 };
 
@@ -553,9 +553,8 @@ const DistributorOrderDetailPage = () => {
     !!order.distributor?.requiresOrderSku &&
     !order.distributorSku;
 
-  // Calculate exchange rate for AED conversion (use actual rate if available, otherwise default)
-  // At the fixed peg; the stored ratio carried 3.67 on orders totalled before 28 Oct 2026
-  const usdToAedRate = USD_TO_AED;
+  // The rate saved on the order, so AED matches its proforma and the partner invoice
+  const usdToAedRate = Number(order.usdToAedRate) || USD_TO_AED;
 
   /**
    * Convert amount to selected currency

@@ -499,9 +499,8 @@ const PrivateOrderDetailPage = () => {
     );
   }
 
-  // Calculate exchange rate for AED conversion (use actual rate if available, otherwise default)
-  // At the fixed peg; the stored ratio carried 3.67 on orders totalled before 28 Oct 2026
-  const usdToAedRate = USD_TO_AED;
+  // The rate saved on the order, so AED matches its proforma and the partner invoice
+  const usdToAedRate = Number(order.usdToAedRate) || USD_TO_AED;
 
   /**
    * Convert amount to selected currency
@@ -665,7 +664,7 @@ const PrivateOrderDetailPage = () => {
             tier={order.subscriptionTier}
             caseSize={order.subscriptionCaseSize}
             variant={order.subscriptionVariant}
-            clientTotalAed={order.totalUsd != null ? Number(order.totalUsd) * USD_TO_AED : null}
+            clientTotalAed={order.totalUsd != null ? Number(order.totalUsd) * usdToAedRate : null}
           />
         )}
 
