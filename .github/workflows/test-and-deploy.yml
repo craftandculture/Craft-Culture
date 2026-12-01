@@ -93,47 +93,10 @@ jobs:
       # seven minutes behind main, every release was overtaken by the next
       # push and skipped.
 
-  trigger-deploy:
-    needs: [check]
-    runs-on: ubuntu-latest
-    environment: production
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: 'pnpm'
-          cache-dependency-path: 'pnpm-lock.yaml'
-
-      - name: Install Dependencies
-        run: pnpm install
-
-      - name: Deploy Trigger.dev
-        working-directory: apps/web
-        env:
-          VERCEL_ACCESS_TOKEN: ${{ secrets.VERCEL_ACCESS_TOKEN }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          TRIGGER_ACCESS_TOKEN: ${{ secrets.TRIGGER_ACCESS_TOKEN }}
-        # On failure the CLI's last lines are raised as an annotation: logs
-        # are hidden from anyone not signed in to GitHub, annotations are not,
-        # and a deploy that fails where nobody can read why stays broken.
-        run: |
-          set -o pipefail
-          if ! pnpm trigger:deploy 2>&1 | tee deploy.log; then
-            msg=$(tail -40 deploy.log \
-              | sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' \
-              | grep -vE '^[[:space:]│◒◐◓◑]*$' \
-              | tail -12 \
-              | awk '{printf "%s%%0A", $0}')
-            echo "::error title=Trigger.dev deploy failed::${msg}"
-            exit 1
-          fi
+  # No Trigger.dev deploy. Trigger.dev was switched off on 27 Oct 2026 and its
+  # jobs moved to Vercel crons (apps/web/vercel.json), but this job kept
+  # redeploying it, and every deploy brought its schedules back. Its Zoho
+  # sales-order sync then ran every 2 minutes next to the Vercel one and used
+  # the whole 12,500 daily Zoho API allowance (found 1 Dec 2026). To deploy
+  # Trigger.dev again on purpose, run `pnpm trigger:deploy` from apps/web, and
+  # pause or remove the duplicate schedules first.
