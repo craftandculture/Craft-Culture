@@ -9,6 +9,8 @@ export interface StockPricingRaw extends PricingManagerRowInput {
   lotLandedCost?: number | string | null;
   /** The newest lot's cost is its own invoice line, not a stand-in */
   lotOwnLine?: boolean | null;
+  /** The owner sells on commission: their typed import wins over the invoice */
+  ownerOnCommission?: boolean | null;
 }
 
 const toNumber = (value: number | string | null | undefined) =>
@@ -39,6 +41,7 @@ const stockPricingInput = <T extends StockPricingRaw>(raw: T) => {
     lotProductCost: toNumber(raw.lotProductCost),
     lotLandedCost: toNumber(raw.lotLandedCost),
     lotOwnLine: raw.lotOwnLine ?? null,
+    ownerOnCommission: raw.ownerOnCommission ?? null,
   });
 
   return {

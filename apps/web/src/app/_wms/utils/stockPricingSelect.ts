@@ -41,6 +41,16 @@ const stockPricingSelect = {
   lotOwnLine: sql<
     boolean | null
   >`(array_agg(ship.own_line ORDER BY ${wmsStock.receivedAt} DESC NULLS LAST))[1]`,
+  /*
+    The owner sells on commission (Alain: paid a share of each sale price,
+    cons_owners.payout_rule 'invoice_share'). Their supplier invoice is what
+    they paid for their cellar years ago, not a cost to us, so a typed import
+    price wins over it and the cell stays editable.
+  */
+  ownerOnCommission: sql<boolean | null>`bool_or(${wmsStock.ownerId} IN (
+    SELECT co.partner_id FROM cons_owners co
+    WHERE co.payout_rule = 'invoice_share' AND co.partner_id IS NOT NULL
+  ))`,
   category: sql<string | null>`MAX(${wmsStock.category})`,
   /* 1 when Craft & Culture owns the stock: the $22.50 wine logistics fallback */
   isCraftCulture: sql<number>`MAX(CASE WHEN ${wmsStock.ownerName} ILIKE '%craft%culture%' THEN 1 ELSE 0 END)::int`,

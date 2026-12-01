@@ -11,6 +11,7 @@ import lotInvoiceCost from '../utils/lotInvoiceCost';
 import lotShipmentCost from '../utils/lotShipmentCost';
 import lwinPakKey from '../utils/lwinPakKey';
 import pakKeyOf from '../utils/pakKeyOf';
+import stockPricingSelect from '../utils/stockPricingSelect';
 import writeProductPricing from '../utils/writeProductPricing';
 
 /**
@@ -63,6 +64,7 @@ const adminSetImportPrice = adminProcedure
           ownerId: wmsStock.ownerId,
           ownLine: sql<boolean | null>`(array_agg(ship.own_line ORDER BY (${wmsStock.quantityCases} > 0) DESC, ${wmsStock.receivedAt} DESC NULLS LAST))[1]`,
           productCost: sql<number | null>`(array_agg(ship.product_cost ORDER BY (${wmsStock.quantityCases} > 0) DESC, ${wmsStock.receivedAt} DESC NULLS LAST))[1]`,
+          ownerOnCommission: stockPricingSelect.ownerOnCommission,
           shipmentNumber: sql<string | null>`(
             SELECT ls.shipment_number FROM logistics_shipments ls
             WHERE ls.id = (array_agg(ship.shipment_id ORDER BY (${wmsStock.quantityCases} > 0) DESC, ${wmsStock.receivedAt} DESC NULLS LAST))[1]
@@ -79,8 +81,11 @@ const adminSetImportPrice = adminProcedure
         )
         .groupBy(wmsStock.ownerId);
 
+      /* An owner on commission prices from their typed import, so is never refused */
       const invoiced = holders.filter(
-        (h) => lotInvoiceCost({ ownLine: h.ownLine, productCost: h.productCost }) != null,
+        (h) =>
+          !h.ownerOnCommission &&
+          lotInvoiceCost({ ownLine: h.ownLine, productCost: h.productCost }) != null,
       );
 
       if (holders.length > 0 && invoiced.length === holders.length) {
