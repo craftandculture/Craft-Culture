@@ -1,3 +1,9 @@
+## [2.1.193](https://github.com/craftandculture/Craft-Culture/compare/v2.1.192...v2.1.193) (2026-12-01)
+
+### Bug Fixes
+
+* **distribution:** an owner confirmed by hand is named on the statement even when they hold nothing in the warehouse ([2d1726e](https://github.com/craftandculture/Craft-Culture/commit/2d1726e6559217149ba7497f36145aa3b282b776))
+
 ## [2.1.192](https://github.com/craftandculture/Craft-Culture/compare/v2.1.191...v2.1.192) (2026-12-01)
 
 ### Bug Fixes
