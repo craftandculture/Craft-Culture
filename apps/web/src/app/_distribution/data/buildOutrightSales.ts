@@ -548,7 +548,10 @@ const buildOutrightSales = async (month: string) => {
 
   for (const row of split) {
     const key = keyOf(row);
-    const ownerName = row.ownerId ? (nameOf.get(row.ownerId) ?? null) : null;
+    /* An owner confirmed by hand may hold nothing in the warehouse (Cult, INV-540) */
+    const ownerName = row.ownerId
+      ? (nameOf.get(row.ownerId) ?? partnerOf.get(row.ownerId)?.name ?? null)
+      : null;
 
     /*
       A brand C&C distributes is paid at its agreed cost wherever it sold,
