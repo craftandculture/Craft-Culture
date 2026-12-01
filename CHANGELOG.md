@@ -1,3 +1,9 @@
+## [2.1.195](https://github.com/craftandculture/Craft-Culture/compare/v2.1.194...v2.1.195) (2026-12-01)
+
+### Bug Fixes
+
+* stop CI redeploying Trigger.dev, whose old 2-minute Zoho order sync used up the daily Zoho API allowance ([c75dda7](https://github.com/craftandculture/Craft-Culture/commit/c75dda78f60af04a52f3df81fdbe222601fe6e94))
+
 ## [2.1.194](https://github.com/craftandculture/Craft-Culture/compare/v2.1.193...v2.1.194) (2026-12-01)
 
 ### Bug Fixes
