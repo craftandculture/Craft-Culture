@@ -7,6 +7,7 @@ import { adminProcedure } from '@/lib/trpc/procedures';
 
 import buildMonthSettlement from '../data/buildMonthSettlement';
 import buildOutrightSales from '../data/buildOutrightSales';
+import getFreightRecoveries from '../data/getFreightRecoveries';
 
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -195,9 +196,27 @@ const adminExportSettlement = adminProcedure
       );
     }
 
+    /* Freight recovered from an owner (Alain), with what is still to recover */
+    const recoveries = input.forOutlet
+      ? new Map<string, { amount: number; left: number }>()
+      : await getFreightRecoveries(input.month, outright.lines);
+    let recovered = 0;
+
+    if (recoveries.size > 0) {
+      payouts.push([], ['FREIGHT RECOVERY'], ['Owner', 'Recovered this month ($)', 'Still to recover ($)']);
+
+      for (const [partnerId, recovery] of recoveries) {
+        const name =
+          outright.lines.find((line) => line.ownerPartnerId === partnerId)?.ownerName ?? 'Owner';
+
+        payouts.push([name, -recovery.amount, recovery.left]);
+        recovered += recovery.amount;
+      }
+    }
+
     payouts.push(
       [],
-      ['TOTAL OWED TO OWNERS', null, null, null, null, Math.round((settlement.totals.dueToOwners + outrightOwed) * 100) / 100, null],
+      ['TOTAL OWED TO OWNERS', null, null, null, null, Math.round((settlement.totals.dueToOwners + outrightOwed - recovered) * 100) / 100, null],
     );
 
     /* Margin */

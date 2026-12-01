@@ -5116,6 +5116,38 @@ const runMigrations = async () => {
     );
     console.log('✅ private_client_orders.partner_reference ready');
 
+    /*
+      November statements (Sophie, 1 Dec 2026). A flat logistics amount on top
+      of an import-only owner's price, from a month (Strasky: $20/btl from
+      November); a cap on freight recovered, now its own statement line
+      (Alain: $1,087.50); and a cost per bottle set by hand with an owner
+      confirmed on an outright line (Cult's INV-540, which the warehouse never
+      held).
+    */
+    for (const statement of [
+      `ALTER TABLE "cons_owners" ADD COLUMN IF NOT EXISTS "payout_logistics_per_bottle" double precision`,
+      `ALTER TABLE "cons_owners" ADD COLUMN IF NOT EXISTS "payout_logistics_from" date`,
+      `ALTER TABLE "cons_owners" ADD COLUMN IF NOT EXISTS "freight_recovery_total" double precision`,
+      `ALTER TABLE "cons_outright_owners" ADD COLUMN IF NOT EXISTS "cost_per_bottle" double precision`,
+      `ALTER TABLE "cons_outright_owners" ADD COLUMN IF NOT EXISTS "cost_note" text`,
+    ]) {
+      await client.unsafe(statement);
+    }
+    console.log('✅ November statement columns ready');
+
+    await dataFix('Strasky $20 logistics and Alain freight recovery from Nov 2026', async () => {
+      await client`
+        UPDATE "cons_owners"
+        SET "payout_logistics_per_bottle" = 20, "payout_logistics_from" = '2026-11-01'
+        WHERE "slug" = 'philipp-strasky'
+      `;
+      await client`
+        UPDATE "cons_owners"
+        SET "freight_recovery_from" = '2026-11-01', "freight_recovery_total" = 1087.50
+        WHERE "slug" = 'alain-brahamcha'
+      `;
+    });
+
     await client.end();
     process.exit(0);
   } catch (error) {

@@ -10,6 +10,7 @@ import logger from '@/utils/logger';
 
 import buildMonthSettlement from '../data/buildMonthSettlement';
 import buildOutrightSales from '../data/buildOutrightSales';
+import getFreightRecoveries from '../data/getFreightRecoveries';
 import assertMonthOpen from '../utils/assertMonthOpen';
 import tableReady from '../utils/tableReady';
 
@@ -227,6 +228,21 @@ const adminApproveMonth = adminProcedure
       });
       entry.total += line.owed;
       billOwners.set(line.ownerPartnerId, entry);
+    }
+
+    /* Freight recovered from the owner this month, as on their statement */
+    for (const [partnerId, recovery] of await getFreightRecoveries(input.month, outright.lines)) {
+      const entry = billOwners.get(partnerId);
+
+      if (!entry) continue;
+
+      entry.lines.push({
+        name: 'Freight recovery',
+        description: `Recovered on this month's sales; $${recovery.left.toFixed(2)} still to recover`,
+        quantity: 1,
+        rate: -recovery.amount,
+      });
+      entry.total -= recovery.amount;
     }
 
     for (const owner of billOwners.values()) {

@@ -2,6 +2,7 @@ import { client } from '@/database/client';
 
 import buildMonthSettlement from './buildMonthSettlement';
 import buildOutrightSales from './buildOutrightSales';
+import getFreightRecoveries from './getFreightRecoveries';
 import tableReady from '../utils/tableReady';
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
@@ -60,6 +61,10 @@ const buildPartnerStatements = async (input: {
       outrightOwed: number;
       /** One-off lines on the statement this month */
       adjustments: number;
+      /** Freight recovered this month, as a negative, within the cap */
+      freightRecovery: number;
+      /** Freight still to recover after this month, or null with no cap */
+      freightRecoveryLeft: number | null;
       withoutCost: number;
       toConfirm: number;
     }
@@ -79,6 +84,8 @@ const buildPartnerStatements = async (input: {
       outrightBottles: 0,
       outrightOwed: 0,
       adjustments: 0,
+      freightRecovery: 0,
+      freightRecoveryLeft: null as number | null,
       withoutCost: 0,
       toConfirm: 0,
     };
@@ -112,6 +119,18 @@ const buildPartnerStatements = async (input: {
     if (line.needsConfirm) row.toConfirm += 1;
   }
 
+  /* Freight recovered (Alain), its own line with the balance left to recover */
+  for (const [partnerId, recovery] of await getFreightRecoveries(
+    input.month,
+    outright.lines,
+  )) {
+    const line = outright.lines.find((each) => each.ownerPartnerId === partnerId);
+    const row = rowFor(partnerId, line?.ownerName ?? 'Owner');
+
+    row.freightRecovery -= recovery.amount;
+    row.freightRecoveryLeft = recovery.left;
+  }
+
   /* One-off lines, on the partner's row when it is one, else by name */
   for (const adjustment of adjustments) {
     const byName = [...partners.values()].find(
@@ -130,7 +149,10 @@ const buildPartnerStatements = async (input: {
       consignmentOwed: round2(row.consignmentOwed),
       outrightOwed: round2(row.outrightOwed),
       adjustments: round2(row.adjustments),
-      totalOwed: round2(row.consignmentOwed + row.outrightOwed + row.adjustments),
+      freightRecovery: round2(row.freightRecovery),
+      totalOwed: round2(
+        row.consignmentOwed + row.outrightOwed + row.adjustments + row.freightRecovery,
+      ),
     }))
     .sort((a, b) => b.totalOwed - a.totalOwed);
 
@@ -144,6 +166,7 @@ const buildPartnerStatements = async (input: {
       consignmentOwed: round2(rows.reduce((sum, row) => sum + row.consignmentOwed, 0)),
       outrightOwed: round2(rows.reduce((sum, row) => sum + row.outrightOwed, 0)),
       adjustments: round2(rows.reduce((sum, row) => sum + row.adjustments, 0)),
+      freightRecovery: round2(rows.reduce((sum, row) => sum + row.freightRecovery, 0)),
       totalOwed: round2(rows.reduce((sum, row) => sum + row.totalOwed, 0)),
       toConfirm: outright.lines.filter((line) => line.needsConfirm).length,
       withoutCost: rows.reduce((sum, row) => sum + row.withoutCost, 0),

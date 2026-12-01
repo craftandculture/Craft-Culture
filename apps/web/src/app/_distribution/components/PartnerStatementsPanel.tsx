@@ -39,6 +39,11 @@ const PartnerStatementsPanel = ({ outletId, month }: PartnerStatementsPanelProps
   /* The line being shared between owners, and the bottles typed for each */
   const [splitting, setSplitting] = useState<string | null>(null);
   const [splitBottles, setSplitBottles] = useState<Record<string, string>>({});
+  /* A line whose owner the warehouse never held: any partner, and a cost by hand */
+  const [owning, setOwning] = useState<string | null>(null);
+  const [ownerPick, setOwnerPick] = useState('');
+  const [ownerCost, setOwnerCost] = useState('');
+  const [ownerNote, setOwnerNote] = useState('');
 
   const statements = useQuery({
     ...api.distribution.admin.getPartnerStatements.queryOptions({
@@ -48,10 +53,16 @@ const PartnerStatementsPanel = ({ outletId, month }: PartnerStatementsPanelProps
     enabled: Boolean(outletId),
   });
 
+  const partners = useQuery({
+    ...api.partners.list.queryOptions({}),
+    enabled: owning !== null,
+  });
+
   const confirm = useMutation(
     api.distribution.admin.confirmOutrightOwner.mutationOptions({
       onSuccess: () => {
         toast.success('Owner confirmed');
+        setOwning(null);
         void queryClient.invalidateQueries({
           queryKey: api.distribution.admin.getPartnerStatements.queryKey(),
         });
@@ -106,6 +117,7 @@ const PartnerStatementsPanel = ({ outletId, month }: PartnerStatementsPanelProps
   const flagged = data?.outright.filter((line) => line.needsConfirm) ?? [];
   const shown = showAll ? (data?.outright ?? []) : flagged;
   const hasAdjustments = (data?.adjustments.length ?? 0) > 0;
+  const hasRecovery = data?.rows.some((row) => row.freightRecovery !== 0) ?? false;
   const chosenRow = data?.rows.find((row) => row.name === payee);
 
   return (
@@ -139,6 +151,9 @@ const PartnerStatementsPanel = ({ outletId, month }: PartnerStatementsPanelProps
                 {hasAdjustments ? (
                   <th className="py-1 pr-3 text-right font-medium">Adjustments</th>
                 ) : null}
+                {hasRecovery ? (
+                  <th className="py-1 pr-3 text-right font-medium">Freight recovery</th>
+                ) : null}
                 <th className="py-1 pr-3 text-right font-medium">Total owed</th>
               </tr>
             </thead>
@@ -171,6 +186,16 @@ const PartnerStatementsPanel = ({ outletId, month }: PartnerStatementsPanelProps
                       {row.adjustments ? money(row.adjustments) : ''}
                     </td>
                   ) : null}
+                  {hasRecovery ? (
+                    <td className="py-1.5 pr-3 text-right tabular-nums">
+                      {row.freightRecovery ? money(row.freightRecovery) : ''}
+                      {row.freightRecoveryLeft != null ? (
+                        <span className="text-text-muted block text-xs">
+                          {money(row.freightRecoveryLeft)} left to recover
+                        </span>
+                      ) : null}
+                    </td>
+                  ) : null}
                   <td className="py-1.5 pr-3 text-right font-medium tabular-nums">
                     {money(row.totalOwed)}
                   </td>
@@ -182,6 +207,9 @@ const PartnerStatementsPanel = ({ outletId, month }: PartnerStatementsPanelProps
                 <td className="py-1.5 pr-3 text-right tabular-nums">{money(data.totals.outrightOwed)}</td>
                 {hasAdjustments ? (
                   <td className="py-1.5 pr-3 text-right tabular-nums">{money(data.totals.adjustments)}</td>
+                ) : null}
+                {hasRecovery ? (
+                  <td className="py-1.5 pr-3 text-right tabular-nums">{money(data.totals.freightRecovery)}</td>
                 ) : null}
                 <td className="py-1.5 pr-3 text-right tabular-nums">{money(data.totals.totalOwed)}</td>
               </tr>
@@ -389,6 +417,89 @@ const PartnerStatementsPanel = ({ outletId, month }: PartnerStatementsPanelProps
                               type="button"
                               className="text-text-muted underline"
                               onClick={() => setSplitting(null)}
+                            >
+                              Cancel
+                            </button>
+                          </form>
+                        ) : null}
+                        {(line.holders.length === 0 || line.owed === null) &&
+                        !line.paidThroughPco &&
+                        line.ownerSource !== 'brand' &&
+                        owning !== line.lineId ? (
+                          <button
+                            type="button"
+                            className="text-text-muted ml-2 underline"
+                            onClick={() => {
+                              setOwnerPick(line.ownerPartnerId ?? '');
+                              setOwnerCost(line.costPerBottle != null ? String(line.costPerBottle) : '');
+                              setOwnerNote('');
+                              setOwning(line.lineId);
+                            }}
+                          >
+                            {line.holders.length === 0 ? 'Other owner' : 'Set cost'}
+                          </button>
+                        ) : null}
+                        {owning === line.lineId ? (
+                          <form
+                            className="mt-1 flex flex-wrap items-center gap-1"
+                            onSubmit={(event) => {
+                              event.preventDefault();
+                              const cost = ownerCost.trim() === '' ? undefined : Number(ownerCost);
+
+                              if (!ownerPick) {
+                                toast.error('Choose the partner whose wine it was');
+                                return;
+                              }
+
+                              if (cost !== undefined && (!Number.isFinite(cost) || cost < 0)) {
+                                toast.error('The cost per bottle is not a number');
+                                return;
+                              }
+
+                              confirm.mutate({
+                                invoiceLineId: line.lineId,
+                                ownerPartnerId: ownerPick,
+                                costPerBottle: cost,
+                                costNote: ownerNote.trim() || undefined,
+                              });
+                            }}
+                          >
+                            <select
+                              value={ownerPick}
+                              onChange={(event) => setOwnerPick(event.target.value)}
+                              className="border-border-primary rounded border px-1 py-0.5"
+                            >
+                              <option value="">Partner…</option>
+                              {(partners.data ?? []).map((partner) => (
+                                <option key={partner.id} value={partner.id}>
+                                  {partner.name}
+                                </option>
+                              ))}
+                            </select>
+                            <input
+                              value={ownerCost}
+                              onChange={(event) => setOwnerCost(event.target.value)}
+                              placeholder="$ per btl"
+                              inputMode="decimal"
+                              className="border-border-primary w-20 rounded border px-1 py-0.5 text-right"
+                            />
+                            <input
+                              value={ownerNote}
+                              onChange={(event) => setOwnerNote(event.target.value)}
+                              placeholder="Where the cost is from"
+                              className="border-border-primary w-44 rounded border px-1 py-0.5"
+                            />
+                            <button
+                              type="submit"
+                              disabled={confirm.isPending}
+                              className="rounded bg-neutral-900 px-2 py-0.5 font-medium text-white disabled:opacity-50"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              className="text-text-muted underline"
+                              onClick={() => setOwning(null)}
                             >
                               Cancel
                             </button>

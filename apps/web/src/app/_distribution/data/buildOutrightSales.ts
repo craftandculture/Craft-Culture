@@ -4,6 +4,7 @@ import { client } from '@/database/client';
 import getLotPayoutCosts from './getLotPayoutCosts';
 import getPartnerPayoutCost from './getPartnerPayoutCost';
 import canonicalWineCode from '../utils/canonicalWineCode';
+import novemberRulesReady from '../utils/novemberRulesReady';
 import paidOnReady from '../utils/paidOnReady';
 import tableReady from '../utils/tableReady';
 import wineKey from '../utils/wineKey';
@@ -65,6 +66,12 @@ export interface OutrightLine {
   basis: 'outright' | 'dispatch' | 'pco';
   /** The PCO already pays its partner for this bottle: counted, not owed again */
   paidThroughPco: string | null;
+  /**
+   * Freight to recover from the owner on this line, USD, before any cap.
+   * Shown as its own statement line rather than taken off the bottle price
+   * (Sophie, 1 Dec 2026), so the partner sees what is left to recover.
+   */
+  freightRecovery: number;
 }
 
 /**
@@ -82,6 +89,19 @@ const packOf = (code: string | null) => {
   const pack = tail ? Number(tail[1]) : 0;
 
   return pack >= 1 && pack <= 24 ? pack : 1;
+};
+
+/**
+ * The pack a line's name states, "(6x70cl)", for a code that states none.
+ * Compass Box codes (WKY-COM-700-BTL-UAE-CRI) carry no pack, while the line
+ * is a case: a case of six read as one bottle (Sophie, 1 Dec 2026: INV-505
+ * and INV-524 were 7 btl / $129.77, not 42 btl / $778.62).
+ */
+const namedPackOf = (name: string) => {
+  const found = /\b(\d{1,2})\s*x\s*\d+(?:[.,]\d+)?\s*(?:cl|ml|l)\b/i.exec(name);
+  const pack = found ? Number(found[1]) : 0;
+
+  return pack >= 2 && pack <= 24 ? pack : 1;
 };
 
 /** Squashed for comparing a client with a partner: case, spaces, punctuation */
@@ -128,6 +148,7 @@ const buildOutrightSales = async (month: string) => {
   const hasTypes = await tableReady('cons_invoice_types');
   const hasConfirms = await tableReady('cons_outright_owners');
   const hasPaidOn = await paidOnReady();
+  const hasNovemberRules = await novemberRulesReady();
 
   /*
     A City Drinks consignment invoice is owed when City Drinks sell, except to
@@ -275,8 +296,12 @@ const buildOutrightSales = async (month: string) => {
     : [];
 
   const confirmed = hasConfirms
-    ? await client<{ lineId: string; ownerId: string }[]>`
-        SELECT invoice_line_id AS "lineId", owner_partner_id AS "ownerId"
+    ? await client<
+        { lineId: string; ownerId: string; costPerBottle: number | null; costNote: string | null }[]
+      >`
+        SELECT invoice_line_id AS "lineId", owner_partner_id AS "ownerId",
+               ${hasNovemberRules ? client`cost_per_bottle::float8` : client`NULL::float8`} AS "costPerBottle",
+               ${hasNovemberRules ? client`cost_note` : client`NULL::text`} AS "costNote"
         FROM cons_outright_owners
         WHERE invoice_line_id = ANY(${rows.map((row) => row.lineId)}::uuid[])
       `
@@ -330,6 +355,12 @@ const buildOutrightSales = async (month: string) => {
 
   const nameOf = new Map(holdings.map((row) => [row.ownerId, row.ownerName]));
   const confirmedOf = new Map(confirmed.map((row) => [row.lineId, row.ownerId]));
+  /* A cost per bottle set by hand with the owner: Cult's own invoice on INV-540 */
+  const handCostOf = new Map(
+    confirmed
+      .filter((row) => row.costPerBottle !== null)
+      .map((row) => [row.lineId, { perBottle: row.costPerBottle!, note: row.costNote }]),
+  );
 
   /* Picked bottles still to be matched to invoice lines, per order and wine */
   const pickPool = new Map<string, { ownerId: string; bottles: number }[]>();
@@ -357,7 +388,12 @@ const buildOutrightSales = async (month: string) => {
     quantity as bottles, which settles it the other way.
   */
   const bottlesOf = (row: InvoiceLineRow) => {
-    const pack = packOf(row.sku);
+    const coded = packOf(row.sku);
+    /* Only a code that states no pack at all is read from the line's name */
+    const codeStatesPack =
+      /^\d{18}$/.test((row.sku ?? '').replace(/\D/g, '')) ||
+      /-\d{2}-\d{5}$/.test(row.sku ?? '');
+    const pack = codeStatesPack ? coded : namedPackOf(row.name);
 
     if (pack === 1 || /b(o?t)?tle|btl/i.test(row.unit ?? '')) return row.quantity;
 
@@ -434,6 +470,9 @@ const buildOutrightSales = async (month: string) => {
       sharePct: number | null;
       recoveryPer75: number | null;
       recoveryFrom: string | null;
+      recoveryTotal: number | null;
+      logisticsPer: number | null;
+      logisticsFrom: string | null;
       paidOn: string | null;
     }[]
   >`
@@ -442,7 +481,10 @@ const buildOutrightSales = async (month: string) => {
            ${hasRules ? client`payout_rule` : client`'landed'::text`} AS "payoutRule",
            ${hasRules ? client`payout_share_pct::float8` : client`NULL::float8`} AS "sharePct",
            ${hasRules ? client`freight_recovery_per_75cl::float8` : client`NULL::float8`} AS "recoveryPer75",
-           ${hasRules ? client`freight_recovery_from::text` : client`NULL::text`} AS "recoveryFrom"
+           ${hasRules ? client`freight_recovery_from::text` : client`NULL::text`} AS "recoveryFrom",
+           ${hasNovemberRules ? client`freight_recovery_total::float8` : client`NULL::float8`} AS "recoveryTotal",
+           ${hasNovemberRules ? client`payout_logistics_per_bottle::float8` : client`NULL::float8`} AS "logisticsPer",
+           ${hasNovemberRules ? client`payout_logistics_from::text` : client`NULL::text`} AS "logisticsFrom"
     FROM cons_owners WHERE partner_id IS NOT NULL
   `;
   const ruleOf = new Map(ownerRules.map((row) => [row.partnerId, row]));
@@ -547,6 +589,7 @@ const buildOutrightSales = async (month: string) => {
             : (brand.note ?? 'Import price'),
         basis: row.pcoNumber ? 'pco' : 'outright',
         paidThroughPco: null,
+        freightRecovery: 0,
       });
       continue;
     }
@@ -580,7 +623,9 @@ const buildOutrightSales = async (month: string) => {
             (!!row.pcoClientEmail &&
               !!owner.email &&
               row.pcoClientEmail.trim().toLowerCase() === owner.email.trim().toLowerCase()))));
-    const paidThroughPco = row.pcoNumber && ownWine ? row.pcoNumber : null;
+    const handCost = handCostOf.get(row.lineId);
+    /* A cost set by hand says the line is owed at it, PCO or not */
+    const paidThroughPco = row.pcoNumber && ownWine && !handCost ? row.pcoNumber : null;
     const lot = row.ownerId ? costs.get(row.ownerId)?.get(key) : undefined;
 
     const picked = row.ownerId
@@ -589,15 +634,46 @@ const buildOutrightSales = async (month: string) => {
 
     let costPerBottle: number | null = picked?.perBottle ?? lot?.perBottle ?? null;
     let costFrom: string | null = picked?.from ?? lot?.from ?? null;
+    let recoveryPerBottle = 0;
 
     if (rule?.payoutRule === 'invoice_share' && rule.sharePct != null) {
-      const recovery =
+      recoveryPerBottle =
         rule.recoveryPer75 && rule.recoveryFrom && `${month}-01` >= rule.recoveryFrom
           ? rule.recoveryPer75 * (sizeOf(row.sku) / 750)
           : 0;
 
-      costPerBottle = Math.max(0, soldPerBottle * (rule.sharePct / 100) - recovery);
-      costFrom = `${rule.sharePct}% of the invoice price${recovery ? `, less $${recovery.toFixed(2)} freight` : ''}`;
+      /*
+        Freight recovered is its own statement line, capped at what is still
+        to recover (Sophie, 1 Dec 2026); until the cap's column exists it
+        comes off the bottle price as before.
+      */
+      const recoveryInPrice = hasNovemberRules ? 0 : recoveryPerBottle;
+
+      costPerBottle = Math.max(0, soldPerBottle * (rule.sharePct / 100) - recoveryInPrice);
+      costFrom = `${rule.sharePct}% of the invoice price${recoveryInPrice ? `, less $${recoveryInPrice.toFixed(2)} freight` : ''}`;
+
+      if (!hasNovemberRules) recoveryPerBottle = 0;
+    }
+
+    /*
+      An import-only owner's flat logistics from a month (Sophie, 1 Dec 2026:
+      Strasky, $20/btl from November). Earlier months are left as agreed.
+    */
+    if (
+      rule?.payoutRule === 'import' &&
+      costPerBottle !== null &&
+      rule.logisticsPer &&
+      rule.logisticsFrom &&
+      `${month}-01` >= rule.logisticsFrom
+    ) {
+      costPerBottle += rule.logisticsPer;
+      costFrom = `${costFrom ?? 'Import price'} + $${rule.logisticsPer.toFixed(2)} logistics`;
+    }
+
+    if (handCost) {
+      costPerBottle = handCost.perBottle;
+      costFrom = handCost.note ? `Set by hand: ${handCost.note}` : 'Set by hand';
+      recoveryPerBottle = 0;
     }
 
     lines.push({
@@ -627,6 +703,8 @@ const buildOutrightSales = async (month: string) => {
       costFrom: paidThroughPco ? `Paid through ${paidThroughPco}` : costFrom,
       basis: row.consignment ? 'dispatch' : row.pcoNumber ? 'pco' : 'outright',
       paidThroughPco,
+      freightRecovery:
+        paidThroughPco || costPerBottle === null ? 0 : round2(recoveryPerBottle * row.bottles),
     });
   }
 
