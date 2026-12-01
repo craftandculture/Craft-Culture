@@ -1,3 +1,9 @@
+## [2.1.194](https://github.com/craftandculture/Craft-Culture/compare/v2.1.193...v2.1.194) (2026-12-01)
+
+### Bug Fixes
+
+* **pricing:** Alain's import prices can be edited, and a typed price is used instead of what he paid for his cellar ([22b23f8](https://github.com/craftandculture/Craft-Culture/commit/22b23f80d7dfc4844a4ec83bf9f80622e6bbec33))
+
 ## [2.1.193](https://github.com/craftandculture/Craft-Culture/compare/v2.1.192...v2.1.193) (2026-12-01)
 
 ### Bug Fixes
