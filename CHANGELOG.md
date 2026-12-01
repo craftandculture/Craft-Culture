@@ -1,3 +1,9 @@
+## [2.1.192](https://github.com/craftandculture/Craft-Culture/compare/v2.1.191...v2.1.192) (2026-12-01)
+
+### Bug Fixes
+
+* **distribution:** November statements: Strasky logistics, Compass Box cases, Alain freight recovery line, cost set by hand ([81d7f7e](https://github.com/craftandculture/Craft-Culture/commit/81d7f7e7450d05022ee14bd530a9945de5fa2834))
+
 ## [2.1.191](https://github.com/craftandculture/Craft-Culture/compare/v2.1.190...v2.1.191) (2026-11-30)
 
 ### Bug Fixes
