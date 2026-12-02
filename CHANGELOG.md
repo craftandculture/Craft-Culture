@@ -1,3 +1,9 @@
+## [2.1.197](https://github.com/craftandculture/Craft-Culture/compare/v2.1.196...v2.1.197) (2026-12-02)
+
+### Bug Fixes
+
+* **distribution:** November CD corrections: a PCO invoice is never City Drinks stock, Strasky's freight comes from the Pricing Manager and only where the price covers it, codes covering two wines are flagged ([acdf36f](https://github.com/craftandculture/Craft-Culture/commit/acdf36f1c81fcfbf06709688c02a6e20363f44a2))
+
 ## [2.1.196](https://github.com/craftandculture/Craft-Culture/compare/v2.1.195...v2.1.196) (2026-12-02)
 
 ### Features
