@@ -1,3 +1,9 @@
+## [2.1.199](https://github.com/craftandculture/Craft-Culture/compare/v2.1.198...v2.1.199) (2026-12-02)
+
+### Features
+
+* **payments:** Payments keeps consignment and old items apart, and lists the last 30 days of payments ([d0487fa](https://github.com/craftandculture/Craft-Culture/commit/d0487faae6bc379dbdef18d974a8cbab9419e0fa))
+
 ## [2.1.198](https://github.com/craftandculture/Craft-Culture/compare/v2.1.197...v2.1.198) (2026-12-02)
 
 ### Bug Fixes
