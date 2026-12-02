@@ -12,6 +12,9 @@ const LABELS: Record<PaymentStatus, string> = {
   waiting_approval: 'Waiting for approval',
   scheduled: 'Scheduled',
   disputed: 'Disputed',
+  consignment: 'Consignment · due when sold',
+  old: 'Over 6 months',
+  parked: 'Parked · clear in Zoho',
 };
 
 /**

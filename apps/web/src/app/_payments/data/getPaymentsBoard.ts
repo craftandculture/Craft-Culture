@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, isNull, max, notInArray } from 'drizzle-orm';
 
 import dubaiToday from '@/app/_teamTasks/utils/dubaiToday';
-import db from '@/database/client';
+import db, { client } from '@/database/client';
 import {
   paymentFollowups,
   paymentManualItems,
@@ -13,10 +13,81 @@ import {
 } from '@/database/schema';
 import logger from '@/utils/logger';
 
-import type { Followup, ManualLine, PayableLine, PaymentNote, ReceivableLine } from '../types/Board';
+import type { Followup, ManualLine, PayableLine, PaymentNote, ReceivableLine, RecentPayment } from '../types/Board';
 import buildBoard from '../utils/buildBoard';
 
 const CLOSED = ['void', 'draft', 'paid'];
+
+/** A reference or number that says consignment, e.g. a bill numbered "Consignment Stock" */
+const SAYS_CONSIGNMENT = /consign/i;
+
+/**
+ * Invoice numbers the Distribution module has read as consignment
+ *
+ * Zoho's invoice list carries neither the subject nor the payment terms, so
+ * the board cannot tell consignment from a sale on its own. Distribution reads
+ * each City Drinks invoice in full and records its type, a person can set it
+ * by hand there, and a sales order released as consignment says so too. Each
+ * source is read on its own and may be missing; none can stop the board.
+ */
+const readConsignmentInvoices = async () => {
+  const sources = await Promise.allSettled([
+    client<{ ref: string }[]>`
+      SELECT DISTINCT doc_ref AS ref FROM cons_movements
+      WHERE kind = 'out' AND doc_ref IS NOT NULL AND COALESCE(invoice_type, 'consignment') = 'consignment'
+    `,
+    client<{ ref: string }[]>`
+      SELECT doc_ref AS ref FROM cons_invoice_types WHERE invoice_type = 'consignment'
+    `,
+    client<{ ref: string }[]>`
+      SELECT so.invoice_number AS ref FROM zoho_so_release_types rt
+      JOIN zoho_sales_orders so ON so.id = rt.sales_order_id
+      WHERE rt.release_type = 'consignment' AND so.invoice_number IS NOT NULL
+    `,
+    client<{ ref: string }[]>`
+      SELECT doc_ref AS ref FROM cons_invoice_types WHERE invoice_type <> 'consignment'
+    `,
+  ]);
+
+  const refs = (i: number) => {
+    const result = sources[i];
+    if (result?.status === 'fulfilled') return result.value.map((row) => row.ref);
+    logger.warn('Payments: a consignment source could not be read', { source: i, error: String(result?.reason) });
+    return [];
+  };
+
+  const consignment = new Set([...refs(0), ...refs(1), ...refs(2)]);
+  // A type set by hand in Distribution is final, whichever way it goes
+  for (const ref of refs(3)) consignment.delete(ref);
+  return consignment;
+};
+
+/**
+ * Payments Zoho recorded in the last 30 days, received and made
+ *
+ * Kept by the #payments-log cron, which reads Zoho's payment lists every 15
+ * minutes, so showing them costs no Zoho calls. Empty until the columns that
+ * hold the detail exist and the cron has run once.
+ */
+const readRecentPayments = async (today: string): Promise<RecentPayment[]> => {
+  try {
+    const rows = await client<
+      { id: string; direction: 'received' | 'made'; party: string; amount: number; currency: string; paidOn: string; documents: string | null; reference: string | null }[]
+    >`
+      SELECT zoho_payment_id AS id, direction, party, amount::float8 AS amount,
+             COALESCE(currency_code, 'AED') AS currency, to_char(paid_on, 'YYYY-MM-DD') AS "paidOn",
+             documents, reference
+      FROM zoho_payment_log
+      WHERE paid_on >= ${today}::date - 30 AND party IS NOT NULL
+      ORDER BY paid_on DESC, party
+      LIMIT 500
+    `;
+    return rows.map((r) => ({ ...r, amount: Number(r.amount) }));
+  } catch (error) {
+    logger.warn('Payments: recent payments unreadable (has the migration run?)', { error: String(error) });
+    return [];
+  }
+};
 
 const isoDay = (d: Date | string | null) => (d ? (typeof d === 'string' ? d : d.toISOString()).slice(0, 10) : null);
 
@@ -47,6 +118,7 @@ const getPaymentsBoard = async () => {
         balance: zohoInvoices.balance,
         currency: zohoInvoices.currencyCode,
         subject: zohoInvoices.subject,
+        reference: zohoInvoices.referenceNumber,
         paymentTerms: zohoInvoices.paymentTerms,
         pcoNumber: privateClientOrders.orderNumber,
         pcoStatus: privateClientOrders.status,
@@ -64,12 +136,15 @@ const getPaymentsBoard = async () => {
         dueDate: zohoBills.dueDate,
         balance: zohoBills.balance,
         currency: zohoBills.currencyCode,
+        reference: zohoBills.referenceNumber,
       })
       .from(zohoBills)
       .where(and(gt(zohoBills.balance, 0), notInArray(zohoBills.status, CLOSED))),
     db.select({ at: max(zohoInvoices.lastSyncAt) }).from(zohoInvoices),
     db.select({ at: max(zohoBills.lastSyncAt) }).from(zohoBills),
   ]);
+
+  const [consignmentRefs, recentPayments] = await Promise.all([readConsignmentInvoices(), readRecentPayments(today)]);
 
   // One invoice can carry more than one PCO; it is one invoice all the same
   const seen = new Set<string>();
@@ -87,6 +162,7 @@ const getPaymentsBoard = async () => {
       currency: r.currency ?? 'USD',
       subject: r.subject,
       paymentTerms: r.paymentTerms,
+      consignment: consignmentRefs.has(r.number) || SAYS_CONSIGNMENT.test(r.reference ?? ''),
       pco: r.pcoNumber
         ? { number: r.pcoNumber, status: r.pcoStatus ?? '', deliveredAt: r.pcoDeliveredAt?.toISOString() ?? null }
         : null,
@@ -101,6 +177,7 @@ const getPaymentsBoard = async () => {
     dueDate: b.dueDate,
     balance: b.balance,
     currency: b.currency ?? 'USD',
+    consignment: SAYS_CONSIGNMENT.test(`${b.number} ${b.reference ?? ''}`),
   }));
 
   let manual: ManualLine[] = [];
@@ -153,6 +230,7 @@ const getPaymentsBoard = async () => {
 
   return {
     ...buildBoard({ receivables, payables, manual, followups, notes, today }),
+    recentPayments,
     today,
     ready,
     invoicesSyncedAt: invoiceSync?.at?.toISOString() ?? null,

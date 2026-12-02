@@ -6,7 +6,6 @@ import daysBetween from './daysBetween';
 import shortDay from './shortDay';
 import sumByCurrency from './sumByCurrency';
 import type {
-  ConsignmentMonth,
   Followup,
   GroupLine,
   ManualLine,
@@ -19,7 +18,10 @@ import type {
   ReceivableLine,
 } from '../types/Board';
 
-type Base = 'overdue' | 'not_yet_due' | 'awaiting_delivery' | 'to_pay';
+type Base = 'overdue' | 'not_yet_due' | 'awaiting_delivery' | 'to_pay' | 'consignment' | 'old';
+
+/** Overdue by more than this and a row is old: shown apart, out of the totals */
+const OLD_DAYS = 180;
 
 interface Draft {
   key: string;
@@ -40,7 +42,7 @@ const RULE_TEXT = {
   manual: 'Added by hand, not in Zoho',
 };
 
-const SECTION_ORDER: Record<PaymentSection, number> = { action: 0, chasing: 1, hold: 2, notdue: 3 };
+const SECTION_ORDER: Record<PaymentSection, number> = { action: 0, chasing: 1, hold: 2, notdue: 3, old: 4, consignment: 5 };
 
 /**
  * Turn unpaid invoices, bills and manual items into the Payments board
@@ -56,8 +58,13 @@ const SECTION_ORDER: Record<PaymentSection, number> = { action: 0, chasing: 1, h
  * - **Chasing**: a next chase date still to come
  * - **Not yet due**: everything else
  *
- * Consignment invoices are kept out of the rows altogether: they are due only
- * when sold and are never chased.
+ * Two kinds of row sit apart and are left out of the tile totals:
+ *
+ * - **Consignment**, either way: due only when the wine sells, never chased.
+ *   Known from the subject, terms, a reference saying so, the Distribution
+ *   module's own reading of the invoice, or a person marking it.
+ * - **Old**: overdue by more than six months, or parked by a person. These
+ *   are almost always Zoho entries to clear, and they drowned the real totals.
  *
  * @example
  *   const board = buildBoard({ receivables, payables, manual, followups, notes, today: '2026-12-01' });
@@ -81,7 +88,8 @@ const buildBoard = ({
   today: string;
 }) => {
   const drafts = new Map<string, Draft>();
-  const consignment: ReceivableLine[] = [];
+  const oldBefore = new Date(Date.parse(`${today}T00:00:00Z`) - OLD_DAYS * 86400000).toISOString().slice(0, 10);
+  const aged = (due: string, ok: Base): Base => (due < oldBefore ? 'old' : due <= today ? 'overdue' : ok);
 
   const add = (seed: Omit<Draft, 'lines'>, line: GroupLine) => {
     const draft = drafts.get(seed.key) ?? { ...seed, lines: [] };
@@ -90,19 +98,23 @@ const buildBoard = ({
   };
 
   for (const r of receivables) {
-    if (readConsignmentSubject(r.subject, r.paymentTerms).isConsignment) {
-      consignment.push(r);
+    const pco = r.pco ? { number: r.pco.number, status: r.pco.status } : null;
+    const seed = { kind: 'invoice' as const, side: 'in' as const, name: r.customerName, currency: r.currency, reference: null };
+
+    if (!r.pco && (r.consignment || readConsignmentSubject(r.subject, r.paymentTerms).isConsignment)) {
+      add(
+        { ...seed, key: `in:${r.customerName}:${r.currency}:consignment`, base: 'consignment', rule: null, period: null },
+        { refId: r.refId, number: r.number, date: r.invoiceDate, dueOn: null, amount: r.balance, pco },
+      );
       continue;
     }
 
     const rule = customerRule(r.customerName);
-    const pco = r.pco ? { number: r.pco.number, status: r.pco.status } : null;
-    const seed = { kind: 'invoice' as const, side: 'in' as const, name: r.customerName, currency: r.currency, reference: null };
 
     if (rule === 'cycle') {
       const p = cyclePeriod(r.invoiceDate);
       add(
-        { ...seed, key: `in:${r.customerName}:${r.currency}:period:${p.start}`, base: p.due <= today ? 'overdue' : 'not_yet_due', rule, period: { start: p.start, end: p.end } },
+        { ...seed, key: `in:${r.customerName}:${r.currency}:period:${p.start}`, base: aged(p.due, 'not_yet_due'), rule, period: { start: p.start, end: p.end } },
         { refId: r.refId, number: r.number, date: r.invoiceDate, dueOn: p.due, amount: r.balance, pco },
       );
       continue;
@@ -118,7 +130,7 @@ const buildBoard = ({
     }
 
     const due = (rule === 'on_delivery' && r.pco?.deliveredAt?.slice(0, 10)) || r.dueDate || r.invoiceDate;
-    const base: Base = due <= today ? 'overdue' : 'not_yet_due';
+    const base = aged(due, 'not_yet_due');
     add(
       { ...seed, key: `in:${r.customerName}:${r.currency}:${base}`, base, rule: r.pco ? rule : null, period: null },
       { refId: r.refId, number: r.number, date: r.invoiceDate, dueOn: due, amount: r.balance, pco },
@@ -127,7 +139,7 @@ const buildBoard = ({
 
   for (const b of payables) {
     const due = b.dueDate || b.billDate;
-    const base: Base = due <= today ? 'overdue' : 'to_pay';
+    const base = b.consignment ? 'consignment' : aged(due, 'to_pay');
     add(
       { key: `out:${b.vendorName}:${b.currency}:${base}`, kind: 'bill', side: 'out', name: b.vendorName, currency: b.currency, base, rule: null, period: null, reference: null },
       { refId: b.refId, number: b.number, date: b.billDate, dueOn: due, amount: b.balance, pco: null },
@@ -135,7 +147,7 @@ const buildBoard = ({
   }
 
   for (const m of manual) {
-    const base: Base = m.dueOn && m.dueOn <= today ? 'overdue' : m.direction === 'out' ? 'to_pay' : 'not_yet_due';
+    const base = m.dueOn ? aged(m.dueOn, m.direction === 'out' ? 'to_pay' : 'not_yet_due') : m.direction === 'out' ? 'to_pay' : 'not_yet_due';
     add(
       { key: `manual:${m.refId}`, kind: 'manual', side: m.direction, name: m.counterparty, currency: m.currency, base, rule: 'manual', period: null, reference: m.reference },
       { refId: m.refId, number: m.reference ?? 'Added by hand', date: null, dueOn: m.dueOn, amount: m.amount, pco: null },
@@ -155,7 +167,9 @@ const buildBoard = ({
     const next = latest?.nextChaseOn ?? null;
 
     let section: PaymentSection;
-    if (d.base === 'awaiting_delivery' || status === 'on_hold' || status === 'disputed') section = 'hold';
+    if (d.base === 'consignment' || status === 'consignment') section = 'consignment';
+    else if (d.base === 'old' || status === 'parked') section = 'old';
+    else if (d.base === 'awaiting_delivery' || status === 'on_hold' || status === 'disputed') section = 'hold';
     else if (d.side === 'out' && (status === 'waiting_kevin' || status === 'waiting_approval')) section = 'action';
     else if (next) section = next > today ? 'chasing' : 'action';
     else if (d.base === 'overdue') section = 'action';
@@ -184,9 +198,9 @@ const buildBoard = ({
       amount: Math.round(d.lines.reduce((s, l) => s + l.amount, 0) * 100) / 100,
       section,
       status,
-      overdue: d.side === 'in' && d.base === 'overdue',
+      overdue: d.side === 'in' && d.base === 'overdue' && section !== 'consignment' && section !== 'old',
       dueOn,
-      overdueDays: d.base === 'overdue' && dueOn ? daysBetween(dueOn, today) : null,
+      overdueDays: (d.base === 'overdue' || d.base === 'old') && dueOn ? daysBetween(dueOn, today) : null,
       nextChaseOn: next,
       waitingOn: latest?.waitingOn ?? null,
       lines: [...d.lines].sort((a, b) => (a.dueOn ?? '').localeCompare(b.dueOn ?? '') || a.number.localeCompare(b.number)),
@@ -199,30 +213,24 @@ const buildBoard = ({
   groups.sort((a, b) => {
     if (a.section !== b.section) return SECTION_ORDER[a.section] - SECTION_ORDER[b.section];
     if (a.section === 'action') return (b.overdueDays ?? -1) - (a.overdueDays ?? -1) || a.name.localeCompare(b.name);
+    if (a.section === 'old') return (b.overdueDays ?? 0) - (a.overdueDays ?? 0);
+    if (a.section === 'consignment') return b.amount - a.amount;
     if (a.section === 'chasing') return (a.nextChaseOn ?? '').localeCompare(b.nextChaseOn ?? '');
     return (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999') || a.name.localeCompare(b.name);
   });
 
-  const months = new Map<string, ReceivableLine[]>();
-  for (const r of consignment) {
-    const month = r.invoiceDate.slice(0, 7);
-    months.set(month, [...(months.get(month) ?? []), r]);
-  }
-
-  const asMoney = (lines: { currency: string; balance: number }[]) =>
-    sumByCurrency(lines.map((l) => ({ currency: l.currency, amount: l.balance })));
-  const ins = groups.filter((g) => g.side === 'in');
-  const outs = groups.filter((g) => g.side === 'out');
+  const live = groups.filter((g) => g.section !== 'consignment' && g.section !== 'old');
+  const apart = (section: PaymentSection, side: 'in' | 'out') => {
+    const rows = groups.filter((g) => g.section === section && g.side === side);
+    return { totals: sumByCurrency(rows), count: rows.reduce((n, g) => n + g.lines.length, 0) };
+  };
+  const ins = live.filter((g) => g.side === 'in');
+  const outs = live.filter((g) => g.side === 'out');
 
   return {
     groups,
-    consignment: {
-      count: consignment.length,
-      totals: asMoney(consignment),
-      months: [...months.entries()]
-        .sort(([a], [b]) => b.localeCompare(a))
-        .map(([month, lines]): ConsignmentMonth => ({ month, count: lines.length, totals: asMoney(lines) })),
-    },
+    consignment: { in: apart('consignment', 'in'), out: apart('consignment', 'out') },
+    old: { in: apart('old', 'in'), out: apart('old', 'out') },
     tiles: {
       moneyIn: { totals: sumByCurrency(ins), groups: ins.length, parties: new Set(ins.map((g) => g.name)).size },
       overdue: {

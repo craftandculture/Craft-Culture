@@ -29,6 +29,10 @@ const receivables: ReceivableLine[] = [
   inv({ refId: 'INV-TBS-USD', customerName: 'The Bottle Store', balance: 30952.57, currency: 'USD', dueDate: '2026-12-03' }),
   inv({ refId: 'INV-TBS-AED', customerName: 'The Bottle Store', balance: 21787.75, currency: 'AED', dueDate: '2026-12-19' }),
   inv({ refId: 'INV-CONS', customerName: 'City Drinks', balance: 241102.16, currency: 'USD', subject: 'CONSIGNMENT_CRURATED', dueDate: '2026-09-01' }),
+  // Known as consignment only from Distribution: the Zoho list has no subject
+  inv({ refId: 'INV-CD-OLDCONS', customerName: 'City Drinks', balance: 1000, currency: 'USD', dueDate: '2026-10-01', consignment: true }),
+  inv({ refId: 'INV-000419', customerName: 'JMK', balance: 11364.42, currency: 'AED', dueDate: '2026-10-01' }),
+  inv({ refId: 'INV-VIVIR', customerName: 'Vivir', balance: 35675, currency: 'USD', dueDate: '2025-03-14' }),
 ];
 
 const bill = (refId: string, vendorName: string, balance: number, currency: string, dueDate: string): PayableLine => ({
@@ -40,6 +44,8 @@ const payables = [
   bill('B-WILK', 'Wilkinson Vintners', 25547.72, 'GBP', '2026-11-27'),
   bill('B-ALB', 'Albatrans', 6835.59, 'USD', '2026-11-30'),
   bill('B-TBS', 'The Bottle Store', 3000.76, 'AED', '2026-12-10'),
+  { ...bill('B-CB', 'Compass Box', 104967.16, 'USD', '2026-06-01'), number: 'Consignment Stock', consignment: true },
+  bill('B-LOTOS', 'Lotos', 37000, 'USD', '2025-01-10'),
 ];
 
 const manual: ManualLine[] = [
@@ -56,6 +62,7 @@ const followups = [
   f('bill', 'B-CULT', 'waiting_kevin'),
   f('bill', 'B-WILK', 'on_hold'),
   f('manual', 'm1', 'waiting_kevin'),
+  f('invoice', 'INV-000419', 'consignment'),
 ];
 
 const board = buildBoard({ receivables, payables, manual, followups, notes: [], today });
@@ -77,12 +84,27 @@ describe('buildBoard', () => {
       { currency: 'USD', amount: 49476.37 },
       { currency: 'GBP', amount: 25547.72 },
     ]);
-    expect(board.consignment.count).toBe(1);
-    expect(board.consignment.totals).toEqual([{ currency: 'USD', amount: 241102.16 }]);
+    expect(board.consignment.in.count).toBe(3);
+    expect(board.consignment.in.totals).toEqual([
+      { currency: 'AED', amount: 11364.42 },
+      { currency: 'USD', amount: 242102.16 },
+    ]);
+    expect(board.consignment.out.totals).toEqual([{ currency: 'USD', amount: 104967.16 }]);
+    expect(board.old.in.totals).toEqual([{ currency: 'USD', amount: 35675 }]);
+    expect(board.old.out.totals).toEqual([{ currency: 'USD', amount: 37000 }]);
   });
 
-  it('keeps consignment out of the rows and never chases it', () => {
-    expect(board.groups.some((g) => g.lines.some((l) => l.refId === 'INV-CONS'))).toBe(false);
+  it('puts consignment apart, either way, and never chases it', () => {
+    const cons = board.groups.filter((g) => g.section === 'consignment');
+    expect(cons.map((g) => `${g.side}:${g.name}`).sort()).toEqual(['in:City Drinks', 'in:JMK', 'out:Compass Box']);
+    expect(cons.every((g) => !g.overdue)).toBe(true);
+    expect(find('City Drinks', '2 invoices')?.lines.map((l) => l.refId).sort()).toEqual(['INV-CD-OLDCONS', 'INV-CONS']);
+  });
+
+  it('moves items over six months overdue to Old items', () => {
+    expect(find('Vivir')?.section).toBe('old');
+    expect(find('Vivir')?.overdue).toBe(false);
+    expect(find('Lotos')?.section).toBe('old');
   });
 
   it('groups Centaurus by its 21st–20th period, due the 25th', () => {
@@ -105,8 +127,8 @@ describe('buildBoard', () => {
   });
 
   it('puts overdue and waiting-for-Kevin rows in Needs action', () => {
-    expect(find('Compass Box')?.section).toBe('action');
-    expect(find('Compass Box')?.overdueDays).toBe(19);
+    expect(find('Compass Box', 'INV-000503')?.section).toBe('action');
+    expect(find('Compass Box', 'INV-000503')?.overdueDays).toBe(19);
     expect(find('Cult Wines')?.section).toBe('action');
     expect(find('Cru Wine')?.section).toBe('action');
     expect(find('Wilkinson Vintners')?.section).toBe('hold');

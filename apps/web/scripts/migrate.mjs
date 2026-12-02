@@ -5204,6 +5204,23 @@ const runMigrations = async () => {
     );
     console.log('✅ Payments dashboard tables ready');
 
+    // The detail of each Zoho payment, so Finance › Payments can list the last 30 days
+    for (const col of [
+      '"party" text',
+      '"amount" double precision',
+      '"currency_code" text',
+      '"paid_on" date',
+      '"documents" text',
+      '"reference" text',
+      '"payment_number" text',
+    ]) {
+      await client.unsafe(`ALTER TABLE "zoho_payment_log" ADD COLUMN IF NOT EXISTS ${col}`);
+    }
+    await client.unsafe(
+      `CREATE INDEX IF NOT EXISTS "zoho_payment_log_paid_on_idx" ON "zoho_payment_log"("paid_on")`,
+    );
+    console.log('✅ zoho_payment_log detail columns ready');
+
     await client.end();
     process.exit(0);
   } catch (error) {

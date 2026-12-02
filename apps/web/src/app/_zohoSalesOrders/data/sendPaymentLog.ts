@@ -1,9 +1,10 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
-import db from '@/database/client';
+import db, { client } from '@/database/client';
 import { zohoPaymentLog } from '@/database/schema';
 import postSlackWebhook from '@/lib/slack/postSlackWebhook';
 import { listRecentCustomerPayments, listRecentVendorPayments } from '@/lib/zoho/payments';
+import logger from '@/utils/logger';
 
 import formatPaymentLogLine from '../utils/formatPaymentLogLine';
 import type { PaymentLogEntry } from '../utils/formatPaymentLogLine';
@@ -56,6 +57,47 @@ export const readZohoPayments = async () => {
 };
 
 /**
+ * Keep each payment's detail beside its log row, for Finance › Payments
+ *
+ * Written in raw SQL on purpose: the columns are added by a later migration,
+ * and if that has not run this fails alone, caught, while the Slack posting
+ * above and below carries on exactly as before.
+ *
+ * @param payments - The payments just read from Zoho
+ */
+const storePaymentDetail = async (payments: Awaited<ReturnType<typeof readZohoPayments>>) => {
+  if (!payments.length) return;
+  const rows = payments.map((p) => ({
+    id: p.id,
+    party: p.entry.party,
+    amount: p.entry.amount,
+    currency: p.entry.currency,
+    paid_on: p.entry.date,
+    documents: p.entry.documents,
+    reference: p.entry.reference,
+    payment_number: p.entry.paymentNumber,
+  }));
+  try {
+    await client`
+      UPDATE zoho_payment_log l
+      SET party = x.party, amount = x.amount, currency_code = x.currency, paid_on = x.paid_on,
+          documents = x.documents, reference = x.reference, payment_number = x.payment_number,
+          updated_at = now()
+      FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS x(
+        id text, party text, amount float8, currency text, paid_on date,
+        documents text, reference text, payment_number text
+      )
+      WHERE l.zoho_payment_id = x.id
+        AND (l.party IS DISTINCT FROM x.party OR l.amount IS DISTINCT FROM x.amount
+          OR l.paid_on IS DISTINCT FROM x.paid_on OR l.reference IS DISTINCT FROM x.reference
+          OR l.documents IS DISTINCT FROM x.documents)
+    `;
+  } catch (error) {
+    logger.warn('Payments log: detail not stored (has the migration run?)', { error: String(error) });
+  }
+};
+
+/**
  * Post every Zoho payment, received or made, to #payments-log
  *
  * A payment seen for the first time is stored unposted and then posted, one
@@ -84,6 +126,8 @@ const sendPaymentLog = async () => {
       .values(ofDirection.map((p) => ({ zohoPaymentId: p.id, direction, posted: known === 0 })))
       .onConflictDoNothing();
   }
+
+  await storePaymentDetail(payments);
 
   const ids = payments.map((p) => p.id);
   const unposted = ids.length

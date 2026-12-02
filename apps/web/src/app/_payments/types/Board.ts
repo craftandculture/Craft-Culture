@@ -10,15 +10,18 @@ export type PaymentStatus =
   | 'waiting_kevin'
   | 'waiting_approval'
   | 'scheduled'
-  | 'disputed';
+  | 'disputed'
+  | 'consignment'
+  | 'old'
+  | 'parked';
 
 /** The statuses a person can choose, per side */
-export const IN_STATUSES = ['requested', 'confirmed', 'on_hold', 'disputed'] as const;
-export const OUT_STATUSES = ['waiting_kevin', 'waiting_approval', 'scheduled', 'on_hold', 'disputed'] as const;
+export const IN_STATUSES = ['requested', 'confirmed', 'on_hold', 'disputed', 'consignment', 'parked'] as const;
+export const OUT_STATUSES = ['waiting_kevin', 'waiting_approval', 'scheduled', 'on_hold', 'disputed', 'consignment', 'parked'] as const;
 export const SET_STATUSES = [...new Set([...IN_STATUSES, ...OUT_STATUSES])] as [string, ...string[]];
 
 export type PaymentKind = 'invoice' | 'bill' | 'manual';
-export type PaymentSection = 'action' | 'chasing' | 'hold' | 'notdue';
+export type PaymentSection = 'action' | 'chasing' | 'hold' | 'notdue' | 'old' | 'consignment';
 
 /** An unpaid customer invoice, as read for the board */
 export interface ReceivableLine {
@@ -31,6 +34,8 @@ export interface ReceivableLine {
   currency: string;
   subject: string | null;
   paymentTerms: string | null;
+  /** Known to be consignment from somewhere other than the subject or terms */
+  consignment?: boolean;
   pco: { number: string; status: string; deliveredAt: string | null } | null;
 }
 
@@ -43,6 +48,8 @@ export interface PayableLine {
   dueDate: string | null;
   balance: number;
   currency: string;
+  /** A consignment bill: the owner is paid when the wine sells */
+  consignment?: boolean;
 }
 
 /** Money owed that Zoho holds no document for */
@@ -112,8 +119,14 @@ export interface MoneyTotal {
   amount: number;
 }
 
-export interface ConsignmentMonth {
-  month: string;
-  count: number;
-  totals: MoneyTotal[];
+/** A payment Zoho recorded, received or made */
+export interface RecentPayment {
+  id: string;
+  direction: 'received' | 'made';
+  party: string;
+  amount: number;
+  currency: string;
+  paidOn: string;
+  documents: string | null;
+  reference: string | null;
 }

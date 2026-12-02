@@ -39,7 +39,7 @@ const PaymentTiles = ({ board, filter, onFilter }: PaymentTilesProps) => {
     {
       key: 'in' as const,
       label: 'Money in',
-      sub: `${tiles.moneyIn.groups} rows · ${tiles.moneyIn.parties} customers · excl. consignment`,
+      sub: `${tiles.moneyIn.groups} rows · ${tiles.moneyIn.parties} customers · excl. consignment and old items`,
       icon: IconArrowDownLeft,
       tone: 'border-slate-200 from-slate-50/60 dark:border-slate-700 dark:from-slate-500/10',
       iconTone: 'bg-slate-100 text-slate-500 dark:bg-slate-500/20',
@@ -68,12 +68,17 @@ const PaymentTiles = ({ board, filter, onFilter }: PaymentTilesProps) => {
     },
     {
       key: 'cons' as const,
-      label: 'City Drinks consignment',
-      sub: `${consignment.count} invoices · due when sold · never chased`,
+      label: 'Consignment · due when sold',
+      sub: [
+        consignment.in.count ? `${consignment.in.count} invoices owed to us` : null,
+        consignment.out.count ? `we owe ${consignment.out.totals.map((t) => formatMoney(t.currency, t.amount, 0)).join(' · ')}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ') || 'Never chased',
       icon: IconPackage,
       tone: 'border-violet-100 from-violet-50/50 dark:border-violet-900/50 dark:from-violet-500/10',
       iconTone: 'bg-violet-100/70 text-violet-500 dark:bg-violet-500/20',
-      totals: consignment.totals,
+      totals: consignment.in.totals,
       valueTone: undefined,
     },
   ];
