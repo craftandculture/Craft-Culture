@@ -1,3 +1,9 @@
+## [2.1.196](https://github.com/craftandculture/Craft-Culture/compare/v2.1.195...v2.1.196) (2026-12-02)
+
+### Features
+
+* new Payments screen under Finance shows who owes us, what we owe, and what needs chasing ([a1c5983](https://github.com/craftandculture/Craft-Culture/commit/a1c59836ffeac086ba7d68d327d3abb93bd27e70))
+
 ## [2.1.195](https://github.com/craftandculture/Craft-Culture/compare/v2.1.194...v2.1.195) (2026-12-01)
 
 ### Bug Fixes
