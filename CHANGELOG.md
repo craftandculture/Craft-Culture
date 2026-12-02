@@ -1,3 +1,9 @@
+## [2.1.198](https://github.com/craftandculture/Craft-Culture/compare/v2.1.197...v2.1.198) (2026-12-02)
+
+### Bug Fixes
+
+* **distribution:** Read invoices keeps each line's 30 September opening, so October's sales are not taken off November twice ([1639789](https://github.com/craftandculture/Craft-Culture/commit/1639789b633a953798723074cc92c3ee412d43f9))
+
 ## [2.1.197](https://github.com/craftandculture/Craft-Culture/compare/v2.1.196...v2.1.197) (2026-12-02)
 
 ### Bug Fixes
