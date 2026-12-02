@@ -5148,6 +5148,62 @@ const runMigrations = async () => {
       `;
     });
 
+    /*
+      Payments dashboard (Finance › Payments, 2 Dec 2026). The team's side of
+      each unpaid invoice and bill — status, next chase, notes — plus money
+      owed that Zoho holds no document for. Zoho ids are text keys so the
+      invoice sync, which rewrites zoho_invoices, never touches these.
+    */
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "payment_followups" (
+        "kind" text NOT NULL,
+        "ref_id" text NOT NULL,
+        "status" text,
+        "next_chase_on" date,
+        "waiting_on" text,
+        "updated_by" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+        "created_at" timestamp DEFAULT now() NOT NULL,
+        "updated_at" timestamp DEFAULT now() NOT NULL,
+        PRIMARY KEY ("kind", "ref_id")
+      )
+    `);
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "payment_notes" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "kind" text NOT NULL,
+        "ref_ids" text[] NOT NULL,
+        "status" text,
+        "body" text NOT NULL,
+        "user_id" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+        "created_at" timestamp DEFAULT now() NOT NULL
+      )
+    `);
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "payment_manual_items" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "direction" text NOT NULL,
+        "counterparty" text NOT NULL,
+        "reference" text,
+        "amount" double precision NOT NULL,
+        "currency_code" text NOT NULL,
+        "due_on" date,
+        "settled_at" timestamp,
+        "created_by" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+        "created_at" timestamp DEFAULT now() NOT NULL,
+        "updated_at" timestamp DEFAULT now() NOT NULL
+      )
+    `);
+    for (const table of ['payment_followups', 'payment_notes', 'payment_manual_items']) {
+      await client.unsafe(`ALTER TABLE "${table}" ENABLE ROW LEVEL SECURITY`);
+    }
+    await client.unsafe(
+      `CREATE INDEX IF NOT EXISTS "payment_notes_created_idx" ON "payment_notes" ("created_at")`,
+    );
+    await client.unsafe(
+      `CREATE INDEX IF NOT EXISTS "payment_manual_items_open_idx" ON "payment_manual_items" ("settled_at")`,
+    );
+    console.log('✅ Payments dashboard tables ready');
+
     await client.end();
     process.exit(0);
   } catch (error) {

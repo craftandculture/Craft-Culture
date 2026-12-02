@@ -1,10 +1,12 @@
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
-import { client } from '@/database/client';
 import { adminProcedure } from '@/lib/trpc/procedures';
 import { listBills } from '@/lib/zoho/bills';
 import { isZohoConfigured } from '@/lib/zoho/client';
+import type { ZohoBill } from '@/lib/zoho/types';
+
+import upsertZohoBill from '../data/upsertZohoBill';
 
 /** Stop rather than page forever if Zoho keeps saying there is more */
 const MAX_PAGES = 40;
@@ -38,7 +40,7 @@ const adminSyncBills = adminProcedure
       });
     }
 
-    const rows: Record<string, unknown>[] = [];
+    const bills: ZohoBill[] = [];
     const vendors = new Set<string>();
     let page = 1;
     let more = true;
@@ -50,23 +52,7 @@ const adminSyncBills = adminProcedure
         if (bill.status === 'draft' || bill.status === 'void') continue;
 
         vendors.add(bill.vendor_name);
-        rows.push({
-          zoho_bill_id: bill.bill_id,
-          bill_number: bill.bill_number,
-          zoho_vendor_id: bill.vendor_id ?? null,
-          vendor_name: bill.vendor_name,
-          status: bill.status,
-          bill_date: bill.date,
-          due_date: bill.due_date || null,
-          reference_number: bill.reference_number ?? null,
-          notes: bill.notes ?? null,
-          sub_total: bill.sub_total ?? 0,
-          total: bill.total ?? 0,
-          balance: bill.balance ?? 0,
-          currency_code: bill.currency_code ?? null,
-          line_items: JSON.stringify(bill.line_items ?? []),
-          last_sync_at: new Date().toISOString(),
-        });
+        bills.push(bill);
       }
 
       more = result.pageContext?.has_more_page ?? false;
@@ -79,31 +65,14 @@ const adminSyncBills = adminProcedure
       reinserting would work but would churn every row on every sync for no
       gain.
     */
-    for (const row of rows) {
-      await client`
-        INSERT INTO zoho_bills ${client(row)}
-        ON CONFLICT (zoho_bill_id) DO UPDATE SET
-          bill_number = EXCLUDED.bill_number,
-          vendor_name = EXCLUDED.vendor_name,
-          status = EXCLUDED.status,
-          bill_date = EXCLUDED.bill_date,
-          due_date = EXCLUDED.due_date,
-          reference_number = EXCLUDED.reference_number,
-          notes = EXCLUDED.notes,
-          sub_total = EXCLUDED.sub_total,
-          total = EXCLUDED.total,
-          balance = EXCLUDED.balance,
-          currency_code = EXCLUDED.currency_code,
-          line_items = EXCLUDED.line_items,
-          last_sync_at = EXCLUDED.last_sync_at,
-          updated_at = NOW()
-      `;
+    for (const bill of bills) {
+      await upsertZohoBill(bill);
     }
 
     return {
-      bills: rows.length,
+      bills: bills.length,
       vendors: [...vendors].sort(),
-      unpaid: rows.filter((row) => Number(row.balance ?? 0) > 0).length,
+      unpaid: bills.filter((bill) => Number(bill.balance ?? 0) > 0).length,
     };
   });
 

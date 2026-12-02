@@ -154,6 +154,7 @@ const adminNav: AdminNavSection[] = [
     forOperators: false,
     links: [
       { label: 'Pricing Manager', href: '/platform/admin/pricing-manager' },
+      { label: 'Payments', href: '/platform/admin/payments', staffOnly: true },
       { label: 'Daily Sales', href: '/platform/admin/daily-sales', staffOnly: true },
       { label: 'Distribution', href: '/platform/admin/distribution' },
       { label: 'Quote Builder', href: '/platform/admin/quote-builder' },

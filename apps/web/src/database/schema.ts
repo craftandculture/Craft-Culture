@@ -8779,3 +8779,73 @@ export const emailLog = pgTable(
   },
   (table) => [index('email_log_created_idx').on(table.createdAt)],
 ).enableRLS();
+
+// ---------------------------------------------------------------------------
+// Payments dashboard (Finance › Payments)
+// ---------------------------------------------------------------------------
+
+/**
+ * Where each unpaid invoice, bill or manual item stands with the team
+ *
+ * Zoho knows what is owed; this keeps the human part: "Requested", "Waiting
+ * for Kevin", the next chase date. Keyed on Zoho's text id rather than the
+ * zoho_invoices row, so a sync that rewrites that table never loses it.
+ */
+export const paymentFollowups = pgTable(
+  'payment_followups',
+  {
+    /** 'invoice' | 'bill' | 'manual' */
+    kind: text('kind').$type<'invoice' | 'bill' | 'manual'>().notNull(),
+    /** Zoho invoice id, Zoho bill id, or payment_manual_items.id */
+    refId: text('ref_id').notNull(),
+    status: text('status'),
+    nextChaseOn: date('next_chase_on'),
+    waitingOn: text('waiting_on'),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (table) => [primaryKey({ columns: [table.kind, table.refId] })],
+).enableRLS();
+
+/**
+ * Notes on payments, newest last; the latest is the row's "last action"
+ *
+ * One note can cover several invoices — a chase about a whole Centaurus
+ * period is one note on its fifteen invoices — so it names them all.
+ */
+export const paymentNotes = pgTable(
+  'payment_notes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: text('kind').$type<'invoice' | 'bill' | 'manual'>().notNull(),
+    refIds: text('ref_ids').array().notNull(),
+    status: text('status'),
+    body: text('body').notNull(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { mode: 'date' }).notNull().defaultNow(),
+  },
+  (table) => [index('payment_notes_created_idx').on(table.createdAt)],
+).enableRLS();
+
+/**
+ * Money owed that Zoho does not hold as an invoice or bill
+ *
+ * A refund of a duplicate payment, a supplier statement not yet entered.
+ * Settled by hand, so it leaves the screen when someone says it is done.
+ */
+export const paymentManualItems = pgTable(
+  'payment_manual_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    direction: text('direction').$type<'in' | 'out'>().notNull(),
+    counterparty: text('counterparty').notNull(),
+    reference: text('reference'),
+    amount: doublePrecision('amount').notNull(),
+    currencyCode: text('currency_code').notNull(),
+    dueOn: date('due_on'),
+    settledAt: timestamp('settled_at', { mode: 'date' }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (table) => [index('payment_manual_items_open_idx').on(table.settledAt)],
+).enableRLS();

@@ -16,6 +16,7 @@ import onboardingRouter from '@/app/_onboarding/router';
 import orderChecksRouter from '@/app/_orderChecks/router';
 import partnersRouter from '@/app/_partners/router';
 import passkeysRouter from '@/app/_passkeys/router';
+import paymentsRouter from '@/app/_payments/router';
 import pricingRouter from '@/app/_pricing/router';
 import pricingCalcRouter from '@/app/_pricingCalculator/router';
 import privateClientContactsRouter from '@/app/_privateClientContacts/router';
@@ -60,6 +61,7 @@ export const appRouter = createTRPCRouter({
   quotes: quotesRouter,
   salesQuotes: salesQuotesRouter,
   teamTasks: teamTasksRouter,
+  payments: paymentsRouter,
   productUpdates: productUpdatesRouter,
   source: sourceRouter,
   triangulation: triangulationRouter,
