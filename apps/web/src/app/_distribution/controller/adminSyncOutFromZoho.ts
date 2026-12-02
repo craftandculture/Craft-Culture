@@ -13,6 +13,7 @@ import getWineAliases from '../data/getWineAliases';
 import canonicalWineCode, { isLwin18 } from '../utils/canonicalWineCode';
 import classifyInvoice from '../utils/classifyInvoice';
 import type { InvoiceType } from '../utils/classifyInvoice';
+import openingReady from '../utils/openingReady';
 import ownerFromRegister from '../utils/ownerFromRegister';
 import type { RegisterEntry } from '../utils/ownerFromRegister';
 import readOwnerTag from '../utils/readOwnerTag';
@@ -497,7 +498,35 @@ const adminSyncOutFromZoho = adminProcedure
     */
     // One transaction, so a failed insert never leaves the outlet with no
     // invoiced lines at all
+    /*
+      Each line's 30 September opening (bottles left as the payment run
+      counted them) is stored on the line itself. Rebuilding the lines dropped
+      it, every counted line then read as used up, and October's sales came
+      off the next lines a second time: November showed 297 bottles short and
+      San Polo INV-000462's 19 bottles unbilled (Sophie, 2 Dec 2026). So the
+      openings are carried across the rebuild, line for line.
+    */
+    const hasOpening = await openingReady();
+
     await client.begin(async (sql) => {
+      const kept = hasOpening
+        ? await sql<{ id: string }[]>`
+            CREATE TEMP TABLE kept_openings ON COMMIT DROP AS
+            SELECT m.doc_ref, UPPER(REGEXP_REPLACE(COALESCE(m.lwin18, m.product_name), '[^A-Za-z0-9]', '', 'g')) AS wine,
+                   m.unit_price, m.bottles, m.opening_bottles,
+                   ROW_NUMBER() OVER (
+                     PARTITION BY m.doc_ref, UPPER(REGEXP_REPLACE(COALESCE(m.lwin18, m.product_name), '[^A-Za-z0-9]', '', 'g')), m.unit_price, m.bottles
+                     ORDER BY m.opening_bottles DESC
+                   ) AS n
+            FROM cons_movements m
+            JOIN cons_arrangements a ON a.id = m.arrangement_id
+            WHERE a.outlet_id = ${input.outletId}
+              AND m.kind = 'out'
+              AND m.source = 'zoho-invoices'
+              AND m.opening_bottles IS NOT NULL
+          `
+        : null;
+
       await sql`
         DELETE FROM cons_movements m
         USING cons_arrangements a
@@ -509,6 +538,34 @@ const adminSyncOutFromZoho = adminProcedure
 
       if (rows.length > 0) {
         await sql`INSERT INTO cons_movements ${sql(rows)}`;
+      }
+
+      if (kept) {
+        await sql`
+          UPDATE cons_movements m SET opening_bottles = k.opening_bottles
+          FROM (
+            SELECT n.id, k.opening_bottles
+            FROM (
+              SELECT m.id, m.doc_ref,
+                     UPPER(REGEXP_REPLACE(COALESCE(m.lwin18, m.product_name), '[^A-Za-z0-9]', '', 'g')) AS wine,
+                     m.unit_price, m.bottles,
+                     ROW_NUMBER() OVER (
+                       PARTITION BY m.doc_ref, UPPER(REGEXP_REPLACE(COALESCE(m.lwin18, m.product_name), '[^A-Za-z0-9]', '', 'g')), m.unit_price, m.bottles
+                       ORDER BY m.id
+                     ) AS n
+              FROM cons_movements m
+              JOIN cons_arrangements a ON a.id = m.arrangement_id
+              WHERE a.outlet_id = ${input.outletId}
+                AND m.kind = 'out'
+                AND m.source = 'zoho-invoices'
+            ) n
+            JOIN kept_openings k
+              ON k.doc_ref = n.doc_ref AND k.wine = n.wine
+             AND k.unit_price IS NOT DISTINCT FROM n.unit_price
+             AND k.bottles = n.bottles AND k.n = n.n
+          ) k
+          WHERE m.id = k.id
+        `;
       }
     });
 
