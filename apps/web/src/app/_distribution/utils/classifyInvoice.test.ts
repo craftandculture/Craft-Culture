@@ -71,3 +71,19 @@ describe('the type set at release', () => {
     ).toBe('prepaid');
   });
 });
+
+describe('a private client order', () => {
+  /* INV-000390 (PCO-2026-00080) had been set to outright by hand */
+  it('beats a type set by hand', () => {
+    expect(
+      classifyInvoice({ setByHand: 'outright', taggedConsignment: false, isPco: true }).type,
+    ).toBe('pco');
+  });
+
+  it('beats the type set at release', () => {
+    expect(
+      classifyInvoice({ fromRelease: 'consignment', taggedConsignment: true, isPco: true }).type,
+    ).toBe('pco');
+  });
+});
+

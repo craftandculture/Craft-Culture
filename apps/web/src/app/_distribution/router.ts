@@ -33,6 +33,7 @@ import adminRemovePartnerAdjustment from './controller/adminRemovePartnerAdjustm
 import adminSearchWines from './controller/adminSearchWines';
 import adminSetInvoiceOwner from './controller/adminSetInvoiceOwner';
 import adminSetInvoiceType from './controller/adminSetInvoiceType';
+import adminSetOpeningLine from './controller/adminSetOpeningLine';
 import adminSetOwnerPaidOn from './controller/adminSetOwnerPaidOn';
 import adminSetOwnerPartner from './controller/adminSetOwnerPartner';
 import adminSetWineBought from './controller/adminSetWineBought';
@@ -101,6 +102,7 @@ const distributionRouter = createTRPCRouter({
     setWineClosed: adminSetWineClosed,
     setWineOwner: adminSetWineOwner,
     setOwnerPaidOn: adminSetOwnerPaidOn,
+    setOpeningLine: adminSetOpeningLine,
     addPartnerAdjustment: adminAddPartnerAdjustment,
     removePartnerAdjustment: adminRemovePartnerAdjustment,
     setOwnerPartner: adminSetOwnerPartner,

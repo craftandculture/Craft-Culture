@@ -532,7 +532,15 @@ const PartnerStatementsPanel = ({ outletId, month }: PartnerStatementsPanelProps
                             Paid in {line.paidThroughPco}
                           </span>
                         ) : (
-                          money(line.owed)
+                          <>
+                            {money(line.owed)}
+                            {line.winePerBottle != null ? (
+                              <span className="text-text-muted block">
+                                wine {money(line.winePerBottle * line.bottles)} + freight{' '}
+                                {money((line.freightPerBottle ?? 0) * line.bottles)}
+                              </span>
+                            ) : null}
+                          </>
                         )}
                       </td>
                     </tr>

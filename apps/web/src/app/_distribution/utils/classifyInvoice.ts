@@ -47,10 +47,10 @@ export const settles = (type: string | null | undefined) =>
 /**
  * Decide what kind of invoice to an outlet this is
  *
- * The order is deliberate. A person's answer beats the document, because it
- * is set to correct the document. A PCO invoice is outside consignment however
- * it was tagged, since tagging one by habit is exactly how a client's order
- * would end up on a partner's statement. Then the consignment tag or terms.
+ * The order is deliberate. A PCO invoice is outside consignment however it
+ * was tagged or typed, since typing one by habit is exactly how a client's
+ * order ends up drawn down by City Drinks' sales. Then a person's answer beats
+ * the document, because it is set to correct the document. Then the consignment tag or terms.
  * Anything else billed to the outlet is an outright sale: their stock.
  *
  * Prepaid is never inferred. Nothing on a Zoho invoice distinguishes stock
@@ -70,6 +70,15 @@ const classifyInvoice = ({
   taggedConsignment,
   isPco,
 }: ClassifyInvoiceInput): ClassifiedInvoice => {
+  /*
+    A private client order's invoice is never City Drinks stock, whatever was
+    chosen for it: INV-000390, 447 and 450 (PCO-2026-00080, 91, 94) were set
+    to outright by hand, and City Drinks' Reignots and Clos du Marquis sales
+    were drawn from them as "already billed" instead of from the Rare and Cru
+    consignment (Sophie, 2 Dec 2026). So the PCO is decided first.
+  */
+  if (isPco) return { type: 'pco', reason: 'Invoice of a private client order' };
+
   const chosen = INVOICE_TYPES.find((type) => type === setByHand);
 
   if (chosen) return { type: chosen, reason: 'Set by hand' };
@@ -81,8 +90,6 @@ const classifyInvoice = ({
   const released = INVOICE_TYPES.find((type) => type === fromRelease);
 
   if (released) return { type: released, reason: 'Set at release' };
-
-  if (isPco) return { type: 'pco', reason: 'Invoice of a private client order' };
 
   if (taggedConsignment) {
     return { type: 'consignment', reason: 'Tagged consignment' };

@@ -178,7 +178,7 @@ const adminExportSettlement = adminProcedure
       payouts.push(
         [],
         ['OUTRIGHT SALES: partner wine invoiced to customers this month'],
-        ['Owner', 'Wine', 'Invoice', 'Bottles', 'Price / btl ($)', 'Amount owed ($)', 'Price from', 'Customer', 'Owner from'],
+        ['Owner', 'Wine', 'Invoice', 'Bottles', 'Price / btl ($)', 'Amount owed ($)', 'Price from', 'Customer', 'Owner from', 'Wine (import) ($)', 'Freight ($)'],
         ...[...outright.lines]
           .sort((a, b) => (a.ownerName ?? '').localeCompare(b.ownerName ?? ''))
           .map((line) => [
@@ -191,9 +191,34 @@ const adminExportSettlement = adminProcedure
             line.costFrom,
             line.customerName,
             line.needsConfirm ? `${line.ownerSource}, TO CONFIRM` : line.ownerSource,
+            /* Strasky's wine and freight apart, as Sophie asked (2 Dec 2026) */
+            line.winePerBottle == null ? null : money(line.winePerBottle * line.bottles),
+            line.winePerBottle == null ? null : money((line.freightPerBottle ?? 0) * line.bottles),
           ]),
         ['TOTAL OWED FOR OUTRIGHT SALES', null, null, null, null, outrightOwed, null],
       );
+
+      /* Owners paid import plus freight: the two totals and their sum */
+      const splitOwners = new Map<string, { wine: number; freight: number }>();
+
+      for (const line of outright.lines) {
+        if (line.winePerBottle == null) continue;
+
+        const name = line.ownerName ?? 'Owner unknown';
+        const total = splitOwners.get(name) ?? { wine: 0, freight: 0 };
+
+        total.wine += line.winePerBottle * line.bottles;
+        total.freight += (line.freightPerBottle ?? 0) * line.bottles;
+        splitOwners.set(name, total);
+      }
+
+      if (splitOwners.size > 0) {
+        payouts.push([], ['WINE AND FREIGHT'], ['Owner', 'Wine (import) ($)', 'Freight ($)', 'Total ($)']);
+
+        for (const [name, total] of splitOwners) {
+          payouts.push([name, money(total.wine), money(total.freight), money(total.wine + total.freight)]);
+        }
+      }
     }
 
     /* Freight recovered from an owner (Alain), with what is still to recover */

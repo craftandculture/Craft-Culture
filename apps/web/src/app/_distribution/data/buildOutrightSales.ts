@@ -72,6 +72,13 @@ export interface OutrightLine {
    * (Sophie, 1 Dec 2026), so the partner sees what is left to recover.
    */
   freightRecovery: number;
+  /**
+   * For an owner paid import plus freight (Strasky): the wine and the freight
+   * per bottle, shown apart on the statement (Sophie, 2 Dec 2026). Null for
+   * everyone else.
+   */
+  winePerBottle?: number | null;
+  freightPerBottle?: number | null;
 }
 
 /**
@@ -659,24 +666,44 @@ const buildOutrightSales = async (month: string) => {
     }
 
     /*
-      An import-only owner's flat logistics from a month (Sophie, 1 Dec 2026:
-      Strasky, $20/btl from November). Earlier months are left as agreed.
+      An import-only owner is paid freight too from a month (Strasky, from
+      November). The freight per bottle is the Pricing Manager's logistics on
+      the wine ($15 on Strasky's 66 wines: his $8,220 freight over his
+      bottles), not a fixed figure; the owner's fixed figure only stands in
+      where the Pricing Manager has none. Freight is paid only where the
+      selling price covers import and freight, so a bottle sold near cost is
+      paid at import alone, as the 12 Tignanello 2018 on INV-000492 are
+      (Sophie, 2 Dec 2026). Earlier months are left as agreed.
     */
+    let winePerBottle: number | null = null;
+    let freightPerBottle: number | null = null;
+
     if (
       rule?.payoutRule === 'import' &&
       costPerBottle !== null &&
-      rule.logisticsPer &&
       rule.logisticsFrom &&
       `${month}-01` >= rule.logisticsFrom
     ) {
-      costPerBottle += rule.logisticsPer;
-      costFrom = `${costFrom ?? 'Import price'} + $${rule.logisticsPer.toFixed(2)} logistics`;
+      const freight = lot?.logisticsPerBottle || rule.logisticsPer || 0;
+      const covered = soldPerBottle >= costPerBottle + freight - 0.005;
+
+      winePerBottle = costPerBottle;
+      freightPerBottle = freight > 0 && covered ? freight : 0;
+
+      if (freightPerBottle > 0) {
+        costPerBottle += freightPerBottle;
+        costFrom = `${costFrom ?? 'Import price'} + $${freightPerBottle.toFixed(2)} freight`;
+      } else if (freight > 0) {
+        costFrom = `${costFrom ?? 'Import price'}, no freight: sold at $${soldPerBottle.toFixed(2)}, below import + $${freight.toFixed(2)} freight`;
+      }
     }
 
     if (handCost) {
       costPerBottle = handCost.perBottle;
       costFrom = handCost.note ? `Set by hand: ${handCost.note}` : 'Set by hand';
       recoveryPerBottle = 0;
+      winePerBottle = null;
+      freightPerBottle = null;
     }
 
     lines.push({
@@ -708,6 +735,10 @@ const buildOutrightSales = async (month: string) => {
       paidThroughPco,
       freightRecovery:
         paidThroughPco || costPerBottle === null ? 0 : round2(recoveryPerBottle * row.bottles),
+      winePerBottle:
+        paidThroughPco || winePerBottle === null ? null : round2(winePerBottle),
+      freightPerBottle:
+        paidThroughPco || freightPerBottle === null ? null : round2(freightPerBottle),
     });
   }
 

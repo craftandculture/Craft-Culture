@@ -2,6 +2,7 @@ import isCraftCultureOwner from '@/app/_wms/utils/isCraftCultureOwner';
 import { client } from '@/database/client';
 
 import buildOwnerStatement from './buildOwnerStatement';
+import findSharedOutletCodes from './findSharedOutletCodes';
 import checkSettlementPrices from '../utils/checkSettlementPrices';
 import type { PricedLine } from '../utils/checkSettlementPrices';
 import paidOnReady from '../utils/paidOnReady';
@@ -62,7 +63,7 @@ export interface SettlementOwner {
 }
 
 export interface SettlementException {
-  kind: 'unmatched' | 'oversold' | 'no-cost' | 'count' | 'price';
+  kind: 'unmatched' | 'oversold' | 'no-cost' | 'count' | 'price' | 'shared-code';
   outletCode: string | null;
   productName: string;
   bottles: number;
@@ -348,6 +349,41 @@ const buildMonthSettlement = async (input: {
       productName: flag.productName,
       bottles: 0,
       detail: flag.detail,
+    });
+  }
+
+  /*
+    A City Drinks code that holds two of our wines (Dehours Brisefer and
+    Maisoncelle on CDR0501384023): every sale on it is priced as one of them
+    until a person splits it (Sophie, 2 Dec 2026).
+  */
+  const soldOnCode = new Map<string, { productName: string; bottles: number }>();
+
+  for (const { statement } of statements) {
+    for (const line of statement.lines) {
+      if (!line.outletCode) continue;
+
+      const code = line.outletCode.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const seen = soldOnCode.get(code);
+
+      soldOnCode.set(code, {
+        productName: seen?.productName ?? line.productName,
+        bottles: (seen?.bottles ?? 0) + line.bottlesSold,
+      });
+    }
+  }
+
+  for (const shared of await findSharedOutletCodes(input.outletId, [...soldOnCode.keys()])) {
+    const sold = soldOnCode.get(shared.outletCode);
+
+    exceptions.push({
+      kind: 'shared-code',
+      outletCode: shared.outletCode,
+      productName: sold?.productName ?? shared.wines[0]?.name ?? shared.outletCode,
+      bottles: sold?.bottles ?? 0,
+      detail: `One City Drinks code for ${shared.wines.length} of our wines: ${shared.wines
+        .map((wine) => `${wine.name} (${wine.seenIn})`)
+        .join('; ')}. Split the sales so each is priced from its own lines`,
     });
   }
 

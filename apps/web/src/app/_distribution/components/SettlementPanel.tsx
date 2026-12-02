@@ -36,6 +36,7 @@ const EXCEPTION_LABELS: Record<string, string> = {
   'no-cost': 'No cost',
   count: 'Bottle check',
   price: 'Price check',
+  'shared-code': 'Code covers two wines',
 };
 
 /**
@@ -276,7 +277,7 @@ const SettlementPanel = ({ outletId, month, owners }: SettlementPanelProps) => {
                       <td className="py-1 pr-2">
                         <Badge
                           size="xs"
-                          colorRole={row.kind === 'oversold' ? 'warning' : 'danger'}
+                          colorRole={row.kind === 'oversold' || row.kind === 'shared-code' ? 'warning' : 'danger'}
                         >
                           {EXCEPTION_LABELS[row.kind] ?? row.kind}
                         </Badge>
