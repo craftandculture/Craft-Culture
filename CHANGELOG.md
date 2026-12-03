@@ -1,3 +1,9 @@
+## [2.1.204](https://github.com/craftandculture/Craft-Culture/compare/v2.1.203...v2.1.204) (2026-12-03)
+
+### Bug Fixes
+
+* a member's accepted UK move can be put on a shipment that is already at port, from the shipment itself ([9526e2e](https://github.com/craftandculture/Craft-Culture/commit/9526e2e875a46ecddbac1799256c5952a4659e95))
+
 ## [2.1.203](https://github.com/craftandculture/Craft-Culture/compare/v2.1.202...v2.1.203) (2026-12-03)
 
 ### Bug Fixes
