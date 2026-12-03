@@ -2047,7 +2047,7 @@ const PricingManagerPage = () => {
 
   return (
     <CurrencyContext.Provider value={currency}>
-    <div className="mx-auto max-w-[1400px] space-y-6 p-6">
+    <div className="mx-auto max-w-[1840px] space-y-6 p-6">
       <AdminPageHeader
         title="Pricing Manager"
         description="Import, in bond (B2B), and private client pricing"
@@ -2768,14 +2768,13 @@ const PricingManagerPage = () => {
               without each one knowing about the setting.
             */}
             <style>{`
-              .pm-compact > tbody > tr > td { padding-top: 3px; padding-bottom: 3px; font-size: 13px; line-height: 20px; }
+              .pm-compact > tbody > tr > td { padding-top: 4px; padding-bottom: 4px; font-size: 13px; line-height: 18px; }
+              .pm-compact > tbody > tr > td:not(:first-child), .pm-compact > thead th:not(:first-child) { padding-left: 8px; padding-right: 8px; }
               .pm-compact .pm-sub, .pm-compact .pm-meta { display: none; }
-              .pm-compact .pm-product { min-width: 400px; max-width: 460px; overflow: hidden; }
-              .pm-compact .pm-namerow { flex-wrap: nowrap; gap: 6px; max-width: 440px; }
+              .pm-compact .pm-product { min-width: 340px; max-width: 400px; }
               .pm-compact .pm-why { display: none; }
-              .pm-compact .pm-namerow > * { flex-shrink: 0; white-space: nowrap; }
-              .pm-compact .pm-namerow > button { flex-shrink: 1; min-width: 0; }
-              .pm-compact .pm-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+              .pm-compact .pm-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 17px; }
+              .pm-compact .pm-tags { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
             `}</style>
             <table className={`w-full text-sm ${compact ? 'pm-compact' : ''}`}>
               <thead className="sticky top-0 z-10 hidden bg-surface-muted md:table-header-group shadow-[0_1px_0_rgba(0,0,0,0.06),0_4px_8px_-4px_rgba(0,0,0,0.08)]">
@@ -2900,7 +2899,7 @@ const PricingManagerPage = () => {
                     </span>
                   </th>
                   <th className="border-l-2 border-blue-300 px-3 pb-2.5 pt-1 text-right text-xs font-medium text-blue-600/80">
-                    <span className="flex items-center justify-end gap-1">
+                    <span className="flex items-center justify-end gap-1 whitespace-nowrap">
                       In Bond
                       {/* The margin was only changeable from a chip in this
                           header or a panel that appears when an owner is
@@ -2919,7 +2918,7 @@ const PricingManagerPage = () => {
                         }
                         onCommit={() => ownerId && saveOwnerSettings(ownerDraft)}
                       />
-                      <HeaderInfo text="In-Bond (B2B) price = Landed / (1 − margin). The margin comes from the tiers (by landed cost), an owner's own rate, or a per-wine override." />
+                      <HeaderInfo text="In-Bond (B2B) price = Landed / (1 − margin). The % here moves every wine (or every wine of the owner picked). To change ONE wine's margin, type its In Bond price per bottle in that row: the margin it implies is saved for that wine only." />
                     </span>
                   </th>
                   <th className="px-3 pb-2.5 pt-1 text-right text-xs font-medium text-blue-600/80">
@@ -3278,7 +3277,7 @@ const PricingManagerPage = () => {
                             ownerCue?.style.border ?? 'border-l-transparent'
                           }`}
                         >
-                          <div className="pm-namerow flex flex-wrap items-center gap-2">
+                          <div className="pm-namerow flex items-start">
                             <button
                               type="button"
                               onClick={() =>
@@ -3287,17 +3286,24 @@ const PricingManagerPage = () => {
                                 )
                               }
                               title={`${product.productName}: show last sold price`}
-                              className="flex min-w-0 items-center gap-1 text-left"
+                              className="flex min-w-0 items-start gap-1 text-left"
                             >
                               <IconChevronRight
-                                className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                                className={`mt-0.5 h-3.5 w-3.5 shrink-0 transition-transform ${
                                   isExpanded ? 'rotate-90 text-text-secondary' : 'text-text-muted/60'
                                 }`}
                               />
-                              <span className="pm-name text-[15px] font-semibold leading-tight tracking-tight text-text-primary">
+                              <span
+                                className="pm-name text-[15px] font-semibold leading-tight tracking-tight text-text-primary"
+                                title={product.productName}
+                              >
                                 {product.productName}
                               </span>
                             </button>
+                          </div>
+                          {/* The rest of what identifies the row, on one quiet
+                              line under the name so the name is never cut */}
+                          <div className="pm-tags mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 pl-[18px] text-[11px]">
                             <WineColourBadge colour={colourData?.byLwin7[wineKeyOf(product.lwin18)]} />
                             {/* Held by others too: an edit here is this owner's alone */}
                             {otherHolders.length > 0 && (
@@ -3311,7 +3317,7 @@ const PricingManagerPage = () => {
                             {/* Vintage and a non-standard size ride in the pinned
                                 column, so a row still reads as one wine when the
                                 table is scrolled across to the prices */}
-                            <span className="text-[13px] font-semibold tabular-nums text-text-secondary">
+                            <span className="font-semibold tabular-nums text-text-secondary">
                               {product.vintage || 'NV'}
                               {product.bottleSize && !/^75\s?cl$|^750\s?ml$/i.test(product.bottleSize) && (
                                 <span className="ml-1 font-normal text-text-muted">{product.bottleSize}</span>
@@ -3324,7 +3330,7 @@ const PricingManagerPage = () => {
                                     ? `Mixed ownership: ${product.ownerNames.join(', ')}`
                                     : ownerCue.fullName
                                 }
-                                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold ${ownerCue.style.badge}`}
+                                className="inline-flex items-center gap-1 font-medium text-text-secondary"
                               >
                                 <span className={`h-1.5 w-1.5 rounded-full ${ownerCue.style.dot}`} />
                                 {ownerCue.isMixed
@@ -3395,7 +3401,7 @@ const PricingManagerPage = () => {
                                 onClick={() =>
                                   release([product], false)
                                 }
-                                className={`rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
+                                className={`rounded px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide ${
                                   blockers.length > 0
                                     ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
                                     : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
@@ -3410,7 +3416,7 @@ const PricingManagerPage = () => {
                                 onClick={() =>
                                   release([product], true)
                                 }
-                                className="rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-red-700 hover:bg-red-200"
+                                className="rounded bg-red-100 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-red-700 hover:bg-red-200"
                               >
                                 Release
                               </button>
