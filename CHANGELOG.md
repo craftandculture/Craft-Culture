@@ -1,3 +1,9 @@
+## [2.1.205](https://github.com/craftandculture/Craft-Culture/compare/v2.1.204...v2.1.205) (2026-12-03)
+
+### Bug Fixes
+
+* a UK move whose wine is already on a shipment is linked without adding its lines again ([3b4b3c0](https://github.com/craftandculture/Craft-Culture/commit/3b4b3c017b2964f05b52ea385953f66d3b0e6076))
+
 ## [2.1.204](https://github.com/craftandculture/Craft-Culture/compare/v2.1.203...v2.1.204) (2026-12-03)
 
 ### Bug Fixes
