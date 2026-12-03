@@ -1,3 +1,10 @@
+## [2.1.206](https://github.com/craftandculture/Craft-Culture/compare/v2.1.205...v2.1.206) (2026-12-03)
+
+### Bug Fixes
+
+* a member's UK move counts wines the way their cellar tiles do, by wine, vintage and format ([57c56df](https://github.com/craftandculture/Craft-Culture/commit/57c56df1284e283803f5f081c6f1e9ea1a29111b))
+* UK wine already on a move shows a plain status in the member's cellar, reading On its way once shipped, not a link that looked like a move button ([dbcff14](https://github.com/craftandculture/Craft-Culture/commit/dbcff14e0de8ccb41ae9518a65d873c6866e501b))
+
 ## [2.1.205](https://github.com/craftandculture/Craft-Culture/compare/v2.1.204...v2.1.205) (2026-12-03)
 
 ### Bug Fixes
