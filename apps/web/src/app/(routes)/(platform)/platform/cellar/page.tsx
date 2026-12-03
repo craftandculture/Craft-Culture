@@ -2133,11 +2133,19 @@ const CellarPage = () => {
                         if (wine.locations.length === 0 || location === 'uk') {
                           const movable = (wine.uk ?? []).filter((line) => !line.moveStatus && line.cases > 0);
                           if (movable.length === 0) {
-                            return (wine.uk ?? []).some((line) => line.moveStatus) ? (
-                              <a href="#uk-moves" className="text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-300">
-                                Moving to the UAE
-                              </a>
-                            ) : null;
+                            /*
+                              A status, not an action: it was a blue link and
+                              read as a button to move the wine again. Once the
+                              move is on a shipment it says the wine has left.
+                            */
+                            const lines = wine.uk ?? [];
+                            if (!lines.some((line) => line.moveStatus)) return null;
+                            const shipped = lines.some((line) => line.moveStatus === 'shipping');
+                            return (
+                              <span className="text-text-muted whitespace-nowrap text-[11px] font-medium">
+                                {shipped ? 'On its way to the UAE' : 'Moving to the UAE'}
+                              </span>
+                            );
                           }
                           const chosenCases = movable.reduce((sum, line) => sum + (moveBasket.get(line.key) ?? 0), 0);
                           const heldCases = movable.reduce((sum, line) => sum + line.cases, 0);
