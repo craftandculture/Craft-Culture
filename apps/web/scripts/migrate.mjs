@@ -5221,6 +5221,37 @@ const runMigrations = async () => {
     );
     console.log('✅ zoho_payment_log detail columns ready');
 
+    /*
+      Pricing history: who changed a price or a rate, when, from what, to what.
+      RLS off like the other pricing tables (pooled connection, no bypass).
+    */
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "wms_pricing_changes" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "scope" text NOT NULL,
+        "owner_id" uuid REFERENCES "partners"("id") ON DELETE SET NULL,
+        "pak_key" text,
+        "lwin18" text,
+        "product_name" text,
+        "field" text NOT NULL,
+        "old_value" double precision,
+        "new_value" double precision,
+        "note" text,
+        "changed_by" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+        "created_at" timestamp DEFAULT now() NOT NULL
+      )
+    `);
+    await client.unsafe(
+      `CREATE INDEX IF NOT EXISTS "wms_pricing_changes_created_idx" ON "wms_pricing_changes"("created_at")`,
+    );
+    await client.unsafe(
+      `CREATE INDEX IF NOT EXISTS "wms_pricing_changes_pak_idx" ON "wms_pricing_changes"("pak_key")`,
+    );
+    await client.unsafe(
+      `ALTER TABLE "wms_pricing_changes" DISABLE ROW LEVEL SECURITY`,
+    );
+    console.log('✅ wms_pricing_changes ready');
+
     await client.end();
     process.exit(0);
   } catch (error) {

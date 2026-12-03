@@ -46,6 +46,8 @@ import TooltipContent from '@/app/_ui/components/Tooltip/TooltipContent';
 import TooltipProvider from '@/app/_ui/components/Tooltip/TooltipProvider';
 import TooltipTrigger from '@/app/_ui/components/Tooltip/TooltipTrigger';
 import PricingBandsEditor from '@/app/_wms/components/PricingBandsEditor';
+import PricingChangeList from '@/app/_wms/components/PricingChangeList';
+import PricingHistoryDialog from '@/app/_wms/components/PricingHistoryDialog';
 import WineColourBadge from '@/app/_wms/components/WineColourBadge';
 import PRICE_LIST_RATES from '@/app/_wms/constants/priceListRates';
 import pricePricingManagerRow, {
@@ -1230,6 +1232,7 @@ const PricingManagerPage = () => {
   // uses the live per-line breakdown, so this is no longer user-editable.
   const [logisticsPerBottle] = useState<number>(25);
   const [showBands, setShowBands] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   // Lines ticked for a bulk action. Keyed by LWIN, which is what margin and
   // release are stored against.
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -2241,6 +2244,23 @@ const PricingManagerPage = () => {
         >
           Margin tiers…
         </button>
+
+        <button
+          type="button"
+          onClick={() => setShowHistory(true)}
+          className="whitespace-nowrap rounded-lg border border-border-muted px-3 py-1.5 text-xs font-medium text-text-muted hover:bg-fill-secondary"
+          title="Who changed a price or a rate, and when"
+        >
+          Price history…
+        </button>
+
+        {showHistory && (
+          <PricingHistoryDialog
+            ownerId={ownerId || null}
+            ownerName={owners.find((o) => o.ownerId === ownerId)?.ownerName ?? null}
+            onClose={() => setShowHistory(false)}
+          />
+        )}
 
         {showBands && (
           <PricingBandsEditor
@@ -3711,6 +3731,16 @@ const PricingManagerPage = () => {
                                 No recorded sale yet for this wine.
                               </p>
                             )}
+                            <div className="mt-3 border-t border-border-muted pt-2">
+                              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-muted">
+                                Price history
+                              </p>
+                              <PricingChangeList
+                                lwin18={product.lwin18}
+                                ownerId={rowOwnerId}
+                                showWine={false}
+                              />
+                            </div>
                           </td>
                         </tr>
                       )}
@@ -3777,6 +3807,10 @@ const PricingManagerPage = () => {
                               ) : null}
                               <PhonePriceField label="Private client per bottle (USD)" value={sellPrice} onSave={savePc} />
                               <p className="text-[11px] text-text-muted">Costs, logistics and overrides are edited on a larger screen.</p>
+                              <div className="border-t border-border-muted pt-2">
+                                <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-text-muted">Price history</p>
+                                <PricingChangeList lwin18={product.lwin18} ownerId={rowOwnerId} showWine={false} />
+                              </div>
                             </div>
                           )}
                         </td>

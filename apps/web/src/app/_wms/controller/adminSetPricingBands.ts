@@ -5,6 +5,7 @@ import { wmsPricingBands } from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
 import { setPricingBandsSchema } from '../schemas/pricingBandSchema';
+import recordPricingChanges from '../utils/recordPricingChanges';
 
 /**
  * Replace a set of margin tiers in one go.
@@ -28,7 +29,7 @@ const adminSetPricingBands = adminProcedure
   .mutation(async ({ input, ctx }) => {
     const { ownerId, bands } = input;
 
-    return db.transaction(async (tx) => {
+    const saved = await db.transaction(async (tx) => {
       await tx
         .delete(wmsPricingBands)
         .where(
@@ -52,6 +53,26 @@ const adminSetPricingBands = adminProcedure
 
       return { ownerId, saved: bands.length };
     });
+
+    // One line for the whole set: the tiers are replaced together
+    await recordPricingChanges([
+      {
+        scope: 'bands',
+        ownerId,
+        field: 'marginTiers',
+        note: bands.length
+          ? bands
+              .map(
+                (band) =>
+                  `${band.minLandedPerBottle}–${band.maxLandedPerBottle ?? 'up'} USD: B2B ${band.b2bMarginPct}%, PC ${band.pcMarginPct}%`,
+              )
+              .join('; ')
+          : 'Tiers cleared',
+        changedBy: ctx.user.id,
+      },
+    ]);
+
+    return saved;
   });
 
 export default adminSetPricingBands;

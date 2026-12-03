@@ -70,6 +70,7 @@ import adminGetPendingShipments from './controller/adminGetPendingShipments';
 import adminGetPickList from './controller/adminGetPickList';
 import adminGetPickLists from './controller/adminGetPickLists';
 import adminGetPricingBands from './controller/adminGetPricingBands';
+import adminGetPricingChanges from './controller/adminGetPricingChanges';
 import adminGetPricingProducts from './controller/adminGetPricingProducts';
 import adminGetProductPricing from './controller/adminGetProductPricing';
 import adminGetReceivingDraft from './controller/adminGetReceivingDraft';
@@ -228,6 +229,8 @@ const stockPricingRouter = createTRPCRouter({
   setLineMargins: adminSetLineMargins,
   bulkApplyMargin: adminBulkApplyMargin,
   getOwnerSettings: adminGetOwnerPricingSettings,
+  // Who changed a price or a rate, when, from what, to what
+  getChanges: adminGetPricingChanges,
   setOwnerSettings: adminSetOwnerPricingSettings,
 });
 

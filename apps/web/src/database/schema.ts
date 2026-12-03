@@ -6762,6 +6762,44 @@ export const wmsOwnerProductPricing = pgTable(
 
 export type WmsOwnerProductPricing = typeof wmsOwnerProductPricing.$inferSelect;
 
+/**
+ * Every change to a price or a pricing rate: who, when, from what, to what
+ *
+ * The pricing tables keep only their latest value and editor, so a margin
+ * moved between an order and today left nothing to say what had changed
+ * (SO-00277, Dec 2026). Written beside each pricing write, never read by the
+ * pricing itself.
+ *
+ * `scope` says what the change reaches: one wine (`wine`), every wine an owner
+ * holds (`owner_rates`), the margin tiers (`bands`), or a bulk margin run
+ * (`bulk`). Values are per bottle in USD, or a percentage for `*Pct` fields.
+ */
+export const wmsPricingChanges = pgTable(
+  'wms_pricing_changes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    scope: text('scope').notNull(),
+    ownerId: uuid('owner_id').references(() => partners.id, {
+      onDelete: 'set null',
+    }),
+    pakKey: text('pak_key'),
+    lwin18: text('lwin18'),
+    productName: text('product_name'),
+    field: text('field').notNull(),
+    oldValue: doublePrecision('old_value'),
+    newValue: doublePrecision('new_value'),
+    note: text('note'),
+    changedBy: uuid('changed_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at', { mode: 'date' }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('wms_pricing_changes_created_idx').on(table.createdAt),
+    index('wms_pricing_changes_pak_idx').on(table.pakKey),
+  ],
+);
+
 export const wmsOwnerPricing = pgTable(
   'wms_owner_pricing',
   {

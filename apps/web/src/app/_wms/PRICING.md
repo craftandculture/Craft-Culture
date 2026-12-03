@@ -169,3 +169,12 @@ overwritten by the server's old value before the blur that would have saved it.
 - The landed→in-bond→PC calculation exists in three places (row render, Excel
   export, in-transit KPI totals). A fourth copy is how they start to disagree;
   pull it into one function before adding another.
+
+## Price history (Dec 2026)
+
+The pricing tables hold only their latest value, so when SO-00277 (20 Nov) came out 2.88% under the Pricing Manager on every C&C line there was nothing to say what had moved. Every pricing write now also records who changed what, when, from what to what, in `wms_pricing_changes`:
+
+- **Per wine:** everything through `writeProductPricing` (import, override, logistics, transfer, PC price, margins, release) is diffed before and after the write, plus per-owner PC prices (`setOwnerPricing`).
+- **Rates that reach every wine an owner holds:** owner settings (`setOwnerSettings`: logistics, in-bond %, PC %), margin tiers (`setBands`) and bulk Apply Margin, one entry each. These are the changes that move an order's prices without anyone touching the wine.
+
+The history never fails a price write (`recordPricingChanges` catches and logs), and `getChanges` reports `available: false` rather than erroring if the table is missing, so the screen never depends on it. Shown on the Pricing Manager as "Price history…" (toolbar) and in each wine's expanded row.

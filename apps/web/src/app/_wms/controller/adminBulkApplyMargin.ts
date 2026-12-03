@@ -2,6 +2,7 @@ import { client } from '@/database/client';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
 import { bulkApplyMarginSchema } from '../schemas/pricingManagerSchema';
+import recordPricingChanges from '../utils/recordPricingChanges';
 
 /**
  * Bulk-apply a margin percentage to products, calculating the selling price from
@@ -110,6 +111,18 @@ const adminBulkApplyMargin = adminProcedure
       );
       updated = result.count;
     }
+
+    // A bulk run moves many prices at once; one line says what it did
+    await recordPricingChanges([
+      {
+        scope: 'bulk',
+        ownerId: ownerId ?? null,
+        field: ownerId ? 'ownerPcPrice' : 'sellingPricePerBottle',
+        newValue: marginPercent,
+        note: `Apply Margin ${marginPercent}% on ${category ?? 'all categories'}: ${updated} prices set${overwriteExisting ? ', existing overwritten' : ''} (in-bond ${inbondMarginPct}%, logistics ${logisticsPerBottle} USD/btl)`,
+        changedBy: ctx.user.id,
+      },
+    ]);
 
     return { updated, skipped: Math.max(0, total - updated) };
   });
