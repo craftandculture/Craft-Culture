@@ -1,3 +1,10 @@
+## [2.1.201](https://github.com/craftandculture/Craft-Culture/compare/v2.1.200...v2.1.201) (2026-12-03)
+
+### Bug Fixes
+
+* an In Bond price typed for one wine is kept to the cent, instead of moving by a cent when its margin was rounded ([fa7cc8e](https://github.com/craftandculture/Craft-Culture/commit/fa7cc8e936b5f83e7cb237e27c2af9f296e18aaf))
+* Pricing Manager wine names are shown in full, with colour, vintage, owner and price-list state on a line beneath ([9784731](https://github.com/craftandculture/Craft-Culture/commit/97847314e998c20bc468859accc51f14360480c0))
+
 ## [2.1.200](https://github.com/craftandculture/Craft-Culture/compare/v2.1.199...v2.1.200) (2026-12-03)
 
 ### Features
