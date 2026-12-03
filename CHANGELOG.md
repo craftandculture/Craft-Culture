@@ -1,3 +1,9 @@
+## [2.1.202](https://github.com/craftandculture/Craft-Culture/compare/v2.1.201...v2.1.202) (2026-12-03)
+
+### Features
+
+* every Pricing Manager row shows its case format (6×75cl, 1×150cl) beside the vintage, as Stock Explorer does ([f2139f8](https://github.com/craftandculture/Craft-Culture/commit/f2139f8bae4167c54fe65b66502aaaadca6e61a4))
+
 ## [2.1.201](https://github.com/craftandculture/Craft-Culture/compare/v2.1.200...v2.1.201) (2026-12-03)
 
 ### Bug Fixes
