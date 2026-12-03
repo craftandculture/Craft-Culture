@@ -292,8 +292,12 @@ const UkHoldingsPanel = ({ data, formatValue, readOnly = false, movesOnly = fals
           {shownMoves.map((move) => {
             const state = MOVE_STATES[move.status] ?? MOVE_STATES.cancelled!;
             const moveBottles = move.items.reduce((sum, item) => sum + item.totalBottles, 0);
-            // A move has a line per LCB case line; the member counts wines, not lines
-            const moveWines = new Set(move.items.map((item) => `${item.name}|${item.vintage ?? ''}`)).size;
+            // A move has a line per LCB case line; counted per LWIN as the cellar tiles count wines
+            const moveWines = new Set(
+              move.items.map(
+                (item) => `${item.name}|${item.vintage ?? ''}|${item.bottlesPerCase ?? ''}|${item.bottleSizeLitres ?? ''}`,
+              ),
+            ).size;
 
             return (
               <li key={move.id} className="px-4 py-3">
