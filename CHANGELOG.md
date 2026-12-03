@@ -1,3 +1,9 @@
+## [2.1.200](https://github.com/craftandculture/Craft-Culture/compare/v2.1.199...v2.1.200) (2026-12-03)
+
+### Features
+
+* the Pricing Manager keeps a price history, showing who changed a price or a rate, when, and from what to what ([647f04a](https://github.com/craftandculture/Craft-Culture/commit/647f04ac2d4dc886b1c2235742766abac7032570))
+
 ## [2.1.199](https://github.com/craftandculture/Craft-Culture/compare/v2.1.198...v2.1.199) (2026-12-02)
 
 ### Features
