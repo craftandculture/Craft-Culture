@@ -1,3 +1,9 @@
+## [2.1.203](https://github.com/craftandculture/Craft-Culture/compare/v2.1.202...v2.1.203) (2026-12-03)
+
+### Bug Fixes
+
+* price history names wines still in transit, and no longer lists the placeholder import a release creates as a price change ([36118b4](https://github.com/craftandculture/Craft-Culture/commit/36118b4cfee9e1186cb46b8bfaaf0af9a98fdbe6))
+
 ## [2.1.202](https://github.com/craftandculture/Craft-Culture/compare/v2.1.201...v2.1.202) (2026-12-03)
 
 ### Features
