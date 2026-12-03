@@ -46,6 +46,11 @@ const adminShipUkMove = staffAdminProcedure
         mode: z.literal('link'),
         moveId: z.string().uuid(),
         shipmentId: z.string().uuid(),
+        /*
+          False when the move's wine is already on the shipment (typed in or
+          read from the export invoice): the move is attached, nothing added.
+        */
+        addLines: z.boolean().default(true),
       }),
     ]),
   )
@@ -126,6 +131,7 @@ const adminShipUkMove = staffAdminProcedure
         memberName: member?.name ?? null,
         shipmentId: id,
         userId: ctx.user.id,
+        addLines: input.mode === 'link' ? input.addLines : true,
       });
 
       return id;

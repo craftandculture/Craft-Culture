@@ -48,6 +48,8 @@ const putUkMoveOnShipment = async (
     memberName: string | null;
     shipmentId: string;
     userId: string;
+    /** False to attach the move to a shipment that already carries its wine */
+    addLines?: boolean;
   },
 ) => {
   const [shipment] = await tx
@@ -121,7 +123,7 @@ const putUkMoveOnShipment = async (
     return [...caseLine, ...looseLine];
   });
 
-  if (lines.length > 0) {
+  if (lines.length > 0 && params.addLines !== false) {
     await tx.insert(logisticsShipmentItems).values(lines);
   }
 

@@ -8,6 +8,7 @@ import {
   cellarUkMoveItems,
   cellarUkMoves,
   cellarUkRotations,
+  logisticsShipmentItems,
   logisticsShipments,
   lwinWines,
   partners,
@@ -38,6 +39,7 @@ const adminGetShipmentUkWine = staffAdminProcedure
       holdings: [],
       moves: [],
       waiting: [] as { id: string; moveNumber: string; bottles: number }[],
+      shipmentBottles: 0,
     };
 
     try {
@@ -56,7 +58,7 @@ const adminGetShipmentUkWine = staffAdminProcedure
 
       const partnerId = shipment.partnerId;
 
-      const [holdings, openItems, moves, membership, waiting] = await Promise.all([
+      const [holdings, openItems, moves, membership, waiting, onShipment] = await Promise.all([
         db
           .select({
             id: cellarUkHoldings.id,
@@ -111,7 +113,12 @@ const adminGetShipmentUkWine = staffAdminProcedure
           .select({
             id: cellarUkMoves.id,
             moveNumber: cellarUkMoves.moveNumber,
-            bottles: sql<number>`COALESCE((SELECT SUM(${cellarUkMoveItems.totalBottles}) FROM ${cellarUkMoveItems} WHERE ${cellarUkMoveItems.moveId} = ${cellarUkMoves.id}), 0)::int`,
+            /*
+              Written out in full: drizzle drops the table name from columns
+              inside a single-table select, so the correlated subquery
+              compared the item's own id and summed nothing.
+            */
+            bottles: sql<number>`COALESCE((SELECT SUM(i.total_bottles) FROM cellar_uk_move_items i WHERE i.move_id = cellar_uk_moves.id), 0)::int`,
           })
           .from(cellarUkMoves)
           .where(
@@ -121,6 +128,13 @@ const adminGetShipmentUkWine = staffAdminProcedure
               isNull(cellarUkMoves.shipmentId),
             ),
           ),
+        // What the shipment already carries, to tell whether a move's wine was typed in
+        db
+          .select({
+            bottles: sql<number>`COALESCE(SUM(${logisticsShipmentItems.totalBottles}), 0)::int`,
+          })
+          .from(logisticsShipmentItems)
+          .where(eq(logisticsShipmentItems.shipmentId, input.shipmentId)),
       ]);
 
       const moveItems = moves.length
@@ -161,6 +175,7 @@ const adminGetShipmentUkWine = staffAdminProcedure
           items: moveItems.filter((item) => item.moveId === move.id),
         })),
         waiting,
+        shipmentBottles: onShipment[0]?.bottles ?? 0,
       };
     } catch (error) {
       logger.error('Could not read UK cellar wine for a shipment', { shipmentId: input.shipmentId, error });
