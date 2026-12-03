@@ -1,7 +1,11 @@
 import { sql } from 'drizzle-orm';
 
 import db from '@/database/client';
-import { wmsProductPricing, wmsStock } from '@/database/schema';
+import {
+  logisticsShipmentItems,
+  wmsProductPricing,
+  wmsStock,
+} from '@/database/schema';
 import logger from '@/utils/logger';
 
 import applyProductPricingWrite from './applyProductPricingWrite';
@@ -58,14 +62,36 @@ const writeProductPricing = async (args: {
       .from(wmsStock)
       .where(sql`${lwinPakKey(wmsStock.lwin18)} = ${pakKey}`)
       .limit(1);
+    // A wine still in transit has no stock row yet; its shipment line names it
+    const [inbound] = named
+      ? []
+      : await db
+          .select({ productName: logisticsShipmentItems.productName })
+          .from(logisticsShipmentItems)
+          .where(sql`${lwinPakKey(logisticsShipmentItems.lwin)} = ${pakKey}`)
+          .limit(1);
 
     await recordPricingChanges(
-      (Object.keys(after) as SnapshotField[]).map((field) => ({
+      (Object.keys(after) as SnapshotField[])
+        /*
+          A wine with no pricing row gets one with a placeholder import of 0
+          the first time anything is written (a release, say). That is not a
+          price anyone set, so "none → 0" is left out of the history.
+        */
+        .filter(
+          (field) =>
+            !(
+              field === 'importPricePerBottle' &&
+              before[field] == null &&
+              after[field] === 0
+            ),
+        )
+        .map((field) => ({
         scope: 'wine',
         ownerId: result.ownerOnly ? (ownerId ?? null) : null,
         pakKey,
         lwin18,
-        productName: named?.productName ?? null,
+        productName: named?.productName ?? inbound?.productName ?? null,
         field,
         oldValue: before[field] ?? null,
         newValue: after[field] ?? null,
