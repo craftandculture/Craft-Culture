@@ -45,6 +45,7 @@ import Tooltip from '@/app/_ui/components/Tooltip/Tooltip';
 import TooltipContent from '@/app/_ui/components/Tooltip/TooltipContent';
 import TooltipProvider from '@/app/_ui/components/Tooltip/TooltipProvider';
 import TooltipTrigger from '@/app/_ui/components/Tooltip/TooltipTrigger';
+import PackBadge from '@/app/_wms/components/PackBadge';
 import PricingBandsEditor from '@/app/_wms/components/PricingBandsEditor';
 import PricingChangeList from '@/app/_wms/components/PricingChangeList';
 import PricingHistoryDialog from '@/app/_wms/components/PricingHistoryDialog';
@@ -3325,10 +3326,10 @@ const PricingManagerPage = () => {
                                 table is scrolled across to the prices */}
                             <span className="font-semibold tabular-nums text-text-secondary">
                               {product.vintage || 'NV'}
-                              {product.bottleSize && !/^75\s?cl$|^750\s?ml$/i.test(product.bottleSize) && (
-                                <span className="ml-1 font-normal text-text-muted">{product.bottleSize}</span>
-                              )}
                             </span>
+                            {/* Format on every row, as in Stock Explorer: a 6×75cl
+                                and a 1×150cl of one wine are different lines */}
+                            <PackBadge pack={caseConfig} bottleSize={product.bottleSize} />
                             {ownerCue && (
                               <span
                                 title={
