@@ -3201,7 +3201,13 @@ const PricingManagerPage = () => {
                       setLineMarginsMut.mutate({
                         lwin18s: [product.lwin18],
                         ownerId: rowOwnerId,
-                        b2bMarginPct: Math.max(0, Math.min(99, Number(pct.toFixed(2)))),
+                        /*
+                          Kept to 6 places: at 2 the typed price did not come
+                          back (181.58 typed on a 157.57 landed saved 13.22%,
+                          which prices at 181.57), so a price agreed to the
+                          cent could not be set.
+                        */
+                        b2bMarginPct: Math.max(0, Math.min(99, Number(pct.toFixed(6)))),
                       });
                     };
                     const inBondHint = (price: number) =>
