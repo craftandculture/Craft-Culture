@@ -47,6 +47,17 @@ const ShipmentUkWinePanel = ({ shipmentId, onAdded }: ShipmentUkWinePanelProps) 
     );
   }, [holdings, needle]);
 
+  const link = useMutation(
+    api.cellar.admin.shipUkMove.mutationOptions({
+      onSuccess: () => {
+        toast.success('Move added to this shipment. The member now sees it on its way.');
+        void queryClient.invalidateQueries({ queryKey: query.queryKey });
+        onAdded();
+      },
+      onError: (error) => toast.error(error.message),
+    }),
+  );
+
   const add = useMutation(
     api.cellar.admin.addUkWineToShipment.mutationOptions({
       onSuccess: (move) => {
@@ -93,6 +104,41 @@ const ShipmentUkWinePanel = ({ shipmentId, onAdded }: ShipmentUkWinePanelProps) 
           {freeCases} {freeCases === 1 ? 'case' : 'cases'} at LCB Burton not yet on a move
         </span>
       </div>
+
+      {/* An accepted move waiting for a shipment: its wine is "on a move", so
+          none of it can be chosen below. Linking the move is the action. */}
+      {data.waiting.length > 0 && (
+        <div className="border-border-muted divide-y divide-amber-200 border-b bg-amber-50 dark:bg-amber-500/10">
+          {data.waiting.map((move) => (
+            <div key={move.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-xs">
+              <span className="text-amber-900 dark:text-amber-200">
+                <span className="font-mono font-semibold">{move.moveNumber}</span> is accepted
+                ({move.bottles} bottles) and not on a shipment yet, so the member still sees it as being arranged.
+              </span>
+              <ConfirmAction
+                title={`Put ${move.moveNumber} on this shipment?`}
+                description={
+                  <p>
+                    Its lines are added to this shipment in {data.member?.name ?? "the member"}&apos;s name, so
+                    receiving books the wine to their cellar, and their tracker follows this shipment from now on.
+                    Do not also add the same wine by hand.
+                  </p>
+                }
+                confirmLabel="Put on this shipment"
+                onConfirm={() => link.mutate({ mode: 'link', moveId: move.id, shipmentId })}
+              >
+                <button
+                  type="button"
+                  disabled={link.isPending}
+                  className="bg-text-primary text-surface-primary ml-auto inline-flex h-8 items-center rounded-lg px-3 font-semibold disabled:opacity-50"
+                >
+                  Put on this shipment
+                </button>
+              </ConfirmAction>
+            </div>
+          ))}
+        </div>
+      )}
 
       {data.moves.length > 0 && (
         <div className="border-border-muted divide-border-muted divide-y border-b">

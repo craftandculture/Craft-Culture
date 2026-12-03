@@ -280,7 +280,7 @@ const ShipForm = ({ move, shipments, onDone }: ShipFormProps) => {
           <>
             <span className="text-text-muted text-xs">or</span>
             <select value={linkTo} onChange={(event) => setLinkTo(event.target.value)} className={select}>
-              <option value="">Add to a planned shipment…</option>
+              <option value="">Add to an existing shipment…</option>
               {shipments.map((shipment) => (
                 <option key={shipment.id} value={shipment.id}>
                   {shipment.shipmentNumber}

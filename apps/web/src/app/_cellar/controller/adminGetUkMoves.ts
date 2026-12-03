@@ -1,10 +1,11 @@
-import { inArray } from 'drizzle-orm';
+import { and, eq, notInArray } from 'drizzle-orm';
 
 import db from '@/database/client';
 import { logisticsShipments } from '@/database/schema';
 import { staffAdminProcedure } from '@/lib/trpc/procedures';
 import logger from '@/utils/logger';
 
+import { CLOSED_SHIPMENT_STATUSES } from '../constants/closedShipmentStatuses';
 import getUkMoves from '../data/getUkMoves';
 
 /**
@@ -30,13 +31,20 @@ const adminGetUkMoves = staffAdminProcedure.query(async () => {
           originCountry: logisticsShipments.originCountry,
         })
         .from(logisticsShipments)
+        /*
+          Every inbound shipment a move can still join: the same rule the
+          link itself enforces (putUkMoveOnShipment), so the list and the
+          server agree. It used to stop at in transit, so a shipment made by
+          hand and already at port (SHP-2026-0040) could never take the move
+          it was carrying, and the member's tracker stayed on "Accepted".
+        */
         .where(
-          inArray(logisticsShipments.status, [
-            'draft',
-            'booked',
-            'picked_up',
-            'in_transit',
-          ]),
+          and(
+            eq(logisticsShipments.type, 'inbound'),
+            notInArray(logisticsShipments.status, [
+              ...(CLOSED_SHIPMENT_STATUSES as (typeof logisticsShipments.status.enumValues)[number][]),
+            ]),
+          ),
         )
         .orderBy(logisticsShipments.shipmentNumber),
     ]);

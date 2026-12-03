@@ -292,13 +292,15 @@ const UkHoldingsPanel = ({ data, formatValue, readOnly = false, movesOnly = fals
           {shownMoves.map((move) => {
             const state = MOVE_STATES[move.status] ?? MOVE_STATES.cancelled!;
             const moveBottles = move.items.reduce((sum, item) => sum + item.totalBottles, 0);
+            // A move has a line per LCB case line; the member counts wines, not lines
+            const moveWines = new Set(move.items.map((item) => `${item.name}|${item.vintage ?? ''}`)).size;
 
             return (
               <li key={move.id} className="px-4 py-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-text-primary text-sm font-semibold">
-                      Bringing {move.items.length === 1 ? move.items[0]!.name : `${move.items.length} wines`} to the UAE
+                      Bringing {moveWines === 1 ? move.items[0]!.name : `${moveWines} wines`} to the UAE
                     </p>
                     <p className="text-text-muted mt-0.5 text-xs">
                       {moveBottles} {moveBottles === 1 ? 'bottle' : 'bottles'}

@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import db from '@/database/client';
@@ -33,7 +33,12 @@ import { OPEN_UK_MOVE_STATUSES } from '../constants/ukMoveStatuses';
 const adminGetShipmentUkWine = staffAdminProcedure
   .input(z.object({ shipmentId: z.string().uuid() }))
   .query(async ({ input }) => {
-    const empty = { member: null, holdings: [], moves: [] };
+    const empty = {
+      member: null,
+      holdings: [],
+      moves: [],
+      waiting: [] as { id: string; moveNumber: string; bottles: number }[],
+    };
 
     try {
       const [shipment] = await db
@@ -51,7 +56,7 @@ const adminGetShipmentUkWine = staffAdminProcedure
 
       const partnerId = shipment.partnerId;
 
-      const [holdings, openItems, moves, membership] = await Promise.all([
+      const [holdings, openItems, moves, membership, waiting] = await Promise.all([
         db
           .select({
             id: cellarUkHoldings.id,
@@ -96,6 +101,26 @@ const adminGetShipmentUkWine = staffAdminProcedure
           .from(cellarMemberships)
           .where(eq(cellarMemberships.partnerId, partnerId))
           .limit(1),
+        /*
+          The member's accepted moves not on any shipment yet. Their wine is
+          "on a move", so it cannot be chosen below; the move itself has to be
+          put on the shipment, and this is where staff are looking when the
+          shipment was made by hand (SHP-2026-0040 / UKM-2026-0002).
+        */
+        db
+          .select({
+            id: cellarUkMoves.id,
+            moveNumber: cellarUkMoves.moveNumber,
+            bottles: sql<number>`COALESCE((SELECT SUM(${cellarUkMoveItems.totalBottles}) FROM ${cellarUkMoveItems} WHERE ${cellarUkMoveItems.moveId} = ${cellarUkMoves.id}), 0)::int`,
+          })
+          .from(cellarUkMoves)
+          .where(
+            and(
+              eq(cellarUkMoves.partnerId, partnerId),
+              eq(cellarUkMoves.status, 'accepted'),
+              isNull(cellarUkMoves.shipmentId),
+            ),
+          ),
       ]);
 
       const moveItems = moves.length
@@ -105,7 +130,7 @@ const adminGetShipmentUkWine = staffAdminProcedure
             .where(inArray(cellarUkMoveItems.moveId, moves.map((move) => move.id)))
         : [];
 
-      if (holdings.length === 0 && moves.length === 0 && membership.length === 0) return empty;
+      if (holdings.length === 0 && moves.length === 0 && membership.length === 0 && waiting.length === 0) return empty;
 
       const lwin7s = [
         ...new Set(holdings.map((row) => row.lwin18.slice(0, 7)).filter((code) => /^\d{7}$/.test(code))),
@@ -135,6 +160,7 @@ const adminGetShipmentUkWine = staffAdminProcedure
           ...move,
           items: moveItems.filter((item) => item.moveId === move.id),
         })),
+        waiting,
       };
     } catch (error) {
       logger.error('Could not read UK cellar wine for a shipment', { shipmentId: input.shipmentId, error });
