@@ -1,3 +1,9 @@
+## [2.1.209](https://github.com/craftandculture/Craft-Culture/compare/v2.1.208...v2.1.209) (2026-12-04)
+
+### Bug Fixes
+
+* **wms:** single-bottle City Drinks lines hold bottles, so other bottle orders can open the case ([0aaecc7](https://github.com/craftandculture/Craft-Culture/commit/0aaecc766d3ea6442dd07df5abe7b667e4620ff1))
+
 ## [2.1.208](https://github.com/craftandculture/Craft-Culture/compare/v2.1.207...v2.1.208) (2026-12-04)
 
 ### Bug Fixes
