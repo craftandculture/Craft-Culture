@@ -16,6 +16,8 @@ import inboundPricingInput from '../utils/inboundPricingInput';
 import inboundPricingSelect from '../utils/inboundPricingSelect';
 import INBOUND_SHIPMENT_STATUSES from '../utils/inboundShipmentStatuses';
 import lwinPakKey from '../utils/lwinPakKey';
+import ownerPricingJoin from '../utils/ownerPricingJoin';
+import ownerPricingReady from '../utils/ownerPricingReady';
 import priceListPrice from '../utils/priceListPrice';
 import sumAcrossPricingRows from '../utils/sumAcrossPricingRows';
 
@@ -227,6 +229,7 @@ const getCatalogueInboundRows = async (
       wmsProductPricing,
       sql`${lwinPakKey(wmsProductPricing.lwin18)} = ${lwinPakKey(logisticsShipmentItems.lwin)}`,
     )
+    .leftJoin(ownerPricingJoin(await ownerPricingReady(), 'inbound'), sql`true`)
     .leftJoin(
       wmsOwnerPricingSettings,
       eq(wmsOwnerPricingSettings.ownerId, logisticsShipments.partnerId),

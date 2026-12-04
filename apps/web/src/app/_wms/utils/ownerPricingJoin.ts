@@ -1,6 +1,12 @@
 import { sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 
-import { wmsProductPricing, wmsStock } from '@/database/schema';
+import {
+  logisticsShipmentItems,
+  logisticsShipments,
+  wmsProductPricing,
+  wmsStock,
+} from '@/database/schema';
 
 import lwinPakKey from './lwinPakKey';
 
@@ -29,14 +35,30 @@ export type OwnerPricedField = keyof typeof COLUMNS;
  * names a table that does not exist — the failure that once emptied the
  * Pricing Manager.
  *
+ * Stock rows are matched on their own owner and wine. In-transit lines pass
+ * `'inbound'`: the owner is the shipment's partner, the wine the line's LWIN.
+ * Those lines once read only the shared row, so a wine Cru Wine also held
+ * showed Cru's override and freight on Jon de Jager's consignment, and the
+ * figures saved for Jon never appeared (Dec 2026).
+ *
  * @example
  *   .leftJoin(ownerPricingJoin(await ownerPricingReady()), sql`true`)
  *
  * @param ready - Whether `wms_owner_product_pricing` exists
+ * @param scope - `'stock'` (default) or `'inbound'` for in-transit lines
  * @returns The lateral join fragment
  */
-const ownerPricingJoin = (ready: boolean) =>
-  ready
+const ownerPricingJoin = (ready: boolean, scope: 'stock' | 'inbound' = 'stock') => {
+  const owner: SQL =
+    scope === 'inbound'
+      ? sql`${logisticsShipments.partnerId}`
+      : sql`${wmsStock.ownerId}`;
+  const pakKey =
+    scope === 'inbound'
+      ? lwinPakKey(logisticsShipmentItems.lwin)
+      : lwinPakKey(wmsStock.lwin18);
+
+  return ready
     ? sql`LATERAL (
         SELECT o.id AS opp_id, ${sql.raw(
           Object.values(COLUMNS)
@@ -44,8 +66,8 @@ const ownerPricingJoin = (ready: boolean) =>
             .join(', '),
         )}
         FROM wms_owner_product_pricing o
-        WHERE o.owner_id = ${wmsStock.ownerId}
-          AND o.pak_key = ${lwinPakKey(wmsStock.lwin18)}
+        WHERE o.owner_id = ${owner}
+          AND o.pak_key = ${pakKey}
         LIMIT 1
       ) opp`
     : sql`LATERAL (
@@ -55,6 +77,7 @@ const ownerPricingJoin = (ready: boolean) =>
             .join(', '),
         )}
       ) opp`;
+};
 
 /**
  * A pricing field as the stock owner sees it: their own row where they have

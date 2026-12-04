@@ -67,6 +67,10 @@ Ihab's row). Every pricing write now takes the row's `ownerId`.
   (Pricing Manager rows and KPIs, the catalogue, the stock overview, the
   consignment statement's cost). The whole owner row stands in, not field by
   field — an owner clearing an override means cleared.
+- In-transit lines read it too, with `ownerPricingJoin(ready, 'inbound')`: the
+  owner is the shipment's partner. Until Dec 2026 they read only the shared
+  row, so Jon de Jager's SHP-0040 showed Cru Wine's Siepi override and C&C's
+  freight, and Sophie's saves for Jon were accepted but never shown.
 - Rows say who else holds the wine ("also held by … · priced per owner"), and
   "last sold" is per owner where the sale's stock line is known.
 - `ownerPricingReady()` guards every read: until the table exists the join is

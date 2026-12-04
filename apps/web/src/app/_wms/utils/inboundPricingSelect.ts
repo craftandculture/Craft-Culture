@@ -4,8 +4,9 @@ import {
   logisticsShipmentItems,
   partners,
   wmsOwnerPricingSettings,
-  wmsProductPricing,
 } from '@/database/schema';
+
+import { ownerPriced } from './ownerPricingJoin';
 
 /**
  * Everything a price is built from, for one in-transit line: one wine, pack
@@ -14,29 +15,31 @@ import {
  *
  * Use in a query over `logistics_shipment_items` joined to its shipment, the
  * shipment's partner (`partners`), `wms_owner_pricing_settings` on that partner
- * and `wms_product_pricing` pack-agnostically, grouped by shipment as well as
+ * and `wms_product_pricing` pack-agnostically, plus
+ * `ownerPricingJoin(ready, 'inbound')` so the shipment partner's own pricing
+ * row wins over the shared one, grouped by shipment as well as
  * wine, pack and size. Turn the result into a price with `inboundPricingInput`.
  */
 const inboundPricingSelect = {
   /* A manually corrected import price wins over the shipment's own figure */
   importPricePerBottle: sql<
     number | null
-  >`COALESCE(NULLIF(MAX(${wmsProductPricing.importPricePerBottle}), 0), MAX(${logisticsShipmentItems.productCostPerBottle}))`,
+  >`COALESCE(NULLIF(MAX(${ownerPriced('importPricePerBottle')}), 0), MAX(${logisticsShipmentItems.productCostPerBottle}))`,
   sellingPricePerBottle: sql<
     number | null
-  >`MAX(${wmsProductPricing.sellingPricePerBottle})`,
+  >`MAX(${ownerPriced('sellingPricePerBottle')})`,
   costOverridePerBottle: sql<
     number | null
-  >`MAX(${wmsProductPricing.costOverridePerBottle})`,
+  >`MAX(${ownerPriced('costOverridePerBottle')})`,
   lineLogistics: sql<
     number | null
-  >`MAX(${wmsProductPricing.logisticsPerBottle})`,
+  >`MAX(${ownerPriced('logisticsPerBottle')})`,
   transferPricePerBottle: sql<
     number | null
-  >`MAX(${wmsProductPricing.transferPricePerBottle})`,
-  sellMarginPct: sql<number | null>`MAX(${wmsProductPricing.sellMarginPct})`,
-  b2bMarginPct: sql<number | null>`MAX(${wmsProductPricing.b2bMarginPct})`,
-  pcMarginPct: sql<number | null>`MAX(${wmsProductPricing.pcMarginPct})`,
+  >`MAX(${ownerPriced('transferPricePerBottle')})`,
+  sellMarginPct: sql<number | null>`MAX(${ownerPriced('sellMarginPct')})`,
+  b2bMarginPct: sql<number | null>`MAX(${ownerPriced('b2bMarginPct')})`,
+  pcMarginPct: sql<number | null>`MAX(${ownerPriced('pcMarginPct')})`,
   /*
     Freight actually allocated to the shipment line, per bottle. Zero until the
     freight invoice is loaded against the consolidation group.

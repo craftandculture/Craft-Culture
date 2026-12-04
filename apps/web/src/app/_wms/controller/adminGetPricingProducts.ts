@@ -615,11 +615,11 @@ const adminGetPricingProducts = adminProcedure
                   AND ${logisticsShipmentItems.hsCode} IS NOT NULL
                   AND (
                     COALESCE(
-                      ${wmsProductPricing.importPricePerBottle},
+                      ${ownerPriced('importPricePerBottle')},
                       ${logisticsShipmentItems.productCostPerBottle},
                       0
                     ) > 0
-                    OR ${wmsProductPricing.costOverridePerBottle} IS NOT NULL
+                    OR ${ownerPriced('costOverridePerBottle')} IS NOT NULL
                   )
                 )`;
 
@@ -724,6 +724,7 @@ const adminGetPricingProducts = adminProcedure
           wmsProductPricing,
           sql`${lwinPakKey(wmsProductPricing.lwin18)} = ${lwinPakKey(logisticsShipmentItems.lwin)}`,
         )
+        .leftJoin(ownerPricingJoin(ownerReady, 'inbound'), sql`true`)
         .where(and(...inboundConditions))
         .groupBy(groupKey)
         .orderBy(asc(sql`MAX(${logisticsShipmentItems.productName})`))
