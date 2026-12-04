@@ -1,3 +1,9 @@
+## [2.1.211](https://github.com/craftandculture/Craft-Culture/compare/v2.1.210...v2.1.211) (2026-12-04)
+
+### Bug Fixes
+
+* **wms:** a bottle pick goes to free stock, then to a case it can open, before a single another order holds ([536ad7b](https://github.com/craftandculture/Craft-Culture/commit/536ad7b27f71ccaf6c9e6854a5b62552fc72ea7d))
+
 ## [2.1.210](https://github.com/craftandculture/Craft-Culture/compare/v2.1.209...v2.1.210) (2026-12-04)
 
 ### Bug Fixes
