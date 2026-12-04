@@ -19,6 +19,7 @@ import {
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
 import { pickItemSchema } from '../schemas/pickListSchema';
+import borrowBottleHolds from '../utils/borrowBottleHolds';
 import convertReservationToPick from '../utils/convertReservationToPick';
 import generateMovementNumber from '../utils/generateMovementNumber';
 import lwinPackAgnosticPattern from '../utils/lwinPackAgnosticPattern';
@@ -26,6 +27,7 @@ import moveBottlesToSingles from '../utils/moveBottlesToSingles';
 import parseSkuPack from '../utils/parseSkuPack';
 import rankStockByPack from '../utils/rankStockByPack';
 import readLineVintage from '../utils/readLineVintage';
+import rehomeBottleHolds from '../utils/rehomeBottleHolds';
 import splitShortPick from '../utils/splitShortPick';
 
 /**
@@ -609,17 +611,32 @@ const adminPickItem = wmsOperatorProcedure
         // another order's is not.
         const pickableCases = stock.availableCases + (heldForThisOrder?.cases ?? 0);
 
-        if (pickableCases < casesRemoved) {
+        // Bottles left over once this pick is taken. They become REAL single
+        // bottle stock rather than an open_bottles counter nothing else reads —
+        // see moveBottlesToSingles for why that counter made stock invisible.
+        const leftover = stock.openBottles + casesRemoved * pack - pickedBottles;
+
+        /*
+          A case held for another order's single bottle can still be opened when
+          the leftover covers that order: its hold moves to the singles below.
+        */
+        const borrowed =
+          pickableCases < casesRemoved
+            ? await borrowBottleHolds({
+                stockId: stock.id,
+                orderId: pickList.orderId ?? '',
+                pack,
+                leftover,
+                db: tx,
+              })
+            : null;
+
+        if (pickableCases < casesRemoved && !borrowed) {
           throw new TRPCError({
             code: 'BAD_REQUEST',
             message: `${stock.quantityCases} case(s) are at ${location.locationCode} but reserved for another order. Free them there, or pick from a different bay.`,
           });
         }
-
-        // Bottles left over once this pick is taken. They become REAL single
-        // bottle stock rather than an open_bottles counter nothing else reads —
-        // see moveBottlesToSingles for why that counter made stock invisible.
-        const leftover = stock.openBottles + casesRemoved * pack - pickedBottles;
 
         /*
           Cracking a reserved case goes through the same conversion a whole-case
@@ -661,6 +678,16 @@ const adminPickItem = wmsOperatorProcedure
             : null;
 
         remainderStockId = singlesId;
+
+        if (borrowed) {
+          if (!singlesId) {
+            throw new TRPCError({
+              code: 'BAD_REQUEST',
+              message: `The case at ${location.locationCode} is held for another order and its bottles could not be set aside for it. Ask the office.`,
+            });
+          }
+          await rehomeBottleHolds({ holds: borrowed, singlesId, db: tx });
+        }
 
         // A pick straight off a singles row leaves nothing over to move.
         if (!singlesId && leftover > 0 && pack === 1) {
