@@ -627,6 +627,7 @@ const adminPickItem = wmsOperatorProcedure
                 orderId: pickList.orderId ?? '',
                 pack,
                 leftover,
+                casesShort: casesRemoved - pickableCases,
                 db: tx,
               })
             : null;

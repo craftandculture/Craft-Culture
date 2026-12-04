@@ -83,8 +83,13 @@ export const holdLines = async ({
     const pattern = lwinPackAgnosticPattern(code);
     if (!pattern) continue;
 
-    const isBottleUnit = /^bottle/i.test((line.unit ?? '').trim());
     const statedPack = readOrderedPackOrNull(line.sku, line.description);
+    /*
+      A "1x75cl" line is one bottle whatever its unit says. City Drinks' PCO
+      lines come as Cases of 1x75cl, and each held a whole 6-pack, so the next
+      bottle order of that wine could not be picked (Dec 2026).
+    */
+    const isBottleUnit = /^bottle/i.test((line.unit ?? '').trim()) || statedPack === 1;
 
     const candidates: {
       id: string;

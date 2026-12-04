@@ -43,6 +43,7 @@ const rehomeBottleHolds = async ({
       .set({
         stockId: singlesId,
         quantityCases: hold.bottles,
+        quantityBottles: hold.bottles,
         ...(singles ? { lwin18: singles.lwin18, productName: singles.productName } : {}),
         updatedAt: now,
       })
