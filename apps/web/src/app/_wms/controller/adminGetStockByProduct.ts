@@ -258,14 +258,14 @@ const adminGetStockByProduct = wmsOperatorProcedure
             })
             .from(wmsStock)
             .innerJoin(wmsLocations, eq(wmsLocations.id, wmsStock.locationId))
-            .where(
-              and(
-                inArray(wmsStock.lwin18, pageLwins),
-                includeZeroQty
-                  ? undefined
-                  : sql`(${wmsStock.quantityCases} > 0 OR ${wmsStock.openBottles} > 0)`,
-              ),
-            )
+            /*
+              The same filters as the row's totals, so the bays add up to the
+              row. Two wines can share a LWIN: searching "cave" showed Dom
+              Pérignon Legacy Edition 2008 as 2 cases, but its breakdown also
+              listed the 13 cases of plain Dom Pérignon 2008 on that LWIN
+              (4 Dec 2026).
+            */
+            .where(and(inArray(wmsStock.lwin18, pageLwins), ...conditions))
             .orderBy(asc(wmsLocations.locationCode))
         : [];
 
