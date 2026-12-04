@@ -1,3 +1,9 @@
+## [2.1.207](https://github.com/craftandculture/Craft-Culture/compare/v2.1.206...v2.1.207) (2026-12-04)
+
+### Bug Fixes
+
+* **pricing:** in-transit lines show their own owner's prices, not another owner's of the same wine ([46e1acb](https://github.com/craftandculture/Craft-Culture/commit/46e1acbd8d92c89e7b862a369a2bf00fa08e9f8a))
+
 ## [2.1.206](https://github.com/craftandculture/Craft-Culture/compare/v2.1.205...v2.1.206) (2026-12-03)
 
 ### Bug Fixes
