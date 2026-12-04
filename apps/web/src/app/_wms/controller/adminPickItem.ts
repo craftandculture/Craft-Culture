@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { and, eq, gt, ilike, like, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, ilike, inArray, like, ne, sql } from 'drizzle-orm';
 
 import getOwnerDeliveryOwners from '@/app/_cellar/data/getOwnerDeliveryOwners';
 import announcePickList from '@/app/_wms/data/announcePickList';
@@ -447,12 +447,59 @@ const adminPickItem = wmsOperatorProcedure
         candidates,
         isBottlePick ? pickedBottles : linePack || 1,
       );
-      const usable = ranked.filter(canSatisfy);
+      const physicallyUsable = ranked.filter(canSatisfy);
+
+      /*
+        Stock free for this order first: unreserved, or held for it. On a bottle
+        pick, next a sealed case that can be opened with other orders' bottle
+        holds moved to its leftover; a loose bottle another order holds never
+        frees anything. Château Marsau 2022 at C-05-00 was a 12-pack held for
+        one bottle and a single held for another, and the pick went to the
+        single and stopped, with eleven bottles spare in the case (Dec 2026).
+      */
+      const heldHere: { stockId: string; cases: number }[] = physicallyUsable.length
+        ? await tx
+            .select({
+              stockId: wmsStockReservations.stockId,
+              cases: sql<number>`COALESCE(SUM(${wmsStockReservations.quantityCases}), 0)::int`,
+            })
+            .from(wmsStockReservations)
+            .where(
+              and(
+                inArray(
+                  wmsStockReservations.stockId,
+                  physicallyUsable.map((row) => row.id),
+                ),
+                eq(wmsStockReservations.orderId, pickList.orderId ?? ''),
+                eq(wmsStockReservations.status, 'active'),
+              ),
+            )
+            .groupBy(wmsStockReservations.stockId)
+        : [];
+      const freeCases = (row: (typeof candidates)[number]) =>
+        row.availableCases +
+        (heldHere.find((held) => held.stockId === row.id)?.cases ?? 0);
+      const isFree = (row: (typeof candidates)[number]) => {
+        if (!isBottlePick) return freeCases(row) >= pickedQuantity;
+        const fromOpen = Math.min(pickedBottles, row.openBottles);
+        return freeCases(row) >= Math.ceil((pickedBottles - fromOpen) / packOf(row));
+      };
+      const usable = [
+        ...physicallyUsable.filter(isFree),
+        ...physicallyUsable.filter(
+          (row) => !isFree(row) && isBottlePick && packOf(row) > 1,
+        ),
+        ...physicallyUsable.filter(
+          (row) => !isFree(row) && !(isBottlePick && packOf(row) > 1),
+        ),
+      ];
       const cleanest = isBottlePick
-        ? usable.find(
-            (row) =>
-              row.openBottles >= pickedBottles || pickedBottles % packOf(row) === 0,
-          )
+        ? usable
+            .filter(isFree)
+            .find(
+              (row) =>
+                row.openBottles >= pickedBottles || pickedBottles % packOf(row) === 0,
+            )
         : undefined;
       const stock = cleanest ?? usable[0] ?? ranked[0];
 
