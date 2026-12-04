@@ -88,7 +88,7 @@ const borrowBottleHolds = async ({
         eq(wmsStockReservations.status, 'active'),
       ),
     )
-    .for('update');
+    .for('update', { of: wmsStockReservations });
 
   if (others.length === 0 || pack <= 1) return null;
 
