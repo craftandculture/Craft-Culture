@@ -1,3 +1,9 @@
+## [2.1.210](https://github.com/craftandculture/Craft-Culture/compare/v2.1.209...v2.1.210) (2026-12-04)
+
+### Bug Fixes
+
+* **wms:** lock only the reservation rows when lending bottle holds ([d394f47](https://github.com/craftandculture/Craft-Culture/commit/d394f47608986a7bf278b1b4e3f419b0ef6391ce))
+
 ## [2.1.209](https://github.com/craftandculture/Craft-Culture/compare/v2.1.208...v2.1.209) (2026-12-04)
 
 ### Bug Fixes
