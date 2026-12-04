@@ -1,3 +1,9 @@
+## [2.1.208](https://github.com/craftandculture/Craft-Culture/compare/v2.1.207...v2.1.208) (2026-12-04)
+
+### Bug Fixes
+
+* **wms:** a bottle pick can open a case held for another order's bottles when enough are left ([d02635b](https://github.com/craftandculture/Craft-Culture/commit/d02635b9c91a018ab17df989fb6039296ec980d2))
+
 ## [2.1.207](https://github.com/craftandculture/Craft-Culture/compare/v2.1.206...v2.1.207) (2026-12-04)
 
 ### Bug Fixes
