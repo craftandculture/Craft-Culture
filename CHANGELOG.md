@@ -1,3 +1,9 @@
+## [2.1.212](https://github.com/craftandculture/Craft-Culture/compare/v2.1.211...v2.1.212) (2026-12-04)
+
+### Bug Fixes
+
+* **wms:** Stock Explorer bays only list the stock the row counts ([1579906](https://github.com/craftandculture/Craft-Culture/commit/1579906e653c6acaa31437ca5f21ee22faa336ee))
+
 ## [2.1.211](https://github.com/craftandculture/Craft-Culture/compare/v2.1.210...v2.1.211) (2026-12-04)
 
 ### Bug Fixes
