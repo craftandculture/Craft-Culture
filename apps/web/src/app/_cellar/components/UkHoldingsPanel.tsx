@@ -98,9 +98,14 @@ const detailOf = (move: UkMove) => {
   }
 };
 
-/** Finished moves stay on view for a month, then leave the panel */
+/**
+ * Moves still under way, and a closed one for a month so the member sees why
+ *
+ * A move received into the UAE cellar leaves the panel at once: its wine is
+ * already in the cellar list, counted under the UAE.
+ */
 const isRecent = (move: UkMove) => {
-  if (move.status === 'withdrawn') return false;
+  if (move.status === 'withdrawn' || move.status === 'arrived') return false;
   if (move.status !== 'arrived' && move.status !== 'cancelled') return true;
 
   const since = move.arrivedAt ?? move.shippedAt ?? move.createdAt;
