@@ -1,3 +1,9 @@
+## [2.1.216](https://github.com/craftandculture/Craft-Culture/compare/v2.1.215...v2.1.216) (2026-12-05)
+
+### Bug Fixes
+
+* Wine brought to the UAE no longer also counts as held at London City Bond ([bf5f665](https://github.com/craftandculture/Craft-Culture/commit/bf5f665b0b23ac9e31fd5af96ed4ef580828dc10))
+
 ## [2.1.215](https://github.com/craftandculture/Craft-Culture/compare/v2.1.214...v2.1.215) (2026-12-05)
 
 ### Bug Fixes
