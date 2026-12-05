@@ -1,3 +1,10 @@
+## [2.1.213](https://github.com/craftandculture/Craft-Culture/compare/v2.1.212...v2.1.213) (2026-12-05)
+
+### Features
+
+* **wms:** a wine-code correction can move part of a row ([3810ee6](https://github.com/craftandculture/Craft-Culture/commit/3810ee649ccbc37015ab42513e65eee92873ffce))
+* **wms:** Fix pack / vintage can correct the wine code ([0559355](https://github.com/craftandculture/Craft-Culture/commit/0559355b044933db7eee01405f49dc92dbc96f87))
+
 ## [2.1.212](https://github.com/craftandculture/Craft-Culture/compare/v2.1.211...v2.1.212) (2026-12-04)
 
 ### Bug Fixes
