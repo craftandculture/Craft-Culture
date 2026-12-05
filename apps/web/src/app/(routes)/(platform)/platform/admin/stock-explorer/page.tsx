@@ -707,6 +707,8 @@ interface ProductRowProps {
     reason: string,
     newVintage?: number,
     newLwin7?: string,
+    quantityCases?: number,
+    newProductName?: string,
   ) => void;
   onEditName: (
     lwin18: string,
@@ -782,6 +784,8 @@ const ProductRow = ({
   const [packReason, setPackReason] = useState('');
   const [packVintage, setPackVintage] = useState('');
   const [packLwin7, setPackLwin7] = useState('');
+  const [packCases, setPackCases] = useState('');
+  const [packName, setPackName] = useState('');
   const [transferringStockId, setTransferringStockId] = useState<string | null>(
     null,
   );
@@ -1170,6 +1174,8 @@ const ProductRow = ({
                         setPackConfig(product.caseConfig ?? 0);
                         setPackVintage(product.vintage ?? '');
                         setPackLwin7(product.lwin18.split('-')[0] ?? '');
+                        setPackCases('');
+                        setPackName('');
                         setPackReason('');
                       }
                     }}
@@ -1586,6 +1592,32 @@ const ProductRow = ({
                                         )}
                                     </span>
                                   )}
+                                  {packLwin7Changed && (
+                                    <>
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        max={loc.quantityCases}
+                                        value={packCases}
+                                        onChange={(e) =>
+                                          setPackCases(e.target.value)
+                                        }
+                                        placeholder={`Cases (all ${loc.quantityCases})`}
+                                        aria-label="Cases that are this wine"
+                                        className="border-border-primary bg-background-primary focus:border-text-primary h-8 w-32 rounded border text-center text-sm font-medium tabular-nums focus:outline-none"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={packName}
+                                        onChange={(e) =>
+                                          setPackName(e.target.value)
+                                        }
+                                        placeholder="Wine name"
+                                        aria-label="Wine name"
+                                        className="border-border-primary bg-background-primary focus:border-text-primary h-8 min-w-[200px] rounded border px-2 text-sm focus:outline-none"
+                                      />
+                                    </>
+                                  )}
                                   <input
                                     type="text"
                                     value={packReason}
@@ -1621,6 +1653,12 @@ const ProductRow = ({
                                           ? Number(packVintage)
                                           : undefined,
                                         packLwin7Changed ? packLwin7 : undefined,
+                                        packLwin7Changed && Number(packCases) > 0
+                                          ? Number(packCases)
+                                          : undefined,
+                                        packLwin7Changed && packName.trim()
+                                          ? packName.trim()
+                                          : undefined,
                                       );
                                       setPackStockId(null);
                                       setPackReason('');
@@ -2299,8 +2337,18 @@ const StockExplorerPage = () => {
       reason: string,
       newVintage?: number,
       newLwin7?: string,
+      quantityCases?: number,
+      newProductName?: string,
     ) => {
-      correctPack({ stockId, newCaseConfig, reason, newVintage, newLwin7 });
+      correctPack({
+        stockId,
+        newCaseConfig,
+        reason,
+        newVintage,
+        newLwin7,
+        quantityCases,
+        newProductName,
+      });
     },
     [correctPack],
   );

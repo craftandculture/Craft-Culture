@@ -76,11 +76,28 @@ const adminCorrectPackConfig = wmsOperatorProcedure
         .string()
         .regex(/^\d{7}$/, 'Wine code must be 7 digits')
         .optional(),
+      /**
+       * Cases to move onto the corrected code, when only some of the row is
+       * the other wine. Two wines received under one code at the same bay
+       * merge into one row: 9 Dom Pérignon 2008 and 4 of its Lenny Kravitz
+       * Edition became 13 cases of "Dom Pérignon". Omitted: the whole row.
+       */
+      quantityCases: z.number().int().positive().optional(),
+      /** The wine's name, when the corrected code is a different wine */
+      newProductName: z.string().trim().min(1).max(200).optional(),
       reason: z.string().min(1, 'Reason is required'),
     }),
   )
   .mutation(async ({ input, ctx }) => {
-    const { stockId, newCaseConfig, newVintage, newLwin7, reason } = input;
+    const {
+      stockId,
+      newCaseConfig,
+      newVintage,
+      newLwin7,
+      quantityCases,
+      newProductName: givenName,
+      reason,
+    } = input;
 
     const [stock] = await db
       .select()
@@ -137,14 +154,36 @@ const adminCorrectPackConfig = wmsOperatorProcedure
     }
     const packName = withPackSuffix(stock.productName, newCaseConfig);
     // The vintage is usually written into the name too; keep the two in step
-    const newProductName =
-      vintageChanges && oldVintage !== null
+    const newProductName = givenName
+      ? givenName
+      : vintageChanges && oldVintage !== null
         ? packName.replace(
             new RegExp(`\\b${oldVintage}\\b`, 'g'),
             String(newVintage),
           )
         : packName;
-    const cases = stock.quantityCases;
+    const splitting =
+      quantityCases !== undefined && quantityCases < stock.quantityCases;
+    if (quantityCases !== undefined && quantityCases > stock.quantityCases) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: `This bay holds ${stock.quantityCases} cases`,
+      });
+    }
+    // Only free cases split off; a held case stays with the order holding it
+    if (splitting && quantityCases > stock.availableCases) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: `Only ${stock.availableCases} of these cases are free to move; release the hold first`,
+      });
+    }
+    if (splitting && !wineChanges && !vintageChanges) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Part of a row can only move to a different wine or vintage',
+      });
+    }
+    const cases = quantityCases ?? stock.quantityCases;
     const oldBottles = oldCaseConfig === null ? null : cases * oldCaseConfig;
     const newBottles = cases * newCaseConfig;
 
@@ -171,7 +210,50 @@ const adminCorrectPackConfig = wmsOperatorProcedure
 
       let targetStockId = stockId;
 
-      if (existing && existing.id !== stockId) {
+      if (splitting) {
+        await tx
+          .update(wmsStock)
+          .set({
+            quantityCases: stock.quantityCases - cases,
+            availableCases: stock.availableCases - cases,
+            updatedAt: new Date(),
+          })
+          .where(eq(wmsStock.id, stockId));
+
+        if (existing && existing.id !== stockId) {
+          await tx
+            .update(wmsStock)
+            .set({
+              quantityCases: existing.quantityCases + cases,
+              availableCases: existing.availableCases + cases,
+              updatedAt: new Date(),
+            })
+            .where(eq(wmsStock.id, existing.id));
+          targetStockId = existing.id;
+        } else {
+          const {
+            id: _id,
+            createdAt: _createdAt,
+            updatedAt: _updatedAt,
+            ...rest
+          } = stock;
+          const [created] = await tx
+            .insert(wmsStock)
+            .values({
+              ...rest,
+              lwin18: newLwin18,
+              productName: newProductName,
+              caseConfig: newCaseConfig,
+              ...(newVintage !== undefined ? { vintage: newVintage } : {}),
+              quantityCases: cases,
+              availableCases: cases,
+              reservedCases: 0,
+              openBottles: 0,
+            })
+            .returning({ id: wmsStock.id });
+          targetStockId = created?.id ?? stockId;
+        }
+      } else if (existing && existing.id !== stockId) {
         await tx
           .update(wmsStock)
           .set({
@@ -252,7 +334,7 @@ const adminCorrectPackConfig = wmsOperatorProcedure
         fromLocationId: stock.locationId,
         toLocationId: stock.locationId,
         notes: wineChanges
-          ? `WINE CODE CORRECTION: ${reason} (${stock.lwin18} → ${newLwin18}; ${cases} cases unchanged)`
+          ? `WINE CODE CORRECTION: ${reason} (${stock.lwin18} → ${newLwin18}; ${cases} of ${stock.quantityCases} cases${splitting ? ' moved to their own line' : ', unchanged'})`
           : vintageChanges
           ? `VINTAGE CORRECTION: ${reason} (${stock.lwin18} → ${newLwin18}; vintage ${oldVintage ?? 'unset'} → ${newVintage}; ${cases} cases, pack ${oldCaseConfig ?? 'unset'} → ${newCaseConfig})`
           : oldCaseConfig === newCaseConfig
