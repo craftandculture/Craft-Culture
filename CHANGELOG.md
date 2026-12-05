@@ -1,3 +1,9 @@
+## [2.1.218](https://github.com/craftandculture/Craft-Culture/compare/v2.1.217...v2.1.218) (2026-12-05)
+
+### Bug Fixes
+
+* A UK move leaves the member's cellar page once its wine is received in the UAE ([d661857](https://github.com/craftandculture/Craft-Culture/commit/d6618579a4afab1a75da7fe807cfde927326e35f))
+
 ## [2.1.217](https://github.com/craftandculture/Craft-Culture/compare/v2.1.216...v2.1.217) (2026-12-05)
 
 ### Bug Fixes
