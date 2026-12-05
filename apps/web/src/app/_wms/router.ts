@@ -128,6 +128,7 @@ import adminSetLineLogistics from './controller/adminSetLineLogistics';
 import adminSetLineMargins from './controller/adminSetLineMargins';
 import adminSetOwnerPricing from './controller/adminSetOwnerPricing';
 import adminSetOwnerPricingSettings from './controller/adminSetOwnerPricingSettings';
+import adminSetOwnerStockForSale from './controller/adminSetOwnerStockForSale';
 import adminSetPricingBands from './controller/adminSetPricingBands';
 import adminSetPricingRelease from './controller/adminSetPricingRelease';
 import adminSetSellingPrice from './controller/adminSetSellingPrice';
@@ -226,6 +227,8 @@ const stockPricingRouter = createTRPCRouter({
   setRelease: adminSetPricingRelease,
   // For sale / held, per in-transit line, without a trip to Logistics
   setInboundAvailability: adminSetInboundAvailability,
+  // Hold one owner's wine off the price lists (or back on sale), nobody else's
+  setOwnerStockForSale: adminSetOwnerStockForSale,
   setLineMargins: adminSetLineMargins,
   bulkApplyMargin: adminBulkApplyMargin,
   getOwnerSettings: adminGetOwnerPricingSettings,
