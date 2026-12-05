@@ -59,12 +59,13 @@ const memberGetUkHoldings = stockOwnerProcedure.query(async ({ ctx }) => {
           /*
             LCB's report is only re-imported now and then, so a line already
             brought to the UAE stays on it. Once the move is received into the
-            UAE cellar the wine is counted there, not here as well.
+            UAE cellar (its shipment delivered: see ukMoveDisplayStatus) the wine is counted there, not here as well.
           */
           sql`NOT EXISTS (
             SELECT 1 FROM cellar_uk_move_items mi
             JOIN cellar_uk_moves m ON m.id = mi.move_id
-            WHERE m.status = 'arrived'
+            LEFT JOIN logistics_shipments s ON s.id = m.shipment_id
+            WHERE (m.status = 'arrived' OR (m.status = 'shipping' AND s.status = 'delivered'))
               AND m.partner_id = ${ctx.partner.id}
               AND mi.rotation = cellar_uk_holdings.rotation
               AND mi.line = cellar_uk_holdings.line
