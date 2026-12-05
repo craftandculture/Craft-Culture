@@ -66,11 +66,21 @@ const adminCorrectPackConfig = wmsOperatorProcedure
        * pack alone can be corrected as before.
        */
       newVintage: z.number().int().min(1000).max(2100).optional(),
+      /**
+       * The wine's LWIN7, when the stock sits under another wine's code. Dom
+       * Pérignon Chef de Cave Legacy Edition 2008 was received under plain Dom
+       * Pérignon 2008 (1082656), so the two priced and picked as one wine;
+       * Liv-ex lists the Legacy Edition as 1740608 (4 Dec 2026).
+       */
+      newLwin7: z
+        .string()
+        .regex(/^\d{7}$/, 'Wine code must be 7 digits')
+        .optional(),
       reason: z.string().min(1, 'Reason is required'),
     }),
   )
   .mutation(async ({ input, ctx }) => {
-    const { stockId, newCaseConfig, newVintage, reason } = input;
+    const { stockId, newCaseConfig, newVintage, newLwin7, reason } = input;
 
     const [stock] = await db
       .select()
@@ -92,10 +102,16 @@ const adminCorrectPackConfig = wmsOperatorProcedure
     const vintageChanges =
       newVintage !== undefined && newVintage !== oldVintage;
     const withPack = buildLwin18WithConfig(stock.lwin18, newCaseConfig);
-    const newLwin18 =
+    const withVintage =
       newVintage !== undefined
         ? buildLwin18WithVintage(withPack, newVintage)
         : withPack;
+    const newLwin18 =
+      newLwin7 !== undefined
+        ? withVintage.replace(/^[^-]+/, newLwin7)
+        : withVintage;
+    const wineChanges =
+      newLwin7 !== undefined && !stock.lwin18.startsWith(`${newLwin7}-`);
 
     /*
       Nothing to do only when the pack AND the code already agree.
@@ -109,7 +125,8 @@ const adminCorrectPackConfig = wmsOperatorProcedure
     if (
       oldCaseConfig === newCaseConfig &&
       newLwin18 === stock.lwin18 &&
-      !vintageChanges
+      !vintageChanges &&
+      !wineChanges
     ) {
       return {
         success: true,
@@ -234,7 +251,9 @@ const adminCorrectPackConfig = wmsOperatorProcedure
         quantityCases: 0, // cases unchanged — only the pack size was wrong
         fromLocationId: stock.locationId,
         toLocationId: stock.locationId,
-        notes: vintageChanges
+        notes: wineChanges
+          ? `WINE CODE CORRECTION: ${reason} (${stock.lwin18} → ${newLwin18}; ${cases} cases unchanged)`
+          : vintageChanges
           ? `VINTAGE CORRECTION: ${reason} (${stock.lwin18} → ${newLwin18}; vintage ${oldVintage ?? 'unset'} → ${newVintage}; ${cases} cases, pack ${oldCaseConfig ?? 'unset'} → ${newCaseConfig})`
           : oldCaseConfig === newCaseConfig
             ? // The pack was already right; only the code disagreed with it.
@@ -258,6 +277,7 @@ const adminCorrectPackConfig = wmsOperatorProcedure
       caseConfig: newCaseConfig,
       vintage: newVintage ?? oldVintage,
       vintageChanged: vintageChanges,
+      wineChanged: wineChanges,
       cases,
       bottlesBefore: oldBottles,
       bottlesAfter: newBottles,

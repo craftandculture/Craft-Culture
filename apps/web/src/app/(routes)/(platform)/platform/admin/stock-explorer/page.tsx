@@ -706,6 +706,7 @@ interface ProductRowProps {
     newCaseConfig: number,
     reason: string,
     newVintage?: number,
+    newLwin7?: string,
   ) => void;
   onEditName: (
     lwin18: string,
@@ -780,6 +781,7 @@ const ProductRow = ({
   const [packConfig, setPackConfig] = useState(0);
   const [packReason, setPackReason] = useState('');
   const [packVintage, setPackVintage] = useState('');
+  const [packLwin7, setPackLwin7] = useState('');
   const [transferringStockId, setTransferringStockId] = useState<string | null>(
     null,
   );
@@ -801,6 +803,8 @@ const ProductRow = ({
   const codePack = Number(product.lwin18.split('-').at(-2)) || 0;
   const codeDisagrees =
     codePack > 0 && codePack !== (product.caseConfig ?? 0);
+  const packLwin7Changed =
+    /^\d{7}$/.test(packLwin7) && !product.lwin18.startsWith(`${packLwin7}-`);
   const packVintageChanged =
     /^\d{4}$/.test(packVintage) && packVintage !== (product.vintage ?? '');
 
@@ -1165,6 +1169,7 @@ const ProductRow = ({
                         setPackStockId(product.locations[0].stockId);
                         setPackConfig(product.caseConfig ?? 0);
                         setPackVintage(product.vintage ?? '');
+                        setPackLwin7(product.lwin18.split('-')[0] ?? '');
                         setPackReason('');
                       }
                     }}
@@ -1554,6 +1559,33 @@ const ProductRow = ({
                                       )}
                                     </span>
                                   )}
+                                  <span className="text-text-muted text-xs font-medium">
+                                    Wine code:
+                                  </span>
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    maxLength={7}
+                                    value={packLwin7}
+                                    onChange={(e) =>
+                                      setPackLwin7(
+                                        e.target.value.replace(/\D/g, ''),
+                                      )
+                                    }
+                                    aria-label="Wine code (LWIN7)"
+                                    className="border-border-primary bg-background-primary focus:border-text-primary h-8 w-24 rounded border text-center text-sm font-medium tabular-nums focus:outline-none"
+                                  />
+                                  {packLwin7Changed && (
+                                    <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+                                      A different wine: code becomes{' '}
+                                      {product.lwin18
+                                        .replace(/^[^-]+/, packLwin7)
+                                        .replace(
+                                          /^(\d{7})-\d{4}-/,
+                                          `$1-${packVintageChanged ? packVintage : (product.lwin18.split('-')[1] ?? '')}-`,
+                                        )}
+                                    </span>
+                                  )}
                                   <input
                                     type="text"
                                     value={packReason}
@@ -1569,7 +1601,10 @@ const ProductRow = ({
                                       (packConfig ===
                                         (product.caseConfig ?? 0) &&
                                         packConfig === codePack &&
-                                        !packVintageChanged) ||
+                                        !packVintageChanged &&
+                                        !packLwin7Changed) ||
+                                      (packLwin7 !== '' &&
+                                        !/^\d{7}$/.test(packLwin7)) ||
                                       (packVintage !== '' &&
                                         !/^\d{4}$/.test(packVintage)) ||
                                       packConfig < 1 ||
@@ -1585,6 +1620,7 @@ const ProductRow = ({
                                         packVintageChanged
                                           ? Number(packVintage)
                                           : undefined,
+                                        packLwin7Changed ? packLwin7 : undefined,
                                       );
                                       setPackStockId(null);
                                       setPackReason('');
@@ -2236,6 +2272,10 @@ const StockExplorerPage = () => {
       });
       if (data.noChange) {
         toast.info('No change needed');
+      } else if ('wineChanged' in data && data.wineChanged) {
+        toast.success(
+          `Wine code corrected: now ${data.lwin18}${data.relabelled ? `, ${data.relabelled} case labels reissued — reprint them` : ''}`,
+        );
       } else if ('vintageChanged' in data && data.vintageChanged) {
         toast.success(
           `Vintage corrected to ${data.vintage}: now ${data.lwin18}${data.relabelled ? `, ${data.relabelled} case labels reissued` : ''}`,
@@ -2258,8 +2298,9 @@ const StockExplorerPage = () => {
       newCaseConfig: number,
       reason: string,
       newVintage?: number,
+      newLwin7?: string,
     ) => {
-      correctPack({ stockId, newCaseConfig, reason, newVintage });
+      correctPack({ stockId, newCaseConfig, reason, newVintage, newLwin7 });
     },
     [correctPack],
   );
