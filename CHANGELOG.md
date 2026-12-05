@@ -1,3 +1,9 @@
+## [2.1.215](https://github.com/craftandculture/Craft-Culture/compare/v2.1.214...v2.1.215) (2026-12-05)
+
+### Bug Fixes
+
+* staff can hold one owner's wine off the price lists, so a member's cellar no longer shows on the trade list ([789d022](https://github.com/craftandculture/Craft-Culture/commit/789d02270e5e892d761467624ba70ab35c2f63fd))
+
 ## [2.1.214](https://github.com/craftandculture/Craft-Culture/compare/v2.1.213...v2.1.214) (2026-12-05)
 
 ### Bug Fixes
