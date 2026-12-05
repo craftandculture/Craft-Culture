@@ -1,3 +1,9 @@
+## [2.1.214](https://github.com/craftandculture/Craft-Culture/compare/v2.1.213...v2.1.214) (2026-12-05)
+
+### Bug Fixes
+
+* **cellar:** rows of two wines on one code no longer repeat when searching ([fd505b8](https://github.com/craftandculture/Craft-Culture/commit/fd505b8d0c354b03c08be46443e4e9dc713891de))
+
 ## [2.1.213](https://github.com/craftandculture/Craft-Culture/compare/v2.1.212...v2.1.213) (2026-12-05)
 
 ### Features
