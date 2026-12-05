@@ -1,3 +1,9 @@
+## [2.1.217](https://github.com/craftandculture/Craft-Culture/compare/v2.1.216...v2.1.217) (2026-12-05)
+
+### Bug Fixes
+
+* A UK move counts as received once its shipment is delivered, so its wine leaves the UK total ([8be387e](https://github.com/craftandculture/Craft-Culture/commit/8be387e63cf90519fd5d4f0fed45a328cf763515))
+
 ## [2.1.216](https://github.com/craftandculture/Craft-Culture/compare/v2.1.215...v2.1.216) (2026-12-05)
 
 ### Bug Fixes
