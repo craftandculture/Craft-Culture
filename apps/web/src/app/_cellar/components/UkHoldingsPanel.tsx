@@ -257,7 +257,11 @@ const UkHoldingsPanel = ({ data, formatValue, readOnly = false, movesOnly = fals
           </span>
           <div>
             <p className="text-text-primary text-sm font-semibold">
-              {movesOnly ? 'Moving to the UAE from London City Bond' : 'United Kingdom · London City Bond, Burton'}
+              {movesOnly
+                ? shownMoves.every((move) => move.status === 'arrived' || move.status === 'cancelled')
+                  ? 'Brought to the UAE from London City Bond'
+                  : 'Moving to the UAE from London City Bond'
+                : 'United Kingdom · London City Bond, Burton'}
             </p>
             {!movesOnly && (
               <p className="text-text-muted text-xs">
@@ -304,7 +308,7 @@ const UkHoldingsPanel = ({ data, formatValue, readOnly = false, movesOnly = fals
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-text-primary text-sm font-semibold">
-                      Bringing {moveWines === 1 ? move.items[0]!.name : `${moveWines} wines`} to the UAE
+                      {move.status === 'arrived' ? 'Brought' : 'Bringing'} {moveWines === 1 ? move.items[0]!.name : `${moveWines} wines`} to the UAE
                     </p>
                     <p className="text-text-muted mt-0.5 text-xs">
                       {moveBottles} {moveBottles === 1 ? 'bottle' : 'bottles'}
