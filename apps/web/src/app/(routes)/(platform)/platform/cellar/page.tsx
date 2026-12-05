@@ -1995,7 +1995,7 @@ const CellarPage = () => {
               const history = movementsByWine.get(wine.lwin18) ?? [];
 
               return (
-                <Fragment key={wine.lwin18}>
+                <Fragment key={`${wine.lwin18}|${wine.productName}`}>
                   <tr
                     onClick={() => setOpenWine(isOpen ? null : wine.lwin18)}
                     /*

@@ -212,7 +212,7 @@ const CellarPhoneCollection = <W extends PhoneWine>({
                       const bottles = uaeBottles(wine) + ukBottles(wine);
                       const picked = bottlesInBasket(wine);
                       return (
-                        <li key={wine.lwin18} className="border-border-muted border-b last:border-b-0">
+                        <li key={`${wine.lwin18}|${wine.productName}`} className="border-border-muted border-b last:border-b-0">
                           <button
                             type="button"
                             onClick={() => setChosen(wine)}

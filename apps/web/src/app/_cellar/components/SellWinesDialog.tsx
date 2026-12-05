@@ -195,7 +195,7 @@ const SellWinesDialog = ({
               const error = errors.get(wine.lwin18);
 
               return (
-                <li key={wine.lwin18} className="px-3 py-3 sm:px-4">
+                <li key={`${wine.lwin18}|${wine.productName}`} className="px-3 py-3 sm:px-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-text-primary text-sm font-medium">
