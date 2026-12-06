@@ -1,3 +1,9 @@
+## [2.1.219](https://github.com/craftandculture/Craft-Culture/compare/v2.1.218...v2.1.219) (2026-12-06)
+
+### Features
+
+* **distribution:** Open Cellar daily sales endpoint, so the dashboard's sales come from the nightly counts instead of the browser ([bd6d080](https://github.com/craftandculture/Craft-Culture/commit/bd6d080578f6db8c512515009197668e6bd43b5a))
+
 ## [2.1.218](https://github.com/craftandculture/Craft-Culture/compare/v2.1.217...v2.1.218) (2026-12-05)
 
 ### Bug Fixes
