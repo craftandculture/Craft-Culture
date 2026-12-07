@@ -1,3 +1,9 @@
+## [2.1.225](https://github.com/craftandculture/Craft-Culture/compare/v2.1.224...v2.1.225) (2026-12-07)
+
+### Features
+
+* **cellar:** member release quotes follow The Bottle Store's value chain, so the quote, the order and TBS's breakdown match ([3645ea3](https://github.com/craftandculture/Craft-Culture/commit/3645ea32e2fb2b2980ea08864fc9a60599b9362f))
+
 ## [2.1.224](https://github.com/craftandculture/Craft-Culture/compare/v2.1.223...v2.1.224) (2026-12-07)
 
 ### Features
