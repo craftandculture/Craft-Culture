@@ -1,3 +1,9 @@
+## [2.1.221](https://github.com/craftandculture/Craft-Culture/compare/v2.1.220...v2.1.221) (2026-12-07)
+
+### Features
+
+* **cellar:** release rate cards take a fixed distributor fee per bottle beside the percentage ([be821d0](https://github.com/craftandculture/Craft-Culture/commit/be821d011365b9866e713a86c1a02076fed56522))
+
 ## [2.1.220](https://github.com/craftandculture/Craft-Culture/compare/v2.1.219...v2.1.220) (2026-12-07)
 
 ### Features
