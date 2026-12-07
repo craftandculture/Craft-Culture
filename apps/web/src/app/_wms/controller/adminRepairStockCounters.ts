@@ -4,17 +4,7 @@ import { z } from 'zod';
 import db from '@/database/client';
 import { staffAdminProcedure } from '@/lib/trpc/procedures';
 
-interface CounterRow extends Record<string, unknown> {
-  id: string;
-  lwin18: string;
-  product_name: string;
-  location_code: string | null;
-  owner_name: string | null;
-  quantity_cases: number;
-  reserved_cases: number;
-  available_cases: number;
-  held: number;
-}
+import findStockCounterDrift from '../data/findStockCounterDrift';
 
 /**
  * Put each stock row's reserved and available counts back in line with the
@@ -38,37 +28,7 @@ interface CounterRow extends Record<string, unknown> {
 const adminRepairStockCounters = staffAdminProcedure
   .input(z.object({ dryRun: z.boolean().default(true) }))
   .mutation(async ({ input }) => {
-    const result = await db.execute<CounterRow>(sql`
-      SELECT s.id, s.lwin18, s.product_name, l.location_code, s.owner_name,
-             s.quantity_cases, s.reserved_cases, s.available_cases,
-             COALESCE(h.held, 0)::int AS held
-        FROM wms_stock s
-        LEFT JOIN wms_locations l ON l.id = s.location_id
-        LEFT JOIN (
-          SELECT stock_id, SUM(quantity_cases)::int AS held
-            FROM wms_stock_reservations
-           WHERE status = 'active'
-           GROUP BY stock_id
-        ) h ON h.stock_id = s.id
-       WHERE s.reserved_cases IS DISTINCT FROM COALESCE(h.held, 0)
-          OR s.available_cases IS DISTINCT FROM GREATEST(s.quantity_cases - COALESCE(h.held, 0), 0)
-       ORDER BY s.product_name
-    `);
-
-    const rows = result.map((row) => ({
-      stockId: row.id,
-      lwin18: row.lwin18,
-      productName: row.product_name,
-      locationCode: row.location_code,
-      ownerName: row.owner_name,
-      onShelf: Number(row.quantity_cases),
-      reservedBefore: Number(row.reserved_cases),
-      availableBefore: Number(row.available_cases),
-      held: Number(row.held),
-      reservedAfter: Number(row.held),
-      availableAfter: Math.max(Number(row.quantity_cases) - Number(row.held), 0),
-      overHeld: Number(row.held) > Number(row.quantity_cases),
-    }));
+    const rows = await findStockCounterDrift();
 
     if (!input.dryRun && rows.length > 0) {
       await db.execute(sql`

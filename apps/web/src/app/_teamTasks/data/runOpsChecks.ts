@@ -7,6 +7,7 @@ import {
   DISTRIBUTOR_SKU_LOCKED_STATUSES,
   PCO_STAGES,
 } from '@/app/_privateClientOrders/constants';
+import findStockCounterDrift from '@/app/_wms/data/findStockCounterDrift';
 import db from '@/database/client';
 import type { PrivateClientOrder } from '@/database/schema';
 import {
@@ -718,6 +719,39 @@ const logisticsChecks = async (now: Date): Promise<OpsCheckResult[]> => {
 };
 
 /**
+ * Stock rows offering more, or holding differently, than their holds say
+ *
+ * Counts drifted on 5 November and stayed wrong for a month, offering 48
+ * cases that had left, because nothing looked until someone spotted one in
+ * Stock Explorer (Kevin, 7 December 2026). Urgent, so the post lands within
+ * fifteen minutes of the drift and can be matched to what was done just
+ * before it.
+ */
+const stockCounterCheck = async (): Promise<OpsCheckResult> => {
+  const rows = await findStockCounterDrift();
+
+  return {
+    key: 'stock-counter-drift',
+    title: 'Stock counts out of line with their holds',
+    area: 'Warehouse',
+    owners: [KEVIN],
+    urgent: true,
+    linkUrl: '/platform/admin/wms/stock',
+    complete: true,
+    findings: rows.map((row) => ({
+      recordKey: `${row.stockId}:${row.onShelf}:${row.held}:${row.availableBefore}:${row.reservedBefore}`,
+      what:
+        `${row.productName} (${row.lwin18}) at ${row.locationCode ?? '?'}, ${row.ownerName ?? 'no owner'}: ` +
+        `${row.onShelf} on the shelf, ${row.held} held, but showing ${row.availableBefore} available and ${row.reservedBefore} reserved` +
+        `${row.updatedAt ? `, last changed ${new Date(row.updatedAt).toISOString().slice(0, 16).replace('T', ' ')} UTC` : ''}. ` +
+        (row.overHeld
+          ? 'Holds promise more than the shelf has: decide which order goes short.'
+          : 'Run Stock → repair counters, then find what touched this row at that time.'),
+    })),
+  };
+};
+
+/**
  * Run every ops check the Index has, for the Team Tasks sync
  *
  * Each check reuses the query behind a screen that already lists these
@@ -739,6 +773,7 @@ const runOpsChecks = async (now = new Date()) => {
     releaseChecks(now),
     intakeChecks(now),
     logisticsChecks(now),
+    stockCounterCheck().then((r) => [r]),
   ]);
 
   const failed = settled.filter((s) => s.status === 'rejected').map((s) => String((s as PromiseRejectedResult).reason));
