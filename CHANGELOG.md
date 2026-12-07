@@ -1,3 +1,9 @@
+## [2.1.224](https://github.com/craftandculture/Craft-Culture/compare/v2.1.223...v2.1.224) (2026-12-07)
+
+### Features
+
+* **pco:** The Bottle Store is told nothing about the private client orders it is given, so C&C can process them itself ([7848835](https://github.com/craftandculture/Craft-Culture/commit/7848835178c3fd5fcf47e5249cf0b86cb0891da9))
+
 ## [2.1.223](https://github.com/craftandculture/Craft-Culture/compare/v2.1.222...v2.1.223) (2026-12-07)
 
 ### Features
