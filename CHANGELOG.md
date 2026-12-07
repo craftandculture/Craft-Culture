@@ -1,3 +1,9 @@
+## [2.1.222](https://github.com/craftandculture/Craft-Culture/compare/v2.1.221...v2.1.222) (2026-12-07)
+
+### Features
+
+* **wms:** Stock Explorer history shows who each pick went to, and whose stock it was ([5042eeb](https://github.com/craftandculture/Craft-Culture/commit/5042eeb7402154adb50a82fc89349fa85fc25af4))
+
 ## [2.1.221](https://github.com/craftandculture/Craft-Culture/compare/v2.1.220...v2.1.221) (2026-12-07)
 
 ### Features
