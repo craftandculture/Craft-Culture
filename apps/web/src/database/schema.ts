@@ -5784,6 +5784,16 @@ export const cellarReleaseRates = pgTable(
     distributorMarginPct: doublePrecision('distributor_margin_pct')
       .notNull()
       .default(0),
+    /*
+      A fixed distributor charge per bottle, on top of the percentage.
+
+      A distributor quoting a flat fee per bottle could only be entered as a
+      percentage worked back from one declared value, which was then wrong for
+      every other wine (Sophie, 7 December 2026).
+    */
+    distributorPerBottle: doublePrecision('distributor_per_bottle')
+      .notNull()
+      .default(0),
     /** What C&C earns for handling the release */
     ccMarginPct: doublePrecision('cc_margin_pct').notNull().default(0),
     /*

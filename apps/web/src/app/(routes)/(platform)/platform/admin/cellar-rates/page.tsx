@@ -28,6 +28,7 @@ const EMPTY_FORM: RateForm = {
   dutyPct: 0,
   vatPct: 0,
   distributorMarginPct: 0,
+  distributorPerBottle: 0,
   ccMarginPct: 0,
   transferPerBottle: 0,
   repackPerCase: 0,
@@ -84,9 +85,10 @@ const FIELD_GROUPS: {
   },
   {
     title: 'Margin',
-    hint: 'Both taken on the declared value, as the published card describes',
+    hint: 'Percentages are taken on the declared value. A distributor charging a fixed fee per bottle goes in its own field, and is added to its percentage',
     fields: [
       { key: 'distributorMarginPct', label: 'Distributor', suffix: '%' },
+      { key: 'distributorPerBottle', label: 'Distributor, per bottle', suffix: '$' },
       { key: 'ccMarginPct', label: 'C&C', suffix: '%' },
     ],
   },
@@ -160,6 +162,7 @@ const CellarRatesPage = () => {
           dutyPct: rate.dutyPct,
           vatPct: rate.vatPct,
           distributorMarginPct: rate.distributorMarginPct,
+          distributorPerBottle: rate.distributorPerBottle ?? 0,
           ccMarginPct: rate.ccMarginPct,
           transferPerBottle: rate.transferPerBottle,
           repackPerCase: rate.repackPerCase,
@@ -209,7 +212,7 @@ const CellarRatesPage = () => {
                         step="0.01"
                         min="0"
                         className="text-text-primary min-h-9 w-full bg-transparent px-2 text-sm tabular-nums focus:outline-none"
-                        value={String(form[field.key])}
+                        value={String(form[field.key] ?? 0)}
                         onChange={(event) =>
                           setForm((current) => ({
                             ...current,
@@ -350,6 +353,7 @@ const CellarRatesPage = () => {
               dutyPct: form.dutyPct,
               vatPct: form.vatPct,
               distributorMarginPct: form.distributorMarginPct,
+              distributorPerBottle: form.distributorPerBottle ?? 0,
               ccMarginPct: form.ccMarginPct,
               transferPerBottle: form.transferPerBottle,
               repackPerCase: form.repackPerCase,
@@ -375,7 +379,9 @@ const CellarRatesPage = () => {
     [
       `${rate.dutyPct}% duty`,
       `${rate.vatPct}% VAT`,
-      `${rate.distributorMarginPct}% distributor`,
+      rate.distributorPerBottle
+        ? `${rate.distributorMarginPct}% + ${money(rate.distributorPerBottle)}/btl distributor`
+        : `${rate.distributorMarginPct}% distributor`,
       `${rate.ccMarginPct}% C&C`,
     ].join(' · ');
 

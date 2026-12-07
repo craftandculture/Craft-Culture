@@ -5,6 +5,8 @@ export interface ReleaseRateCard {
   /** VAT, on the whole released value */
   vatPct: number;
   distributorMarginPct: number;
+  /** A fixed distributor charge per bottle, added to its percentage */
+  distributorPerBottle?: number;
   ccMarginPct: number;
   transferPerBottle: number;
   /** Charged once per sealed case that has to be opened */
@@ -96,8 +98,14 @@ const priceFromRateCard = (
   */
   const repackUsd = round(repackCases * rate.repackPerCase);
 
+  /*
+    A distributor may charge a percentage, a fixed amount per bottle, or both.
+    A flat fee does not scale with the wine's value, so it cannot be expressed
+    as a percentage without being wrong for every other wine on the card.
+  */
   const distributorMarginUsd = round(
-    goodsValueUsd * (rate.distributorMarginPct / 100),
+    goodsValueUsd * (rate.distributorMarginPct / 100) +
+      bottles * (rate.distributorPerBottle ?? 0),
   );
   const ccMarginUsd = round(goodsValueUsd * (rate.ccMarginPct / 100));
 

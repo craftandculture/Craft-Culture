@@ -1381,6 +1381,12 @@ const runMigrations = async () => {
     );
     console.log('✅ repack fee ready');
 
+    // A distributor's fixed fee per bottle, beside its percentage
+    await client.unsafe(
+      `ALTER TABLE "cellar_release_rates" ADD COLUMN IF NOT EXISTS "distributor_per_bottle" double precision NOT NULL DEFAULT 0`,
+    );
+    console.log('✅ distributor per-bottle fee ready');
+
     // Selling a member's wine and owing them for it are two facts with two
     // clocks: the sale happens when a buyer takes it, the debt is payable when
     // the buyer's money is in. consignment_settlements has been migrated and

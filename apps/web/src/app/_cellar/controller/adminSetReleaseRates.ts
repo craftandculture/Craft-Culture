@@ -19,6 +19,8 @@ const adminSetReleaseRates = staffAdminProcedure
       dutyPct: z.number().min(0).max(200).default(0),
       vatPct: z.number().min(0).max(100).default(0),
       distributorMarginPct: z.number().min(0).max(200).default(0),
+      /** A fixed distributor charge per bottle, in USD, beside the percentage */
+      distributorPerBottle: z.number().min(0).max(10_000).default(0),
       ccMarginPct: z.number().min(0).max(200).default(0),
       transferPerBottle: z.number().min(0).default(0),
       /** Charged once per sealed case that has to be broken */
