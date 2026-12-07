@@ -1,3 +1,9 @@
+## [2.1.223](https://github.com/craftandculture/Craft-Culture/compare/v2.1.222...v2.1.223) (2026-12-07)
+
+### Features
+
+* **ops-checks:** stock counts that drift from their holds raise an urgent Team Task within fifteen minutes ([153fe73](https://github.com/craftandculture/Craft-Culture/commit/153fe73db508e7e86a25fc8dc40119e6aa869aaf))
+
 ## [2.1.222](https://github.com/craftandculture/Craft-Culture/compare/v2.1.221...v2.1.222) (2026-12-07)
 
 ### Features
