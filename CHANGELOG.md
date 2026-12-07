@@ -1,3 +1,9 @@
+## [2.1.226](https://github.com/craftandculture/Craft-Culture/compare/v2.1.225...v2.1.226) (2026-12-07)
+
+### Features
+
+* **partners:** a new API key comes with a ready-to-send email for the client ([8c76d31](https://github.com/craftandculture/Craft-Culture/commit/8c76d31ea62ac35747fadc77b1a08cfdddfc76aa))
+
 ## [2.1.225](https://github.com/craftandculture/Craft-Culture/compare/v2.1.224...v2.1.225) (2026-12-07)
 
 ### Features
