@@ -85,7 +85,9 @@ const ProductMovementHistory = ({ lwin18, limit = 50 }: ProductMovementHistoryPr
               <th className="px-3 py-1.5 text-left">When</th>
               <th className="px-3 py-1.5 text-left">Type</th>
               <th className="px-3 py-1.5 text-right">Qty</th>
+              <th className="px-3 py-1.5 text-left">Went to</th>
               <th className="px-3 py-1.5 text-left">Movement</th>
+              <th className="hidden px-3 py-1.5 text-left lg:table-cell">Owner</th>
               <th className="hidden px-3 py-1.5 text-left sm:table-cell">By</th>
               <th className="hidden px-3 py-1.5 text-left md:table-cell">Notes</th>
             </tr>
@@ -116,11 +118,28 @@ const ProductMovementHistory = ({ lwin18, limit = 50 }: ProductMovementHistoryPr
                   {quantityLabel(m)}
                 </td>
                 <td className="px-3 py-2">
+                  {m.wentTo ? (
+                    <div className="flex flex-col">
+                      <span className="font-medium text-text-primary">
+                        {m.wentTo.customer ?? '—'}
+                      </span>
+                      <span className="font-mono text-[11px] text-text-muted">
+                        {m.wentTo.orderNumber}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-text-muted">—</span>
+                  )}
+                </td>
+                <td className="px-3 py-2">
                   <div className="flex items-center gap-1.5 font-mono text-xs text-text-secondary">
                     <span>{m.fromLocationCode ?? '—'}</span>
                     <IconArrowRight className="h-3 w-3 shrink-0 text-text-muted" />
                     <span>{m.toLocationCode ?? '—'}</span>
                   </div>
+                </td>
+                <td className="hidden px-3 py-2 text-text-muted lg:table-cell">
+                  {m.fromOwnerName ?? '—'}
                 </td>
                 <td className="hidden px-3 py-2 text-text-muted sm:table-cell">
                   {m.performedBy.name ?? m.performedBy.email ?? '—'}
