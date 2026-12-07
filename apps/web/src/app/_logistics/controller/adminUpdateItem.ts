@@ -4,7 +4,11 @@ import { z } from 'zod';
 
 import normalizeLwin18 from '@/app/_lwin/utils/normalizeLwin18';
 import db from '@/database/client';
-import { logisticsShipmentItems, lwinWines } from '@/database/schema';
+import {
+  logisticsShipmentItems,
+  logisticsShipments,
+  lwinWines,
+} from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
 import packFromLwin from '../utils/packFromLwin';
@@ -31,6 +35,17 @@ const updateItemSchema = z.object({
   bottlesPerCase: z.number().int().min(1).nullable().optional(),
   bottleSizeMl: z.number().int().min(1).nullable().optional(),
   productCostPerBottle: z.number().nullable().optional(),
+  /**
+   * The supplier's price per bottle, in the currency the line is billed in.
+   *
+   * The source amounts were only ever written by an import, so a line priced
+   * wrongly on the document could not be corrected without clearing the
+   * shipment and re-importing it, losing every mapping made since. Jon de
+   * Jager's SHP-2026-0040 needed BGV's own per-case values in pounds (Kevin,
+   * 7 December 2026). The line total follows from the bottles, and the USD
+   * figures follow at the shipment's recorded rate.
+   */
+  sourceUnitPrice: z.number().min(0).optional(),
   overrideOwnerId: z.string().uuid().nullable().optional(),
   overrideOwnerName: z.string().nullable().optional(),
   /** Null inherits the shipment's setting rather than forcing a choice */
@@ -214,6 +229,35 @@ const adminUpdateItem = adminProcedure.input(updateItemSchema).mutation(async ({
     newCases > 0
   ) {
     updateData.totalBottles = newCases * newBpc;
+  }
+
+  /*
+    A corrected supplier price carries its total and its USD figures with it,
+    so the line never shows a new source amount beside the old cost.
+  */
+  if (updateFields.sourceUnitPrice !== undefined) {
+    const bottles = updateData.totalBottles ?? existingItem.totalBottles ?? 0;
+    const [shipment] = await db
+      .select({ fxRateToUsd: logisticsShipments.fxRateToUsd })
+      .from(logisticsShipments)
+      .where(eq(logisticsShipments.id, existingItem.shipmentId))
+      .limit(1);
+    const rate =
+      shipment?.fxRateToUsd ??
+      (existingItem.sourceCurrency?.toUpperCase() === 'USD' ? 1 : null);
+    const total = Math.round(updateFields.sourceUnitPrice * bottles * 100) / 100;
+
+    updateData.sourceUnitPrice = updateFields.sourceUnitPrice;
+    updateData.sourceTotal = total;
+
+    if (rate !== null) {
+      if (updateFields.productCostPerBottle === undefined) {
+        updateData.productCostPerBottle =
+          Math.round(updateFields.sourceUnitPrice * rate * 10_000) / 10_000;
+      }
+
+      updateData.declaredValueUsd = Math.round(total * rate * 100) / 100;
+    }
   }
 
   // Update the item
