@@ -7,6 +7,7 @@ import {
   IconExternalLink,
   IconKey,
   IconLock,
+  IconMail,
   IconMapPin,
   IconPhone,
   IconPhoto,
@@ -23,6 +24,7 @@ import { toast } from 'sonner';
 
 import AdminPageHeader from '@/app/_admin/components/AdminPageHeader';
 import DuplicatePartners from '@/app/_partners/components/DuplicatePartners';
+import buildApiKeyEmail from '@/app/_partners/utils/buildApiKeyEmail';
 import AlertDialog from '@/app/_ui/components/AlertDialog/AlertDialog';
 import AlertDialogAction from '@/app/_ui/components/AlertDialog/AlertDialogAction';
 import AlertDialogCancel from '@/app/_ui/components/AlertDialog/AlertDialogCancel';
@@ -97,7 +99,14 @@ const DistributorsPage = () => {
   const [isApiKeyDialogOpen, setIsApiKeyDialogOpen] = useState(false);
   const [selectedPartnerId, setSelectedPartnerId] = useState<string | null>(null);
   const [generatedApiKey, setGeneratedApiKey] = useState<string | null>(null);
+  /* What the new key was granted, for the email that hands it over */
+  const [generatedKeyInfo, setGeneratedKeyInfo] = useState<{
+    name: string;
+    permissions: string[];
+  } | null>(null);
+  const [emailTo, setEmailTo] = useState('');
   const [copied, setCopied] = useState(false);
+  const [emailCopied, setEmailCopied] = useState(false);
 
   // Form state for creating partner
   const [newPartner, setNewPartner] = useState({
@@ -196,6 +205,7 @@ const DistributorsPage = () => {
     api.partners.apiKeys.create.mutationOptions({
       onSuccess: (data) => {
         setGeneratedApiKey(data.key);
+        setGeneratedKeyInfo({ name: data.name ?? newApiKey.name, permissions: data.permissions ?? [] });
         void refetch();
       },
     }),
@@ -261,9 +271,40 @@ const DistributorsPage = () => {
     }
   };
 
+  /*
+    The handover email for the key just generated: built from the key, what
+    it may read and where the docs are, so nobody types it out by hand.
+  */
+  const selectedPartner = partners.find((partner) => partner.id === selectedPartnerId);
+  const keyEmail =
+    generatedApiKey && generatedKeyInfo
+      ? buildApiKeyEmail({
+          partnerName: selectedPartner?.businessName ?? 'Partner',
+          keyName: generatedKeyInfo.name,
+          key: generatedApiKey,
+          permissions: generatedKeyInfo.permissions,
+          origin: typeof window === 'undefined' ? 'https://wine.craftculture.xyz' : window.location.origin,
+        })
+      : null;
+
+  const handleCopyEmail = () => {
+    if (!keyEmail) return;
+    void navigator.clipboard.writeText(`Subject: ${keyEmail.subject}\n\n${keyEmail.body}`);
+    setEmailCopied(true);
+    setTimeout(() => setEmailCopied(false), 2000);
+  };
+
+  const handleOpenEmail = () => {
+    if (!keyEmail) return;
+    const query = `subject=${encodeURIComponent(keyEmail.subject)}&body=${encodeURIComponent(keyEmail.body)}`;
+    window.location.href = `mailto:${encodeURIComponent(emailTo.trim())}?${query}`;
+  };
+
   const handleCreateApiKey = (partnerId: string) => {
     setSelectedPartnerId(partnerId);
     setGeneratedApiKey(null);
+    setGeneratedKeyInfo(null);
+    setEmailTo(partners.find((partner) => partner.id === partnerId)?.businessEmail ?? '');
     setNewApiKey({ name: '', permissions: ['read:inventory'] });
     setIsApiKeyDialogOpen(true);
   };
@@ -1496,6 +1537,46 @@ const DistributorsPage = () => {
                     Save this key securely. It will only be shown once.
                   </Typography>
                 </div>
+                {keyEmail && (
+                  <div className="space-y-2">
+                    <Typography variant="bodySm" className="font-medium">
+                      Email to the client
+                    </Typography>
+                    <Typography variant="bodyXs" colorRole="muted" className="block">
+                      The key, how to connect, the endpoints this key can read and the documentation
+                      links. Open it in your email to send, or copy it.
+                    </Typography>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-text-muted text-xs">To</span>
+                      <input
+                        type="email"
+                        value={emailTo}
+                        onChange={(e) => setEmailTo(e.target.value)}
+                        placeholder="client@example.com"
+                        className="w-full rounded-lg border border-border-primary bg-background-primary px-3 py-2 text-sm"
+                      />
+                    </label>
+                    <div className="text-text-muted text-xs">
+                      Subject: <span className="text-text-primary">{keyEmail.subject}</span>
+                    </div>
+                    <textarea
+                      readOnly
+                      value={keyEmail.body}
+                      rows={10}
+                      className="w-full rounded-lg border border-border-primary bg-background-primary px-3 py-2 font-mono text-xs"
+                    />
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button size="sm" variant="outline" onClick={handleCopyEmail}>
+                        <ButtonContent iconLeft={IconCopy}>
+                          {emailCopied ? 'Copied!' : 'Copy email'}
+                        </ButtonContent>
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={handleOpenEmail}>
+                        <ButtonContent iconLeft={IconMail}>Open in email</ButtonContent>
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 <div className="flex justify-end">
                   <Button
                     variant="default"
@@ -1503,6 +1584,7 @@ const DistributorsPage = () => {
                     onClick={() => {
                       setIsApiKeyDialogOpen(false);
                       setGeneratedApiKey(null);
+                      setGeneratedKeyInfo(null);
                     }}
                   >
                     <ButtonContent>Done</ButtonContent>
