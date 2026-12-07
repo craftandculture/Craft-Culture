@@ -1730,8 +1730,20 @@ const AdminPrivateOrderDetailPage = () => {
                 const handlingUsd = lineItemsTotal > 0 ? handlingPerBottle * bottlesPriced : 0;
                 const ccMargin = landedDutyFree - lineItemsTotal - handlingUsd;
                 const dutyUsd = Number(order.dutyUsd) || 0;
-                const transferUsd = Number(order.logisticsUsd) || 0;
-                const dutyPaidLanded = landedDutyFree + dutyUsd + transferUsd;
+                /*
+                  The order's logistics figure holds the percentage transfer
+                  and the distributor's own logistics per bottle together; the
+                  per-bottle part is split back out so each shows as itself.
+                */
+                const logisticsTotalUsd = Number(order.logisticsUsd) || 0;
+                const distLogisticsPerBottle =
+                  order.pricingVariables?.distributorLogisticsPerBottleUsd ?? 0;
+                const distLogisticsUsd =
+                  lineItemsTotal > 0
+                    ? Math.min(logisticsTotalUsd, distLogisticsPerBottle * bottlesPriced)
+                    : 0;
+                const transferUsd = logisticsTotalUsd - distLogisticsUsd;
+                const dutyPaidLanded = landedDutyFree + dutyUsd + logisticsTotalUsd;
                 const vatUsd = Number(order.vatUsd) || 0;
                 const totalUsd = (Number(order.totalUsd) || 0) + ownedGoods;
                 const afterDistributor = totalUsd - vatUsd;
@@ -1742,6 +1754,8 @@ const AdminPrivateOrderDetailPage = () => {
                 const dutyPct = landedDutyFree > 0 ? ((dutyUsd / landedDutyFree) * 100) : 20;
                 const transferPct = landedDutyFree > 0 ? ((transferUsd / landedDutyFree) * 100) : 0.75;
                 const distPct = afterDistributor > 0 ? ((1 - dutyPaidLanded / afterDistributor) * 100) : 7.5;
+                const distLogisticsAed =
+                  Math.round(distLogisticsPerBottle * USD_TO_AED * 100) / 100;
                 const vatPct = afterDistributor > 0 ? ((vatUsd / afterDistributor) * 100) : 5;
                 /*
                   Each rate as the order is priced at it. Worked back out of the
@@ -1793,10 +1807,20 @@ const AdminPrivateOrderDetailPage = () => {
                       <span className="pl-2">+ Import Duty ({fmtPct(shownDutyPct)}%)</span>
                       <span>{formatCurrencyValue(getAmount(dutyUsd), currency)}</span>
                     </div>
-                    <div className="flex justify-between text-text-muted">
-                      <span className="pl-2">+ Transfer ({fmtPct(shownTransferPct)}%)</span>
-                      <span>{formatCurrencyValue(getAmount(transferUsd), currency)}</span>
-                    </div>
+                    {(transferUsd > 0.004 || distLogisticsUsd === 0) && (
+                      <div className="flex justify-between text-text-muted">
+                        <span className="pl-2">+ Transfer ({fmtPct(shownTransferPct)}%)</span>
+                        <span>{formatCurrencyValue(getAmount(transferUsd), currency)}</span>
+                      </div>
+                    )}
+                    {distLogisticsUsd > 0 && (
+                      <div className="flex justify-between text-text-muted">
+                        <span className="pl-2">
+                          + Distributor logistics (AED {distLogisticsAed} × {bottlesPriced} btl)
+                        </span>
+                        <span>{formatCurrencyValue(getAmount(distLogisticsUsd), currency)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between font-medium">
                       <span>= Duty Paid Landed</span>
                       <span>{formatCurrencyValue(getAmount(dutyPaidLanded), currency)}</span>

@@ -2,6 +2,7 @@ import { eq, isNull, or } from 'drizzle-orm';
 
 import db from '@/database/client';
 import { cellarReleaseRates, partners } from '@/database/schema';
+import USD_TO_AED from '@/lib/currency/usdToAed';
 import type { PCOPricingVariables } from '@/lib/pricing/types';
 
 /**
@@ -17,7 +18,9 @@ import type { PCOPricingVariables } from '@/lib/pricing/types';
  * The card's figures map one to one: C&C margin, duty, distributor margin and
  * VAT as percentages, and its transfer per bottle as the fixed handling fee
  * before the in-bond price. The card has no percentage transfer, so that is
- * zero.
+ * zero. The distributor's logistics (AED per bottle, at the peg) and any fixed
+ * distributor fee per bottle go in after duty, before the distributor margin,
+ * exactly as the release quote charges them (`priceFromRateCard`).
  *
  * @example
  *   await getCellarMemberPCOVariables(ihabTomaId);
@@ -60,6 +63,9 @@ const getCellarMemberPCOVariables = async (partnerId: string) => {
     distributorMarginPercent: rate.distributorMarginPct,
     vatPercent: rate.vatPct,
     handlingPerBottleUsd: rate.transferPerBottle,
+    distributorLogisticsPerBottleUsd:
+      (rate.distributorLogisticsAed ?? 0) / USD_TO_AED +
+      (rate.distributorPerBottle ?? 0),
   };
 
   return {

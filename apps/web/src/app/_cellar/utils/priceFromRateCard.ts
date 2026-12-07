@@ -1,3 +1,6 @@
+import USD_TO_AED from '@/lib/currency/usdToAed';
+import { calculatePCOChain } from '@/lib/pricing/pricingEngine';
+
 export interface ReleaseRateCard {
   version: string;
   /** Duty, assessed on the declared value at clearance */
@@ -5,8 +8,13 @@ export interface ReleaseRateCard {
   /** VAT, on the whole released value */
   vatPct: number;
   distributorMarginPct: number;
-  /** A fixed distributor charge per bottle, added to its percentage */
+  /** A fixed distributor charge per bottle, charged with its logistics */
   distributorPerBottle?: number;
+  /**
+   * The Bottle Store's logistics per bottle, in AED. Where set it replaces the
+   * delivery call-out and per-case charge
+   */
+  distributorLogisticsAed?: number;
   ccMarginPct: number;
   transferPerBottle: number;
   /** Charged once per sealed case that has to be opened */
@@ -63,17 +71,26 @@ const round = (value: number) => Math.round(value * 100) / 100;
  *
  * Pure arithmetic, deliberately separated from the database so the rate editor
  * can show the operator what a card will actually charge before it is saved.
- * A preview that reimplemented this would eventually disagree with the quote
- * it is previewing, and the person setting the rates would be the last to know.
  *
- * Duty and clearance are one charge, not two: what is paid at clearance is the
- * duty, assessed on the declared value. Percentages take that declared value as
- * their base, which is how the published rate card already describes a mainland
- * release — an uplift on the duty-free price, not a mark-up on the paperwork.
+ * The chain is the PCO engine's own (`calculatePCOChain`), so the release
+ * quote, the order raised from it and The Bottle Store's breakdown are the
+ * same figures (Sophie, 7 December 2026). Each step is charged on the running
+ * total, not on the wine alone:
  *
- * VAT is charged last, on everything else. It is the tax on the released value
- * as a whole, so it has to sit on top of duty and fees rather than beside them
- * — a VAT figure taken on the goods alone would under-collect on every release.
+ * 1. C&C margin = wine ÷ (1 − C&C%) − wine
+ * 2. C&C transfer = per bottle
+ * 3. C&C price to the distributor = wine + 1 + 2
+ * 4. Duty = C&C price × duty%
+ * 5. Distributor logistics = AED per bottle at the peg (plus any fixed fee)
+ * 6. Distributor margin = (3 + 4 + 5) ÷ (1 − distributor%) − (3 + 4 + 5)
+ * 7. VAT = (3 + 4 + 5 + 6) × VAT%
+ *
+ * The member pays everything above the wine, since they own it. Worked at full
+ * precision; only the figures returned are rounded.
+ *
+ * A card with no distributor logistics (another distributor, or a home
+ * delivery) charges its delivery call-out and per-case rate instead, after the
+ * distributor's margin and before VAT. Repack, where any, sits there too.
  *
  * @param rate - The card being applied
  * @param volume - Bottles, cases and what the wine is worth
@@ -85,59 +102,61 @@ const priceFromRateCard = (
 ): ReleasePricing => {
   const { bottles, cases, repackCases, goodsValueUsd } = volume;
 
-  const dutyUsd = round(goodsValueUsd * (rate.dutyPct / 100));
-  const transferUsd = round(bottles * rate.transferPerBottle);
-  const deliveryUsd = round(
-    (bottles > 0 ? rate.deliveryFlat : 0) + cases * rate.deliveryPerCase,
+  const logisticsAed = rate.distributorLogisticsAed ?? 0;
+
+  const chain = calculatePCOChain(
+    goodsValueUsd,
+    {
+      ccMarginPercent: rate.ccMarginPct,
+      importDutyPercent: rate.dutyPct,
+      transferCostPercent: 0,
+      distributorMarginPercent: rate.distributorMarginPct,
+      vatPercent: rate.vatPct,
+      handlingPerBottleUsd: rate.transferPerBottle,
+      distributorLogisticsPerBottleUsd:
+        logisticsAed / USD_TO_AED + (rate.distributorPerBottle ?? 0),
+    },
+    bottles,
   );
+
+  /*
+    The Bottle Store's logistics replace the drive. Only a card without them
+    charges the call-out and per-case rate.
+  */
+  const driveUsd =
+    logisticsAed > 0
+      ? 0
+      : (bottles > 0 ? rate.deliveryFlat : 0) + cases * rate.deliveryPerCase;
 
   /*
     Breaking a case is real work — open, count, relabel, restack both halves —
-    and the remainder is worth less broken than it was sealed. It was tracked in
-    wms_repacks and charged nowhere.
+    and the remainder is worth less broken than it was sealed.
   */
-  const repackUsd = round(repackCases * rate.repackPerCase);
+  const repackRaw = repackCases * rate.repackPerCase;
 
-  /*
-    A distributor may charge a percentage, a fixed amount per bottle, or both.
-    A flat fee does not scale with the wine's value, so it cannot be expressed
-    as a percentage without being wrong for every other wine on the card.
-  */
-  const distributorMarginUsd = round(
-    goodsValueUsd * (rate.distributorMarginPct / 100) +
-      bottles * (rate.distributorPerBottle ?? 0),
-  );
-  const ccMarginUsd = round(goodsValueUsd * (rate.ccMarginPct / 100));
+  // Outside the distributor's chain, so no margin on them; VAT still applies
+  const extrasVat = (driveUsd + repackRaw) * (rate.vatPct / 100);
+  const vatRaw = chain.vatAmount + extrasVat;
 
-  const vatUsd = round(
-    (goodsValueUsd +
-      dutyUsd +
-      transferUsd +
-      deliveryUsd +
-      repackUsd +
-      distributorMarginUsd +
-      ccMarginUsd) *
-      (rate.vatPct / 100),
-  );
-
-  const clearanceTotalUsd = round(
-    dutyUsd + vatUsd + transferUsd + distributorMarginUsd,
-  );
+  const clearanceRaw =
+    chain.importDutyAmount + vatRaw + chain.handlingAmount + chain.distributorMarginAmount;
+  const deliveryRaw = chain.distributorLogisticsAmount + driveUsd;
+  const totalRaw = chain.finalPriceUsd - goodsValueUsd + driveUsd + repackRaw + extrasVat;
 
   return {
     version: rate.version,
     goodsValueUsd: round(goodsValueUsd),
-    dutyUsd,
-    vatUsd,
-    transferUsd,
-    deliveryUsd,
-    repackUsd,
+    dutyUsd: round(chain.importDutyAmount),
+    vatUsd: round(vatRaw),
+    transferUsd: round(chain.handlingAmount),
+    deliveryUsd: round(deliveryRaw),
+    repackUsd: round(repackRaw),
     repackCases,
-    distributorMarginUsd,
-    ccMarginUsd,
-    clearanceTotalUsd,
-    serviceFeeUsd: ccMarginUsd,
-    totalUsd: round(clearanceTotalUsd + deliveryUsd + repackUsd + ccMarginUsd),
+    distributorMarginUsd: round(chain.distributorMarginAmount),
+    ccMarginUsd: round(chain.ccMarginAmount),
+    clearanceTotalUsd: round(clearanceRaw),
+    serviceFeeUsd: round(chain.ccMarginAmount),
+    totalUsd: round(totalRaw),
   };
 };
 

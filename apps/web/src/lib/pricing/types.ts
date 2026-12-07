@@ -81,6 +81,12 @@ export interface PCOPricingVariables {
    * prices exactly as before.
    */
   handlingPerBottleUsd?: number; // default $0
+  /**
+   * The distributor's own logistics per bottle, in USD (The Bottle Store's
+   * AED 5). Inside the chain after duty and before the distributor's margin.
+   * Optional so every older caller prices exactly as before.
+   */
+  distributorLogisticsPerBottleUsd?: number; // default $0
 }
 
 // ============================================================================
@@ -127,6 +133,9 @@ export interface PCOPricingResultAdmin {
   importDutyAmount: number;
   transferCostPercent: number;
   transferCostAmount: number;
+  /** The distributor's logistics, per bottle and for the bottles priced */
+  distributorLogisticsPerBottleUsd: number;
+  distributorLogisticsAmount: number;
   dutyPaidLanded: number;
 
   // Step 4: Distributor Margin

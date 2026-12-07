@@ -29,6 +29,7 @@ const EMPTY_FORM: RateForm = {
   vatPct: 0,
   distributorMarginPct: 0,
   distributorPerBottle: 0,
+  distributorLogisticsAed: 5,
   ccMarginPct: 0,
   transferPerBottle: 0,
   repackPerCase: 0,
@@ -59,21 +60,37 @@ const FIELD_GROUPS: {
       { key: 'extraCaseMonthlyAed', label: 'Each 12-bottle case above, per month', suffix: 'AED' },
     ],
   },
+  /*
+    In the order the chain charges them (Sophie, 7 December 2026): each step is
+    taken on the running total, not on the wine alone, so the release quote,
+    the order and The Bottle Store's breakdown are the same figures.
+  */
   {
-    title: 'Duty and clearance',
-    hint: 'One charge, on the declared value — what is paid at clearance is the duty',
-    fields: [{ key: 'dutyPct', label: 'Duty', suffix: '%' }],
-  },
-  {
-    title: 'VAT',
-    hint: 'Applied last, to everything else on the quote',
-    fields: [{ key: 'vatPct', label: 'VAT', suffix: '%' }],
-  },
-  {
-    title: 'Handling and delivery',
-    hint: 'Moving it out of the free zone, then the run itself',
+    title: 'C&C price to the distributor',
+    hint: 'Wine value ÷ (1 − C&C%), a true margin, plus the transfer per bottle. No margin is taken on the transfer',
     fields: [
-      { key: 'transferPerBottle', label: 'Transfer, per bottle', suffix: '$' },
+      { key: 'ccMarginPct', label: 'C&C margin', suffix: '%' },
+      { key: 'transferPerBottle', label: 'C&C transfer, per bottle', suffix: '$' },
+    ],
+  },
+  {
+    title: 'Tax',
+    hint: 'On the C&C price, not on the wine value',
+    fields: [{ key: 'dutyPct', label: 'Tax', suffix: '%' }],
+  },
+  {
+    title: 'Distributor',
+    hint: 'Logistics per bottle (AED, at 3.6725) after tax, then the distributor margin ÷ (1 − x) on C&C price + tax + logistics. Where logistics are set (The Bottle Store) they replace the delivery call-out and per-case charge; set logistics to 0 for another distributor or a home delivery',
+    fields: [
+      { key: 'distributorLogisticsAed', label: 'Distributor logistics, per bottle', suffix: 'AED' },
+      { key: 'distributorMarginPct', label: 'Distributor margin', suffix: '%' },
+      { key: 'distributorPerBottle', label: 'Other fixed fee, per bottle', suffix: '$' },
+    ],
+  },
+  {
+    title: 'Delivery (other distributors and home delivery)',
+    hint: 'Charged only on a card with no distributor logistics, after the distributor margin and before VAT',
+    fields: [
       /*
         No repack here. Packages built for a member's deliveries are billed on
         their monthly warehouse invoice (Cellar members → Storage → Repacks),
@@ -84,13 +101,9 @@ const FIELD_GROUPS: {
     ],
   },
   {
-    title: 'Margin',
-    hint: 'Percentages are taken on the declared value. A distributor charging a fixed fee per bottle goes in its own field, and is added to its percentage',
-    fields: [
-      { key: 'distributorMarginPct', label: 'Distributor', suffix: '%' },
-      { key: 'distributorPerBottle', label: 'Distributor, per bottle', suffix: '$' },
-      { key: 'ccMarginPct', label: 'C&C', suffix: '%' },
-    ],
+    title: 'VAT',
+    hint: 'Last, on everything before it',
+    fields: [{ key: 'vatPct', label: 'VAT', suffix: '%' }],
   },
 ];
 
@@ -163,6 +176,7 @@ const CellarRatesPage = () => {
           vatPct: rate.vatPct,
           distributorMarginPct: rate.distributorMarginPct,
           distributorPerBottle: rate.distributorPerBottle ?? 0,
+          distributorLogisticsAed: rate.distributorLogisticsAed ?? 0,
           ccMarginPct: rate.ccMarginPct,
           transferPerBottle: rate.transferPerBottle,
           repackPerCase: rate.repackPerCase,
@@ -303,10 +317,13 @@ const CellarRatesPage = () => {
 
           <dl className="flex flex-col gap-1 text-sm">
             {[
-              { label: 'Duty and clearance', value: preview.dutyUsd },
               { label: 'Transfer', value: preview.transferUsd },
-              { label: 'Distributor', value: preview.distributorMarginUsd },
-              { label: 'Delivery', value: preview.deliveryUsd },
+              { label: 'Tax', value: preview.dutyUsd },
+              {
+                label: (form.distributorLogisticsAed ?? 0) > 0 ? 'Distributor logistics' : 'Delivery',
+                value: preview.deliveryUsd,
+              },
+              { label: 'Distributor margin', value: preview.distributorMarginUsd },
               { label: 'VAT', value: preview.vatUsd },
             ].map((line) => (
               <div key={line.label} className="flex justify-between">
@@ -354,6 +371,7 @@ const CellarRatesPage = () => {
               vatPct: form.vatPct,
               distributorMarginPct: form.distributorMarginPct,
               distributorPerBottle: form.distributorPerBottle ?? 0,
+              distributorLogisticsAed: form.distributorLogisticsAed ?? 0,
               ccMarginPct: form.ccMarginPct,
               transferPerBottle: form.transferPerBottle,
               repackPerCase: form.repackPerCase,
@@ -379,8 +397,8 @@ const CellarRatesPage = () => {
     [
       `${rate.dutyPct}% duty`,
       `${rate.vatPct}% VAT`,
-      rate.distributorPerBottle
-        ? `${rate.distributorMarginPct}% + ${money(rate.distributorPerBottle)}/btl distributor`
+      rate.distributorLogisticsAed
+        ? `AED ${rate.distributorLogisticsAed}/btl + ${rate.distributorMarginPct}% distributor`
         : `${rate.distributorMarginPct}% distributor`,
       `${rate.ccMarginPct}% C&C`,
     ].join(' · ');

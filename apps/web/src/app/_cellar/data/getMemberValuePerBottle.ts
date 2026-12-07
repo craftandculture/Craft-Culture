@@ -27,8 +27,9 @@ import getCostPerBottle from './getCostPerBottle';
  * used only when a caller asks for it (`sharedFallback`), for the release
  * quote's duty base, and never for a value shown per bottle.
  *
- * Several purchases of one wine average by bottles. Keyed by `lwinPakKeyOf`,
- * like `getCostPerBottle`.
+ * Where the same wine came in at different prices, across shipments or
+ * purchases, the highest is taken (Sophie, 7 December 2026), as the shipment
+ * figure always was. Keyed by `lwinPakKeyOf`, like `getCostPerBottle`.
  *
  * @example
  *   const values = await getMemberValuePerBottle(partnerId, lwins);
@@ -89,7 +90,7 @@ const getMemberValuePerBottle = async (
   const paid = await db
     .select({
       key: sql<string>`${lwinPakKey(cellarPurchaseItems.lwin18)}`,
-      price: sql<number | null>`SUM(${cellarPurchaseItems.pricePerBottleUsd} * ${cellarPurchaseItems.bottles}) / NULLIF(SUM(${cellarPurchaseItems.bottles}), 0)`,
+      price: sql<number | null>`NULLIF(MAX(${cellarPurchaseItems.pricePerBottleUsd}), 0)`,
     })
     .from(cellarPurchaseItems)
     .innerJoin(cellarPurchases, eq(cellarPurchases.id, cellarPurchaseItems.purchaseId))

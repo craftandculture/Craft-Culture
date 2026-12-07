@@ -5,6 +5,7 @@ import {
   applyMargin,
   calculateB2BAdmin,
   calculatePCOAdmin,
+  calculatePCOChain,
   calculatePCOPartner,
   calculatePocketCellarAdmin,
   calculatePocketCellarPartner,
@@ -532,6 +533,52 @@ describe('pricingEngine', () => {
       const supplier = supplierPriceForFinalPrice(final, variables, 6);
 
       expect(Math.abs(supplier - 600)).toBeLessThan(0.01);
+    });
+  });
+
+  describe('distributor logistics per bottle', () => {
+    /*
+      Sophie's chain, 7 December 2026: one bottle declared at $100, C&C 5%,
+      $2.50 transfer, 15% tax on the C&C price, AED 5 logistics, 7.5% for The
+      Bottle Store and 5% VAT, each step on the running total.
+    */
+    const variables = {
+      ccMarginPercent: 5,
+      importDutyPercent: 15,
+      transferCostPercent: 0,
+      distributorMarginPercent: 7.5,
+      vatPercent: 5,
+      handlingPerBottleUsd: 2.5,
+      distributorLogisticsPerBottleUsd: 5 / 3.6725,
+    };
+
+    it('goes in after tax and before the distributor margin', () => {
+      const chain = calculatePCOChain(100, variables, 1);
+      const cAndCPrice = 100 / 0.95 + 2.5;
+      const tax = cAndCPrice * 0.15;
+      const logistics = 5 / 3.6725;
+      const base = cAndCPrice + tax + logistics;
+      const distributor = base / 0.925 - base;
+      const vat = (base + distributor) * 0.05;
+
+      expect(chain.landedDutyFree).toBeCloseTo(cAndCPrice, 10);
+      expect(chain.importDutyAmount).toBeCloseTo(tax, 10);
+      expect(chain.distributorLogisticsAmount).toBeCloseTo(logistics, 10);
+      expect(chain.distributorMarginAmount).toBeCloseTo(distributor, 10);
+      expect(chain.vatAmount).toBeCloseTo(vat, 10);
+      expect(chain.finalPriceUsd - 100).toBeCloseTo(42.22, 2);
+    });
+
+    it('inverts exactly with the same bottles', () => {
+      const final = calculatePCOChain(600, variables, 6).finalPriceUsd;
+
+      expect(Math.abs(supplierPriceForFinalPrice(final, variables, 6) - 600)).toBeLessThan(1e-9);
+    });
+
+    it('shows in the partner view as logistics', () => {
+      const partner = calculatePCOPartner(100, variables, DEFAULT_EXCHANGE_RATES, 1);
+
+      expect(partner.logisticsUsd).toBe(1.36);
     });
   });
 });

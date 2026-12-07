@@ -5794,6 +5794,15 @@ export const cellarReleaseRates = pgTable(
     distributorPerBottle: doublePrecision('distributor_per_bottle')
       .notNull()
       .default(0),
+    /*
+      The Bottle Store's own logistics per bottle, in AED (Sophie, 7 December
+      2026). Charged inside the chain after duty and before the distributor's
+      margin, and on a card where it is set it replaces the delivery call-out
+      and per-case charge: those stay for other distributors and home delivery.
+    */
+    distributorLogisticsAed: doublePrecision('distributor_logistics_aed')
+      .notNull()
+      .default(5),
     /** What C&C earns for handling the release */
     ccMarginPct: doublePrecision('cc_margin_pct').notNull().default(0),
     /*

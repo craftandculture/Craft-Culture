@@ -50,7 +50,10 @@ const getOrderPCOVariables = cache(
     const partnerOverride = partnerId ? await getPartnerPricingOverrides(partnerId) : null;
 
     if (orderOverride || partnerOverride) {
-      const pick = (field: Exclude<keyof PCOPricingVariables, 'handlingPerBottleUsd'>) =>
+      const pick = (field: Exclude<
+          keyof PCOPricingVariables,
+          'handlingPerBottleUsd' | 'distributorLogisticsPerBottleUsd'
+        >) =>
         orderOverride?.[field] ?? partnerOverride?.[field] ?? globalVariables[field];
 
       return {
@@ -63,6 +66,15 @@ const getOrderPCOVariables = cache(
           orderOverride?.handlingPerBottleUsd ??
           partnerOverride?.handlingPerBottleUsd ??
           globalVariables.handlingPerBottleUsd ??
+          0,
+        /*
+          No order-level figure for this: it comes from the member's cellar
+          rate card (the distributor's logistics per bottle), so an order
+          override of another rate must not drop it.
+        */
+        distributorLogisticsPerBottleUsd:
+          partnerOverride?.distributorLogisticsPerBottleUsd ??
+          globalVariables.distributorLogisticsPerBottleUsd ??
           0,
       };
     }

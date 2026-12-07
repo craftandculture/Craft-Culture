@@ -21,6 +21,11 @@ const adminSetReleaseRates = staffAdminProcedure
       distributorMarginPct: z.number().min(0).max(200).default(0),
       /** A fixed distributor charge per bottle, in USD, beside the percentage */
       distributorPerBottle: z.number().min(0).max(10_000).default(0),
+      /**
+       * The Bottle Store's logistics per bottle, in AED. Set, it replaces the
+       * delivery call-out and per-case charge; zero for other distributors
+       */
+      distributorLogisticsAed: z.number().min(0).max(10_000).default(5),
       ccMarginPct: z.number().min(0).max(200).default(0),
       transferPerBottle: z.number().min(0).default(0),
       /** Charged once per sealed case that has to be broken */

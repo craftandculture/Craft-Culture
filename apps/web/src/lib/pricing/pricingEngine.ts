@@ -44,27 +44,89 @@ const round2 = (value: number) => {
 // ============================================================================
 
 /**
- * Calculate PCO pricing with full admin breakdown
+ * The PCO value chain at full precision, nothing rounded
  *
- * Formula:
- * 1. Landed Duty Free = Supplier Price ÷ (1 - C&C Margin%) + Handling × bottles
- * 2. Import Duty = LDF × Duty%
- * 3. Transfer Cost = LDF × Transfer%
- * 4. Duty Paid Landed = LDF + Duty + Transfer
- * 5. After Distributor = DPL ÷ (1 - Distributor Margin%)
- * 6. VAT = After Distributor × VAT%
- * 7. Final = After Distributor + VAT
+ * Every step is charged on the running total, not on the wine alone (Sophie,
+ * 7 December 2026), so the release quote, the order and the distributor's
+ * breakdown all come out of this one function:
  *
- * The handling fee is a fixed dollar amount per bottle (the house tariff's
- * $2.50), so it needs the number of bottles being priced. It goes in after
- * C&C's margin, so no margin is taken on it, and before the in-bond price, so
- * duty and everything after it are taken on it like the wine.
+ * 1. C&C margin = wine ÷ (1 − C&C%) − wine (a true margin)
+ * 2. Handling = per bottle, after the margin, so none is taken on it
+ * 3. C&C price (landed duty free) = wine + 1 + 2
+ * 4. Duty = C&C price × duty%; transfer = C&C price × transfer%
+ * 5. Distributor logistics = per bottle (The Bottle Store's AED 5)
+ * 6. Distributor margin = (3 + 4 + 5) ÷ (1 − distributor%) − (3 + 4 + 5)
+ * 7. VAT = (3 + 4 + 5 + 6) × VAT%
+ *
+ * Callers that add lines together sum these raw figures and round once, so a
+ * basket priced as one and the same basket priced line by line agree.
  *
  * @param supplierPriceUsd - The wine's price for the bottles priced
- * @param variables - The margins, rates and handling fee
+ * @param variables - The margins, rates and per-bottle amounts
+ * @param bottles - How many bottles the price is for (per-bottle amounts only)
+ */
+const calculatePCOChain = (
+  supplierPriceUsd: number,
+  variables: PCOPricingVariables = DEFAULT_PCO_VARIABLES,
+  bottles: number = 0,
+) => {
+  const count = Math.max(0, bottles);
+
+  const afterCcMargin = applyMargin(supplierPriceUsd, variables.ccMarginPercent);
+  const ccMarginAmount = afterCcMargin - supplierPriceUsd;
+
+  const handlingPerBottleUsd = variables.handlingPerBottleUsd ?? 0;
+  const handlingAmount = handlingPerBottleUsd * count;
+  const landedDutyFree = afterCcMargin + handlingAmount;
+
+  const importDutyAmount = landedDutyFree * (variables.importDutyPercent / 100);
+  const transferCostAmount = landedDutyFree * (variables.transferCostPercent / 100);
+
+  /*
+    The distributor's own logistics, inside the chain after duty and before
+    its margin, so its margin is taken on it and VAT after that.
+  */
+  const distributorLogisticsPerBottleUsd = variables.distributorLogisticsPerBottleUsd ?? 0;
+  const distributorLogisticsAmount = distributorLogisticsPerBottleUsd * count;
+
+  const dutyPaidLanded =
+    landedDutyFree + importDutyAmount + transferCostAmount + distributorLogisticsAmount;
+
+  const afterDistributor = applyMargin(dutyPaidLanded, variables.distributorMarginPercent);
+  const distributorMarginAmount = afterDistributor - dutyPaidLanded;
+
+  const vatAmount = afterDistributor * (variables.vatPercent / 100);
+  const finalPriceUsd = afterDistributor + vatAmount;
+
+  return {
+    supplierPriceUsd,
+    ccMarginAmount,
+    handlingPerBottleUsd,
+    handlingAmount,
+    landedDutyFree,
+    importDutyAmount,
+    transferCostAmount,
+    distributorLogisticsPerBottleUsd,
+    distributorLogisticsAmount,
+    dutyPaidLanded,
+    distributorMarginAmount,
+    afterDistributor,
+    vatAmount,
+    finalPriceUsd,
+  };
+};
+
+/**
+ * Calculate PCO pricing with full admin breakdown
+ *
+ * The chain in `calculatePCOChain`, each figure rounded to the cent for
+ * display. Totals across lines should sum the chain, not these.
+ *
+ * @param supplierPriceUsd - The wine's price for the bottles priced
+ * @param variables - The margins, rates and per-bottle amounts
  * @param exchangeRates - For the AED figure
  * @param isBespoke - Recorded on the result
- * @param bottles - How many bottles the supplier price is for (handling only)
+ * @param bottles - How many bottles the supplier price is for (per-bottle amounts only)
  */
 const calculatePCOAdmin = (
   supplierPriceUsd: number,
@@ -73,51 +135,29 @@ const calculatePCOAdmin = (
   isBespoke: boolean = false,
   bottles: number = 0,
 ): PCOPricingResultAdmin => {
-  // Step 1: Apply C&C Margin
-  const afterCcMargin = applyMargin(supplierPriceUsd, variables.ccMarginPercent);
-  const ccMarginAmount = afterCcMargin - supplierPriceUsd;
-
-  // Step 1b: The fixed handling fee, before the in-bond price
-  const handlingPerBottleUsd = variables.handlingPerBottleUsd ?? 0;
-  const handlingAmount = handlingPerBottleUsd * Math.max(0, bottles);
-  const landedDutyFree = afterCcMargin + handlingAmount;
-
-  // Step 2 & 3: Import Duty and Transfer Cost (on Landed Duty Free)
-  const importDutyAmount = landedDutyFree * (variables.importDutyPercent / 100);
-  const transferCostAmount = landedDutyFree * (variables.transferCostPercent / 100);
-
-  // Step 4: Duty Paid Landed
-  const dutyPaidLanded = landedDutyFree + importDutyAmount + transferCostAmount;
-
-  // Step 5: Apply Distributor Margin
-  const afterDistributor = applyMargin(dutyPaidLanded, variables.distributorMarginPercent);
-  const distributorMarginAmount = afterDistributor - dutyPaidLanded;
-
-  // Step 6: VAT
-  const vatAmount = afterDistributor * (variables.vatPercent / 100);
-
-  // Final price
-  const finalPriceUsd = afterDistributor + vatAmount;
-  const finalPriceAed = finalPriceUsd * exchangeRates.usdToAed;
+  const chain = calculatePCOChain(supplierPriceUsd, variables, bottles);
+  const finalPriceAed = chain.finalPriceUsd * exchangeRates.usdToAed;
 
   return {
     supplierPriceUsd: round2(supplierPriceUsd),
     ccMarginPercent: variables.ccMarginPercent,
-    ccMarginAmount: round2(ccMarginAmount),
-    handlingPerBottleUsd,
-    handlingAmount: round2(handlingAmount),
-    landedDutyFree: round2(landedDutyFree),
+    ccMarginAmount: round2(chain.ccMarginAmount),
+    handlingPerBottleUsd: chain.handlingPerBottleUsd,
+    handlingAmount: round2(chain.handlingAmount),
+    landedDutyFree: round2(chain.landedDutyFree),
     importDutyPercent: variables.importDutyPercent,
-    importDutyAmount: round2(importDutyAmount),
+    importDutyAmount: round2(chain.importDutyAmount),
     transferCostPercent: variables.transferCostPercent,
-    transferCostAmount: round2(transferCostAmount),
-    dutyPaidLanded: round2(dutyPaidLanded),
+    transferCostAmount: round2(chain.transferCostAmount),
+    distributorLogisticsPerBottleUsd: chain.distributorLogisticsPerBottleUsd,
+    distributorLogisticsAmount: round2(chain.distributorLogisticsAmount),
+    dutyPaidLanded: round2(chain.dutyPaidLanded),
     distributorMarginPercent: variables.distributorMarginPercent,
-    distributorMarginAmount: round2(distributorMarginAmount),
-    afterDistributor: round2(afterDistributor),
+    distributorMarginAmount: round2(chain.distributorMarginAmount),
+    afterDistributor: round2(chain.afterDistributor),
     vatPercent: variables.vatPercent,
-    vatAmount: round2(vatAmount),
-    finalPriceUsd: round2(finalPriceUsd),
+    vatAmount: round2(chain.vatAmount),
+    finalPriceUsd: round2(chain.finalPriceUsd),
     finalPriceAed: round2(finalPriceAed),
     isBespoke,
     usdToAedRate: exchangeRates.usdToAed,
@@ -146,8 +186,11 @@ const supplierPriceForFinalPrice = (
 ) => {
   const afterDistributor = finalPriceUsd / (1 + variables.vatPercent / 100);
   const dutyPaidLanded = afterDistributor * (1 - variables.distributorMarginPercent / 100);
+  const distributorLogistics =
+    (variables.distributorLogisticsPerBottleUsd ?? 0) * Math.max(0, bottles);
   const landedDutyFree =
-    dutyPaidLanded / (1 + variables.importDutyPercent / 100 + variables.transferCostPercent / 100);
+    (dutyPaidLanded - distributorLogistics) /
+    (1 + variables.importDutyPercent / 100 + variables.transferCostPercent / 100);
   const afterCcMargin =
     landedDutyFree - (variables.handlingPerBottleUsd ?? 0) * Math.max(0, bottles);
 
@@ -175,7 +218,7 @@ const calculatePCOPartner = (
   return {
     subtotalUsd: adminResult.landedDutyFree,
     dutyUsd: adminResult.importDutyAmount,
-    logisticsUsd: adminResult.transferCostAmount,
+    logisticsUsd: round2(adminResult.transferCostAmount + adminResult.distributorLogisticsAmount),
     vatUsd: adminResult.vatAmount,
     totalUsd: adminResult.finalPriceUsd,
     totalAed: adminResult.finalPriceAed,
@@ -350,6 +393,7 @@ export {
   applyMargin,
   calculateB2BAdmin,
   calculatePCOAdmin,
+  calculatePCOChain,
   calculatePCOPartner,
   calculatePocketCellarAdmin,
   calculatePocketCellarPartner,

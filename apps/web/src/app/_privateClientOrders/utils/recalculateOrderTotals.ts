@@ -5,7 +5,7 @@ import { getPCOVariables } from '@/app/_pricing/data/getPricingConfig';
 import db from '@/database/client';
 import { privateClientOrderItems, privateClientOrders } from '@/database/schema';
 import { DEFAULT_EXCHANGE_RATES } from '@/lib/pricing/defaults';
-import { calculatePCOAdmin } from '@/lib/pricing/pricingEngine';
+import { calculatePCOChain } from '@/lib/pricing/pricingEngine';
 import logger from '@/utils/logger';
 
 import pcoLineBottles from './pcoLineBottles';
@@ -17,14 +17,12 @@ import pcoLineBottles from './pcoLineBottles';
  * - Global PCO pricing variables from database
  * - Order-level bespoke overrides (if configured during approval)
  *
- * Pricing formula (per line item):
- * 1. Landed Duty Free = Supplier Price ÷ (1 - C&C Margin%)
- * 2. Import Duty = LDF × Duty%
- * 3. Transfer Cost = LDF × Transfer%
- * 4. Duty Paid Landed = LDF + Duty + Transfer
- * 5. After Distributor = DPL ÷ (1 - Distributor Margin%)
- * 6. VAT = After Distributor × VAT%
- * 7. Final = After Distributor + VAT
+ * Each line runs through `calculatePCOChain` (see it for the steps). The
+ * lines are summed at full precision and only the order's totals are rounded,
+ * so the order matches a release quote built on the whole basket to the cent.
+ *
+ * `logisticsUsd` holds the percentage transfer plus the distributor's own
+ * logistics per bottle; both sit after duty and before the distributor margin.
  *
  * @throws Error if pricing variables cannot be loaded
  */
@@ -76,18 +74,12 @@ const recalculateOrderTotals = async (orderId: string) => {
       // Calculate for total line item value (pricePerCase * quantity)
       const lineTotal = item.pricePerCaseUsd * item.quantity;
       const bottles = pcoLineBottles(item);
-      const result = calculatePCOAdmin(
-        lineTotal,
-        effectiveVariables,
-        DEFAULT_EXCHANGE_RATES,
-        false,
-        bottles,
-      );
+      const result = calculatePCOChain(lineTotal, effectiveVariables, bottles);
 
       totalGoods += lineTotal;
       totalLandedDutyFree += result.landedDutyFree;
       totalDuty += result.importDutyAmount;
-      totalTransfer += result.transferCostAmount;
+      totalTransfer += result.transferCostAmount + result.distributorLogisticsAmount;
       totalVat += result.vatAmount;
       totalFinal += result.finalPriceUsd;
       totalCases += item.quantity;

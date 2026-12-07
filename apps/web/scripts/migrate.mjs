@@ -1387,6 +1387,12 @@ const runMigrations = async () => {
     );
     console.log('✅ distributor per-bottle fee ready');
 
+    // The Bottle Store's logistics per bottle, in AED, inside the release chain
+    await client.unsafe(
+      `ALTER TABLE "cellar_release_rates" ADD COLUMN IF NOT EXISTS "distributor_logistics_aed" double precision NOT NULL DEFAULT 5`,
+    );
+    console.log('✅ distributor logistics per bottle ready');
+
     // Selling a member's wine and owing them for it are two facts with two
     // clocks: the sale happens when a buyer takes it, the debt is payable when
     // the buyer's money is in. consignment_settlements has been migrated and
