@@ -202,3 +202,17 @@ export const DELIVERY_STAGE_STATUSES = [
   'out_for_delivery',
   'delivered',
 ] as const;
+
+/**
+ * Distributors told nothing about the private client orders they are given
+ *
+ * C&C processes these orders itself, start to finish, so no email, in-app
+ * notice or warehouse update about them goes to the distributor. The Bottle
+ * Store has no Index users and was first given a PCO on 7 December 2026;
+ * Kevin wanted to process it without TBS hearing from the Index. Remove an id
+ * here to let that distributor hear about its orders again.
+ */
+export const SILENT_ORDER_DISTRIBUTOR_IDS: readonly string[] = [
+  // The Bottle Store General Trading LLC – SPC
+  'ed9a4b05-0399-4127-87c6-0d145ea85ede',
+];

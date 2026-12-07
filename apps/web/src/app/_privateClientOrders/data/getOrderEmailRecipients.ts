@@ -4,8 +4,10 @@ import db from '@/database/client';
 import { partnerContacts, partners, privateClientOrderActivityLogs } from '@/database/schema';
 
 import getPartnerUsers from './getPartnerUsers';
+import { SILENT_ORDER_DISTRIBUTOR_IDS } from '../constants';
 import contactDepartment from '../utils/contactDepartment';
 import type { OrderEmailDepartment } from '../utils/orderEmailDepartments';
+
 
 /** How far back a distributor's recent order work counts, for a new order */
 const RECENT_DAYS = 60;
@@ -46,6 +48,9 @@ const getOrderEmailRecipients = async (
   audience: 'partner' | 'distributor' = 'partner',
   departments: OrderEmailDepartment[] = [],
 ) => {
+  // C&C processes this distributor's orders itself, so nobody there is written to
+  if (audience === 'distributor' && SILENT_ORDER_DISTRIBUTOR_IDS.includes(partnerId)) return [];
+
   if (audience === 'distributor' && departments.length) {
     const contacts = await db
       .select({ name: partnerContacts.name, email: partnerContacts.email, role: partnerContacts.role })

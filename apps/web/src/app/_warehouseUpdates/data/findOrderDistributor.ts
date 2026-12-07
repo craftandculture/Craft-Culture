@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 
+import { SILENT_ORDER_DISTRIBUTOR_IDS } from '@/app/_privateClientOrders/constants';
 import db from '@/database/client';
 import { partners, privateClientOrders, zohoSalesOrders } from '@/database/schema';
 
@@ -19,6 +20,24 @@ const findOrderDistributor = async (orderId: string) => {
     .from(zohoSalesOrders)
     .where(eq(zohoSalesOrders.id, orderId))
     .limit(1);
+
+  /*
+    An order C&C processes for a silent distributor sends that distributor no
+    warehouse updates, whichever way the order is linked to it.
+  */
+  const pcoId = zoho ? zoho.pcoId : orderId;
+
+  if (pcoId) {
+    const [linked] = await db
+      .select({ distributorId: privateClientOrders.distributorId })
+      .from(privateClientOrders)
+      .where(eq(privateClientOrders.id, pcoId))
+      .limit(1);
+
+    if (linked?.distributorId && SILENT_ORDER_DISTRIBUTOR_IDS.includes(linked.distributorId)) {
+      return null;
+    }
+  }
 
   if (zoho) {
     const [partner] = await db

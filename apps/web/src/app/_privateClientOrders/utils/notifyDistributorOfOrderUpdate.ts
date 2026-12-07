@@ -8,7 +8,9 @@ import serverConfig from '@/server.config';
 import logger from '@/utils/logger';
 
 import maskEmail from './maskEmail';
+import { SILENT_ORDER_DISTRIBUTOR_IDS } from '../constants';
 import isLegacyOrderEmailOn from '../data/isLegacyOrderEmailOn';
+
 
 /**
  * Loops template IDs for distributor notifications
@@ -84,6 +86,9 @@ const getInAppNotificationType = (type: DistributorNotificationType) => {
  */
 const notifyDistributorOfOrderUpdate = async (params: NotifyDistributorParams) => {
   const { orderId, orderNumber, distributorId, type } = params;
+
+  // C&C processes this distributor's orders itself
+  if (SILENT_ORDER_DISTRIBUTOR_IDS.includes(distributorId)) return;
 
   try {
     // Get all distributor members
