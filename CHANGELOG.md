@@ -1,3 +1,9 @@
+## [2.1.220](https://github.com/craftandculture/Craft-Culture/compare/v2.1.219...v2.1.220) (2026-12-07)
+
+### Features
+
+* **logistics:** a shipment line's supplier price can be corrected without re-importing ([aaf6e01](https://github.com/craftandculture/Craft-Culture/commit/aaf6e01720565a6f84bb13b48ae437768215d797))
+
 ## [2.1.219](https://github.com/craftandculture/Craft-Culture/compare/v2.1.218...v2.1.219) (2026-12-06)
 
 ### Features
