@@ -1,3 +1,9 @@
+## [2.1.227](https://github.com/craftandculture/Craft-Culture/compare/v2.1.226...v2.1.227) (2026-12-08)
+
+### Bug Fixes
+
+* **ci:** clear the five lint errors that kept main CI red ([94be5eb](https://github.com/craftandculture/Craft-Culture/commit/94be5eb2ea8a1e3bca240a075f141f80d04ac43a))
+
 ## [2.1.226](https://github.com/craftandculture/Craft-Culture/compare/v2.1.225...v2.1.226) (2026-12-07)
 
 ### Features
