@@ -1,3 +1,9 @@
+## [2.1.228](https://github.com/craftandculture/Craft-Culture/compare/v2.1.227...v2.1.228) (2026-12-08)
+
+### Features
+
+* **api:** the v1 base URL explains itself instead of showing Page not found ([cb9ac98](https://github.com/craftandculture/Craft-Culture/commit/cb9ac98119de4c079c6e0e7d8b172ea35ec4d411))
+
 ## [2.1.227](https://github.com/craftandculture/Craft-Culture/compare/v2.1.226...v2.1.227) (2026-12-08)
 
 ### Bug Fixes
