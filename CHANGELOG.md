@@ -1,3 +1,9 @@
+## [2.1.230](https://github.com/craftandculture/Craft-Culture/compare/v2.1.229...v2.1.230) (2026-12-09)
+
+### Bug Fixes
+
+* Ihab's statement pays import price plus cost override from December ([a29caa2](https://github.com/craftandculture/Craft-Culture/commit/a29caa24d6dc4b2d544ee2bc0b7e677c8d083eea))
+
 ## [2.1.229](https://github.com/craftandculture/Craft-Culture/compare/v2.1.228...v2.1.229) (2026-12-09)
 
 ### Bug Fixes
