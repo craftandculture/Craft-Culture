@@ -95,7 +95,7 @@ describe('getCatalogueRows', () => {
     });
   });
 
-  it('lists one line per wine: cases summed, the higher owner price', async () => {
+  it('lists one line per wine: cases summed, owners averaged by bottles', async () => {
     queued.push(
       [
         ownerRow({}),
@@ -117,7 +117,8 @@ describe('getCatalogueRows', () => {
     expect(rows[0]).toMatchObject({
       availableCases: 5,
       availableBottles: 30,
-      ibPerBottle: round2(Math.max(522.5 / 0.9, 575 / 0.9)),
+      // 12 bottles at C&C's price, 18 at Crurated's
+      ibPerBottle: round2((12 * (522.5 / 0.9) + 18 * (575 / 0.9)) / 30),
     });
   });
   it('lists only the bottles a member offered, not the whole case', async () => {

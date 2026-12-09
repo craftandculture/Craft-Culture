@@ -122,6 +122,30 @@ describe('priceListPrice', () => {
     expect(round2(ibPerBottle)).not.toBe(round2(mixed));
   });
 
+  it('averages several holders by the bottles each lists, never under a landed cost', () => {
+    const dear = group([lot(100, 110, '2026-06-01')], { isZeroTransferOwner: 1 });
+    const cheap = group([lot(80, 90, '2026-06-01')], { isZeroTransferOwner: 1 });
+    const holders = [stockPricingInput(dear), stockPricingInput(cheap)];
+    const dearIb = 110 / 0.9; // 122.22
+    const cheapIb = 90 / 0.9; // 100.00
+
+    // One bottle each: the average, not the dearer price
+    expect(round2(priceListPrice(holders, 0, [1, 1]).ibPerBottle)).toBe(
+      round2((dearIb + cheapIb) / 2),
+    );
+
+    // Weighted towards the cheaper lot, but never under the dearer landed cost
+    expect(round2(priceListPrice(holders, 0, [1, 3]).ibPerBottle)).toBe(110);
+
+    // Nor under the highest live ask, grossed up
+    expect(round2(priceListPrice(holders, 110, [1, 1]).ibPerBottle)).toBe(
+      round2(110 / 0.95),
+    );
+
+    // Without bottle counts the line keeps the highest holder's price
+    expect(round2(priceListPrice(holders).ibPerBottle)).toBe(round2(dearIb));
+  });
+
   it('applies the transfer and logistics rule of the owner, not of another', () => {
     const noFreight = (owner: Partial<StockPricingRaw>) =>
       group([{ ...lot(100, 100, '2026-06-01'), landedCost: null }], owner);

@@ -60,8 +60,8 @@ const maxOf = <T extends string | number>(a: T | null, b: T | null) =>
  * Groups live WMS stock (only availableCases > 0) per wine and owner, exactly
  * as the Pricing Manager does, prices each holder with the Pricing Manager's
  * own function (pricePricingManagerRow via priceListPrice) and lists each wine
- * once at the highest holder's price — so the portals carry the Pricing
- * Manager's In-Bond (B2B/trade) and Private-Client prices to the cent.
+ * once — at that holder's Pricing Manager price where one owner holds it, or
+ * the bottle-weighted average of the holders' prices where several do.
  * Landed = import + logistics + transfer + override, from the newest lot; In
  * Bond = Landed ÷ (1 − InBond%); PC = In Bond ÷ (1 − PC%).
  *
@@ -102,21 +102,25 @@ const getCatalogueRows = async (
   }
 
   /*
-    The highest price a member has asked for this wine, across every mandate
+    The highest price a member has asked for each parcel, across every mandate
     still live on it. The catalogue prices from the cost model — landed cost and
     our margins — which knows nothing about what a member agreed to receive, so
     accepting a mandate would have listed their wine at our number rather than
-    theirs. Joined pack-agnostically because the ask is per bottle; bottle size
-    is still kept apart, since a magnum is a different thing.
+    theirs.
+
+    Joined through the offer's own parcels. It was joined by wine, any pack, so
+    Ihab's 6-bottle Lienhardt offer at $91.36 floored his 3-bottle lot of the
+    same wine at $96.17, against its own $75.41 (Sophie, 9 Dec 2026).
   */
   const liveMandates = db
     .select({
-      lwinKey: saleMandates.lwinKey,
+      stockId: saleMandateLots.stockId,
       ask: sql<number>`MAX(${saleMandates.askPerBottleUsd})`.as('ask'),
     })
-    .from(saleMandates)
+    .from(saleMandateLots)
+    .innerJoin(saleMandates, eq(saleMandates.id, saleMandateLots.mandateId))
     .where(inArray(saleMandates.status, [...SELLABLE_STATUSES]))
-    .groupBy(saleMandates.lwinKey)
+    .groupBy(saleMandateLots.stockId)
     .as('live_mandates');
 
   /*
@@ -172,10 +176,7 @@ const getCatalogueRows = async (
       wmsOwnerPricingSettings,
       eq(wmsOwnerPricingSettings.ownerId, wmsStock.ownerId),
     )
-    .leftJoin(
-      liveMandates,
-      sql`${liveMandates.lwinKey} = ${lwinPakKey(wmsStock.lwin18)}`,
-    )
+    .leftJoin(liveMandates, eq(liveMandates.stockId, wmsStock.id))
     .where(and(...where))
     .groupBy(wmsStock.lwin18, wmsStock.ownerId);
 
@@ -228,6 +229,8 @@ const getCatalogueRows = async (
     string,
     OwnerRow & {
       holders: ReturnType<typeof stockPricingInput<OwnerRow>>[];
+      /** Bottles each holder lists, in the order of `holders` */
+      holderBottles: number[];
       bottles: number;
     }
   >();
@@ -240,12 +243,14 @@ const getCatalogueRows = async (
         ...row,
         availableCases: Number(row.availableCases),
         holders: [stockPricingInput(row)],
+        holderBottles: [bottlesOf(row)],
         bottles: bottlesOf(row),
       });
       continue;
     }
 
     line.holders.push(stockPricingInput(row));
+    line.holderBottles.push(bottlesOf(row));
     line.availableCases += Number(row.availableCases);
     line.bottles += bottlesOf(row);
     line.mandateAsk = maxOf(line.mandateAsk, row.mandateAsk);
@@ -289,7 +294,17 @@ const getCatalogueRows = async (
   });
 
   return rows.map((r) => {
-    const { ibPerBottle, pcPerBottle } = priceListPrice(r.holders, r.mandateAsk);
+    /*
+      One row per wine at the average of its holders' prices, weighted by the
+      bottles each lists, never under any holder's landed cost or the highest
+      live ask (Sophie, 9 Dec 2026). It took the highest holder's price, so
+      Alain's Clos des Goisses listed at Ihab's.
+    */
+    const { ibPerBottle, pcPerBottle } = priceListPrice(
+      r.holders,
+      r.mandateAsk,
+      r.holderBottles,
+    );
 
     const cc = r.caseConfig || 1;
     const region = regionMap.get(lwin7Of(r.lwin18));
