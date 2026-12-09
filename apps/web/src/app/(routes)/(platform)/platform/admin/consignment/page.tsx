@@ -226,11 +226,24 @@ const ConsignmentPage = () => {
             made on the number that actually goes on the list, rather than on
             the member's net with the margin worked out in somebody's head.
           */
+          /*
+            The trade list prices from the Pricing Manager and uses the ask
+            grossed up at 5% only as a floor, so the floor alone understated
+            what Ihab's wines list at ($66.32 against $70.00). Falls back to
+            the floor where the Pricing Manager has no price for the wine.
+          */
           const listed =
+            mandate.listPerBottleUsd ??
             mandate.askPerBottleUsd /
-            (1 -
-              Math.max(COMMISSION_RATES.trade, COMMISSION_RATES.collector) /
-                100);
+              (1 -
+                Math.max(COMMISSION_RATES.trade, COMMISSION_RATES.collector) /
+                  100);
+          const listedFrom =
+            mandate.listPerBottleUsd == null
+              ? 'no Pricing Manager price'
+              : mandate.listFromPricingManager
+                ? 'Pricing Manager'
+                : 'raised to cover the ask';
 
           return (
             <div
@@ -285,7 +298,7 @@ const ConsignmentPage = () => {
                       describing one sale differently.
                     */}
                     <Typography variant="bodyXs" colorRole="muted" className="block">
-                      lists at {money(listed)}
+                      lists at {money(listed)} · {listedFrom}
                     </Typography>
                   </div>
                   <span

@@ -1,10 +1,12 @@
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 
+import { COMMISSION_RATES } from '@/app/_consignment/constants/commissionRates';
 import db from '@/database/client';
 import { saleMandateLots, saleMandates } from '@/database/schema';
 import { staffAdminProcedure } from '@/lib/trpc/procedures';
 
+import getMandateListPrices from '../data/getMandateListPrices';
 import isAgreedOffPortal from '../utils/isAgreedOffPortal';
 import notAgreedOffPortal from '../utils/notAgreedOffPortal';
 
@@ -74,12 +76,38 @@ const adminGetMandates = staffAdminProcedure
       ]);
     }
 
+    const listPrices = await getMandateListPrices([
+      ...new Set(lots.map((lot) => lot.stockId)),
+    ]);
+    const floorRate = Math.max(COMMISSION_RATES.trade, COMMISSION_RATES.collector) / 100;
+
     return {
       mandates: mandates.map((mandate) => ({
         ...mandate,
         /** Recorded from a price agreed away from the portal: not for listing */
         agreedOffPortal: isAgreedOffPortal(mandate.adminNotes),
         lots: byMandate.get(mandate.id) ?? [],
+        /*
+          What a buyer pays on the trade list: the Pricing Manager's in-bond
+          price, with the ask grossed up at the higher commission as a floor
+          only, exactly as priceListPrice lists it. Null when unpriced.
+        */
+        listPerBottleUsd: (() => {
+          const pm = Math.max(
+            0,
+            ...(byMandate.get(mandate.id) ?? []).map(
+              (lot) => listPrices.get(lot.stockId) ?? 0,
+            ),
+          );
+          const floor = mandate.askPerBottleUsd / (1 - floorRate);
+
+          return pm > 0 ? Math.round(Math.max(pm, floor) * 100) / 100 : null;
+        })(),
+        listFromPricingManager: (byMandate.get(mandate.id) ?? []).some(
+          (lot) =>
+            (listPrices.get(lot.stockId) ?? 0) >=
+            mandate.askPerBottleUsd / (1 - floorRate),
+        ),
       })),
     };
   });

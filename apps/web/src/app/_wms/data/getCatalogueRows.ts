@@ -4,6 +4,7 @@ import { SELLABLE_STATUSES } from '@/app/_consignment/utils/mandateStatuses';
 import db from '@/database/client';
 import {
   products,
+  saleMandateLots,
   saleMandates,
   wmsOwnerPricingSettings,
   wmsProductPricing,
@@ -178,11 +179,57 @@ const getCatalogueRows = async (
     .where(and(...where))
     .groupBy(wmsStock.lwin18, wmsStock.ownerId);
 
+  /*
+    A member's offer lists only the bottles they offered. Accepting it opens the
+    whole stock row (notForSale is per row), so the list showed the full case:
+    Ihab offered 2 of a 3 x 75cl and the trade list read 1 case (Sophie, 9 Dec
+    2026). A row that has been listed through an offer counts only the bottles
+    still on its live lots, which is also all allocateParcels will sell. Rows
+    never offered are counted as before.
+  */
+  const offerLots = db
+    .select({
+      stockId: saleMandateLots.stockId,
+      bottles: sql<number>`SUM(CASE WHEN ${inArray(saleMandates.status, [...SELLABLE_STATUSES])}
+        THEN ${saleMandateLots.bottlesRemaining} ELSE 0 END)`.as('offer_bottles'),
+    })
+    .from(saleMandateLots)
+    .innerJoin(saleMandates, eq(saleMandates.id, saleMandateLots.mandateId))
+    .where(inArray(saleMandates.status, [...SELLABLE_STATUSES, 'sold']))
+    .groupBy(saleMandateLots.stockId)
+    .as('offer_lots');
+
+  const offered = await db
+    .select({
+      lwin18: wmsStock.lwin18,
+      ownerId: wmsStock.ownerId,
+      rowBottles: sql<number>`SUM(${wmsStock.availableCases} * GREATEST(COALESCE(${wmsStock.caseConfig}, 1), 1))::int`,
+      offerBottles: sql<number>`SUM(LEAST(${wmsStock.availableCases} * GREATEST(COALESCE(${wmsStock.caseConfig}, 1), 1), ${offerLots.bottles}))::int`,
+    })
+    .from(wmsStock)
+    .innerJoin(offerLots, eq(offerLots.stockId, wmsStock.id))
+    .where(and(...where))
+    .groupBy(wmsStock.lwin18, wmsStock.ownerId);
+
+  /* Bottles the offers hold back from each wine and owner's shelf count */
+  const heldBack = new Map(
+    offered.map((row) => [
+      `${row.lwin18}|${row.ownerId}`,
+      Math.max(0, Number(row.rowBottles) - Number(row.offerBottles)),
+    ]),
+  );
+  const bottlesOf = (row: (typeof ownerRows)[number]) =>
+    Number(row.availableCases) * Math.max(row.caseConfig || 1, 1) -
+    (heldBack.get(`${row.lwin18}|${row.ownerId}`) ?? 0);
+
   /* Then one line per wine: quantities summed, every holder priced */
   type OwnerRow = (typeof ownerRows)[number];
   const byLwin = new Map<
     string,
-    OwnerRow & { holders: ReturnType<typeof stockPricingInput<OwnerRow>>[] }
+    OwnerRow & {
+      holders: ReturnType<typeof stockPricingInput<OwnerRow>>[];
+      bottles: number;
+    }
   >();
 
   for (const row of ownerRows) {
@@ -193,12 +240,14 @@ const getCatalogueRows = async (
         ...row,
         availableCases: Number(row.availableCases),
         holders: [stockPricingInput(row)],
+        bottles: bottlesOf(row),
       });
       continue;
     }
 
     line.holders.push(stockPricingInput(row));
     line.availableCases += Number(row.availableCases);
+    line.bottles += bottlesOf(row);
     line.mandateAsk = maxOf(line.mandateAsk, row.mandateAsk);
     line.vintage = maxOf(line.vintage, row.vintage);
     line.caseConfig = maxOf(line.caseConfig, row.caseConfig) ?? line.caseConfig;
@@ -255,8 +304,9 @@ const getCatalogueRows = async (
       owner: r.owner,
       caseConfig: cc,
       bottleSize: r.bottleSize,
-      availableCases: r.availableCases,
-      availableBottles: r.availableCases * cc,
+      /* Whole cases only; an offer of part of a case shows in bottles */
+      availableCases: heldBack.size ? Math.floor(r.bottles / cc) : r.availableCases,
+      availableBottles: heldBack.size ? r.bottles : r.availableCases * cc,
       ibPerBottle: round2(ibPerBottle),
       ibPerCase: round2(ibPerBottle * cc),
       pcPerBottle: round2(pcPerBottle),

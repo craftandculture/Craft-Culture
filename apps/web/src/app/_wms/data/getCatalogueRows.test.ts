@@ -120,4 +120,30 @@ describe('getCatalogueRows', () => {
       ibPerBottle: round2(Math.max(522.5 / 0.9, 575 / 0.9)),
     });
   });
+  it('lists only the bottles a member offered, not the whole case', async () => {
+    /* Ihab offered 2 of a 3 x 75cl; listing opened the row's single case */
+    queued.push(
+      [
+        ownerRow({
+          lwin18: '1234567-2023-03-00750',
+          ownerId: 'owner-ihab',
+          caseConfig: 3,
+          availableCases: 1,
+        }),
+      ],
+      [
+        {
+          lwin18: '1234567-2023-03-00750',
+          ownerId: 'owner-ihab',
+          rowBottles: 3,
+          offerBottles: 2,
+        },
+      ],
+      [],
+    );
+
+    const rows = await getCatalogueRows();
+
+    expect(rows[0]).toMatchObject({ availableCases: 0, availableBottles: 2 });
+  });
 });
