@@ -170,7 +170,7 @@ const runStorytellerGeneration = async () => {
     const anthropic = createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY! });
 
     const result = await generateObject({
-      model: anthropic('claude-sonnet-4-5-20250929'),
+      model: anthropic('claude-sonnet-5-5'),
       schema: storytellerOutputSchema,
       system: `You are Socials, a luxury wine marketing content creator for Craft & Culture, a premium wine distributor in the UAE/GCC market.
 

@@ -235,7 +235,7 @@ const runScout = async () => {
     const anthropic = createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY! });
 
     const result = await generateObject({
-      model: anthropic('claude-sonnet-4-5-20250929'),
+      model: anthropic('claude-sonnet-5-5'),
       schema: scoutOutputSchema,
       system: `You are The Scout, a competitive pricing analyst for Craft & Culture (C&C), a wine distributor in the UAE/GCC market.
 

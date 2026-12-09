@@ -385,7 +385,7 @@ const runAdvisor = async () => {
     });
 
     const result = await generateObject({
-      model: anthropic('claude-sonnet-4-5-20250929'),
+      model: anthropic('claude-sonnet-5-5'),
       schema: advisorOutputSchema,
       system: `You are Business, the weekly business brief for Craft & Culture (C&C), a wine distributor in the UAE/GCC market.
 

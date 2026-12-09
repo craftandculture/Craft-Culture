@@ -374,7 +374,7 @@ const runBuyer = async () => {
     const anthropic = createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY! });
 
     const result = await generateObject({
-      model: anthropic('claude-sonnet-4-5-20250929'),
+      model: anthropic('claude-sonnet-5-5'),
       schema: buyerOutputSchema,
       system: `You are Purchasing, a purchasing intelligence agent for Craft & Culture (C&C), a wine distributor in the UAE/GCC market sourcing from UK/EU suppliers.
 
