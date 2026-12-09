@@ -47,6 +47,8 @@ interface PickedLot {
  * @param docs - The invoices to trace, with their dates
  * @param wineCosts - The owner's per-wine Pricing Manager costs, keyed by wine key
  * @param importOnly - The owner is paid the import price alone (Strasky, Ihab)
+ * @param withOverride - With importOnly: the import price plus the cost
+ *   override, still no logistics (Ihab from December 2026)
  * @returns Cost per bottle per invoice and wine (`docRef|wineKey`)
  */
 const getLotPayoutCosts = async (
@@ -54,10 +56,14 @@ const getLotPayoutCosts = async (
   docs: { docRef: string; docDate: string | null }[],
   wineCosts: Map<string, PartnerPayoutCost>,
   importOnly = false,
+  withOverride = false,
 ) => {
-  /* Freight and override on top of import, unless the owner is paid import alone */
+  /*
+    Freight and override on top of import, unless the owner is paid import
+    alone; an import owner paid the override too takes it without freight.
+  */
   const extras = (logistics: number | null | undefined, override: number | null | undefined) =>
-    importOnly ? 0 : (logistics ?? 0) + (override ?? 0);
+    importOnly ? (withOverride ? (override ?? 0) : 0) : (logistics ?? 0) + (override ?? 0);
 
   const result = new Map<string, LotPayoutCost>();
 

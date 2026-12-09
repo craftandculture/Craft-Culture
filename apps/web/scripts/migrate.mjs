@@ -5264,6 +5264,23 @@ const runMigrations = async () => {
     );
     console.log('✅ wms_pricing_changes ready');
 
+    /*
+      An import-only owner paid the cost override too, from a month (Sophie,
+      9 Dec 2026): Ihab from the December statement is paid import + override
+      per bottle, still no logistics or transfer. Earlier months stay as agreed.
+    */
+    await client.unsafe(
+      `ALTER TABLE "cons_owners" ADD COLUMN IF NOT EXISTS "payout_override_from" date`,
+    );
+    console.log('✅ cons_owners.payout_override_from ready');
+
+    await dataFix('Ihab paid import + cost override from Dec 2026', async () => {
+      await client`
+        UPDATE "cons_owners" SET "payout_override_from" = '2026-12-01'
+        WHERE "slug" = 'ihab-toma' AND "payout_override_from" IS NULL
+      `;
+    });
+
     await client.end();
     process.exit(0);
   } catch (error) {

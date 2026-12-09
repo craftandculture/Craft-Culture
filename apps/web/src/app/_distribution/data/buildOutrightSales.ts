@@ -6,6 +6,7 @@ import getPartnerPayoutCost from './getPartnerPayoutCost';
 import canonicalWineCode from '../utils/canonicalWineCode';
 import novemberRulesReady from '../utils/novemberRulesReady';
 import paidOnReady from '../utils/paidOnReady';
+import payoutOverrideReady from '../utils/payoutOverrideReady';
 import tableReady from '../utils/tableReady';
 import wineKey from '../utils/wineKey';
 
@@ -470,6 +471,7 @@ const buildOutrightSales = async (month: string) => {
 
   /* What each owner is owed per bottle: the Pricing Manager on their lot */
   const hasRules = await tableReady('cons_month_closes');
+  const hasOverrideFrom = await payoutOverrideReady();
   const ownerRules = await client<
     {
       partnerId: string;
@@ -481,9 +483,11 @@ const buildOutrightSales = async (month: string) => {
       logisticsPer: number | null;
       logisticsFrom: string | null;
       paidOn: string | null;
+      overrideFrom: string | null;
     }[]
   >`
     SELECT partner_id AS "partnerId",
+           ${hasOverrideFrom ? client`payout_override_from::text` : client`NULL::text`} AS "overrideFrom",
            ${hasPaidOn ? client`consignment_paid_on` : client`'sale'::text`} AS "paidOn",
            ${hasRules ? client`payout_rule` : client`'landed'::text`} AS "payoutRule",
            ${hasRules ? client`payout_share_pct::float8` : client`NULL::float8`} AS "sharePct",
@@ -503,7 +507,13 @@ const buildOutrightSales = async (month: string) => {
 
   for (const ownerId of owners) {
     const importOnly = ruleOf.get(ownerId)?.payoutRule === 'import';
-    const wineCosts = await getPartnerPayoutCost(ownerId, keys, new Map(), { importOnly });
+    /* Ihab from December 2026: import + cost override, still no logistics (Sophie, 9 Dec) */
+    const overrideFrom = ruleOf.get(ownerId)?.overrideFrom;
+    const withOverride = importOnly && !!overrideFrom && `${month}-01` >= overrideFrom;
+    const wineCosts = await getPartnerPayoutCost(ownerId, keys, new Map(), {
+      importOnly,
+      withOverride,
+    });
 
     costs.set(ownerId, wineCosts);
     /* Each invoice line at the cost of the lot actually picked for it */
@@ -516,6 +526,7 @@ const buildOutrightSales = async (month: string) => {
           .map((row) => ({ docRef: row.invoiceNumber, docDate: row.invoiceDate })),
         wineCosts,
         importOnly,
+        withOverride,
       ),
     );
   }

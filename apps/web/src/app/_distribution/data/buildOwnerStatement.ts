@@ -7,6 +7,7 @@ import type { PartnerPayoutCost } from './getPartnerPayoutCost';
 import getPricingManagerLanded from './getPricingManagerLanded';
 import { settles } from '../utils/classifyInvoice';
 import openingReady from '../utils/openingReady';
+import payoutOverrideReady from '../utils/payoutOverrideReady';
 import startingLayerBottles from '../utils/startingLayerBottles';
 import tableReady from '../utils/tableReady';
 import valueFifo from '../utils/valueFifo';
@@ -233,6 +234,7 @@ const buildOwnerStatement = async (input: {
 
     /* Shared with cellar sales of partner wine, so both owe the same figure */
     const settlementReady = await tableReady('cons_price_cuts');
+    const hasOverrideFrom = await payoutOverrideReady();
     const [owner] = await client<
       {
         partnerId: string | null;
@@ -241,9 +243,11 @@ const buildOwnerStatement = async (input: {
         sharePct: number | null;
         recoveryPer75: number | null;
         recoveryFrom: string | null;
+        overrideFrom: string | null;
       }[]
     >`
       SELECT partner_id AS "partnerId", kind,
+             ${hasOverrideFrom ? client`payout_override_from::text` : client`NULL::text`} AS "overrideFrom",
              ${settlementReady ? client`payout_rule` : client`'landed'::text`} AS "payoutRule",
              ${settlementReady ? client`payout_share_pct::float8` : client`NULL::float8`} AS "sharePct",
              ${settlementReady ? client`freight_recovery_per_75cl::float8` : client`NULL::float8`} AS "recoveryPer75",
@@ -317,8 +321,11 @@ const buildOwnerStatement = async (input: {
 
     /* Strasky and Ihab: the import price alone (Sophie, 25 Nov 2026) */
     const importOnly = owner?.payoutRule === 'import';
+    /* Ihab from December 2026: import + cost override, still no logistics (Sophie, 9 Dec) */
+    const withOverride =
+      importOnly && !!owner?.overrideFrom && `${input.month}-01` >= owner.overrideFrom;
     const payout = owner?.partnerId
-      ? await getPartnerPayoutCost(owner.partnerId, keys, aliases, { importOnly })
+      ? await getPartnerPayoutCost(owner.partnerId, keys, aliases, { importOnly, withOverride })
       : new Map<string, PartnerPayoutCost>();
 
     /* The lot actually picked for each invoice, costed on its own */
@@ -330,6 +337,7 @@ const buildOwnerStatement = async (input: {
             .map((layer) => ({ docRef: layer.docRef!, docDate: layer.docDate })),
           payout,
           importOnly,
+          withOverride,
         )
       : new Map<string, LotPayoutCost>();
 

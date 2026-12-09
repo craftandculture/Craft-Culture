@@ -53,13 +53,16 @@ export interface PartnerPayoutCost {
  *   price with their costs baked in, so they are paid the Pricing Manager
  *   import price and nothing for logistics, freight or override (Sophie, 25 Nov
  *   2026). The Pricing Manager itself is left as it is for selling prices.
+ * @param options.withOverride - With importOnly: add the cost override, still
+ *   no logistics or transfer (Ihab from the December 2026 statement: Sophie,
+ *   9 Dec 2026). A wine with no override stays at import alone.
  * @returns One cost per key that has a costed lot
  */
 const getPartnerPayoutCost = async (
   partnerId: string,
   keys: string[],
   aliases: Map<string, Set<string>> = new Map(),
-  options: { importOnly?: boolean } = {},
+  options: { importOnly?: boolean; withOverride?: boolean } = {},
 ) => {
   const result = new Map<string, PartnerPayoutCost>();
 
@@ -131,8 +134,9 @@ const getPartnerPayoutCost = async (
 
     if (options.importOnly && importPerBottle === null) continue;
 
+    const addOverride = options.importOnly && options.withOverride && overridePerBottle !== 0;
     const perBottle = options.importOnly
-      ? Math.round(importPerBottle! * 100) / 100
+      ? Math.round((importPerBottle! + (addOverride ? overridePerBottle : 0)) * 100) / 100
       : Math.round((priced.landed - priced.transfer) * 100) / 100;
 
     const candidate: PartnerPayoutCost = {
@@ -141,7 +145,7 @@ const getPartnerPayoutCost = async (
       importPerBottle,
       logisticsPerBottle: priced.logistics,
       overridePerBottle,
-      from: `Pricing Manager${options.importOnly ? ' import price' : ''}${raw.shipmentNumber ? ` (${raw.shipmentNumber})` : ''}`,
+      from: `Pricing Manager${options.importOnly ? (addOverride ? ' import price + cost override' : ' import price') : ''}${raw.shipmentNumber ? ` (${raw.shipmentNumber})` : ''}`,
       codes: [squash(raw.lwin18.split('-')[0]), embedded, squash(raw.supplierSku)].filter(
         (code) => /^W\d+$/.test(code),
       ),
