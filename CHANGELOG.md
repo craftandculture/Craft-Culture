@@ -1,3 +1,9 @@
+## [2.1.231](https://github.com/craftandculture/Craft-Culture/compare/v2.1.230...v2.1.231) (2026-12-09)
+
+### Bug Fixes
+
+* member offers list only the bottles offered, and show their real list price ([3906e0d](https://github.com/craftandculture/Craft-Culture/commit/3906e0ded53aeba768695cc5c2dff1c4d5a9c2ff))
+
 ## [2.1.230](https://github.com/craftandculture/Craft-Culture/compare/v2.1.229...v2.1.230) (2026-12-09)
 
 ### Bug Fixes
