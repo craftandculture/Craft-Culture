@@ -1,3 +1,9 @@
+## [2.1.229](https://github.com/craftandculture/Craft-Culture/compare/v2.1.228...v2.1.229) (2026-12-09)
+
+### Bug Fixes
+
+* AI agents move off the retired Claude Sonnet 4.5 onto Claude Sonnet 5.5 ([97d0a27](https://github.com/craftandculture/Craft-Culture/commit/97d0a2798a23b36815e28f34d80215475a84c9c5))
+
 ## [2.1.228](https://github.com/craftandculture/Craft-Culture/compare/v2.1.227...v2.1.228) (2026-12-08)
 
 ### Features
