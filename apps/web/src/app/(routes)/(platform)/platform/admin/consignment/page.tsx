@@ -214,7 +214,8 @@ const ConsignmentPage = () => {
           /*
             A price agreed with the member away from the portal is an open
             offer so its bottles are accounted for, but the member never asked
-            for it to be listed. It shows as agreed, with nothing to decide.
+            for it to be listed. It shows as agreed, and is listed only when
+            staff choose to.
           */
           const agreed =
             mandate.status === 'offered' && mandate.agreedOffPortal;
@@ -437,11 +438,31 @@ const ConsignmentPage = () => {
                         </button>
                       </div>
                     </>
+                  ) : agreed ? (
+                    /*
+                      Listed only on purpose: the member agreed this price with
+                      us, so there is nothing to send back and nobody to tell.
+                    */
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Typography variant="bodyXs" colorRole="muted">
+                        {AGREED_OFF_PORTAL_MESSAGE}
+                      </Typography>
+                      <Button
+                        size="sm"
+                        colorRole="brand"
+                        isDisabled={isPending}
+                        onClick={() =>
+                          decide({ mandateId: mandate.id, outcome: 'list' })
+                        }
+                      >
+                        <ButtonContent iconLeft={IconCheck}>
+                          List at the agreed price
+                        </ButtonContent>
+                      </Button>
+                    </div>
                   ) : (
                     <Typography variant="bodyXs" colorRole="muted">
-                      {agreed
-                        ? AGREED_OFF_PORTAL_MESSAGE
-                        : mandate.status === 'listed'
+                      {mandate.status === 'listed'
                         ? 'On the lists. Placing this with a distributor is not built yet.'
                         : `This offer is ${STATE_LABELS[mandate.status] ?? mandate.status}.`}
                     </Typography>

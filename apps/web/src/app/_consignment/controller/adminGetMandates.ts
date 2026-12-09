@@ -84,7 +84,7 @@ const adminGetMandates = staffAdminProcedure
     return {
       mandates: mandates.map((mandate) => ({
         ...mandate,
-        /** Recorded from a price agreed away from the portal: not for listing */
+        /** Recorded from a price agreed away from the portal: listed only on purpose */
         agreedOffPortal: isAgreedOffPortal(mandate.adminNotes),
         lots: byMandate.get(mandate.id) ?? [],
         /*

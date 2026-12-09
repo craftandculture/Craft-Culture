@@ -52,11 +52,14 @@ const adminDecideMandate = staffAdminProcedure
 
     /*
       A price agreed with the member away from the portal is saved as an open
-      offer so its bottles are accounted for, but the member never asked for
-      it to be listed. Nothing to decide here, and sending it back would
-      message the member about an offer they did not make.
+      offer so its bottles are accounted for. It can be listed at that price,
+      which the member has already agreed to (MND-2026-0027 had no way onto the
+      list; Sophie, 9 Dec 2026), but not sent back or declined: that would
+      message the member about an offer they never made.
     */
-    if (isAgreedOffPortal(mandate.adminNotes)) {
+    const agreedOffPortal = isAgreedOffPortal(mandate.adminNotes);
+
+    if (agreedOffPortal && input.outcome !== 'list') {
       throw new TRPCError({ code: 'BAD_REQUEST', message: AGREED_OFF_PORTAL_MESSAGE });
     }
 
@@ -192,7 +195,10 @@ const adminDecideMandate = staffAdminProcedure
           status: 'listed',
           listedAt: new Date(),
           listedBy: ctx.user.id,
-          adminNotes: input.adminNotes,
+          // The agreed-away-from-the-portal note is kept as the price's record
+          adminNotes: agreedOffPortal
+            ? [mandate.adminNotes, input.adminNotes].filter(Boolean).join('. ')
+            : input.adminNotes,
           updatedAt: new Date(),
         })
         .where(
@@ -212,6 +218,11 @@ const adminDecideMandate = staffAdminProcedure
           ),
         );
     });
+
+    // The member agreed the price with us directly; no portal offer to answer
+    if (agreedOffPortal) {
+      return { status: 'listed' as const, mandateNumber: mandate.mandateNumber };
+    }
 
     await notifyMandateUpdate({
       event: 'listed',
