@@ -1,3 +1,10 @@
+## [2.1.232](https://github.com/craftandculture/Craft-Culture/compare/v2.1.231...v2.1.232) (2026-12-09)
+
+### Bug Fixes
+
+* a wine held in several lots lists at their average price, and an offer's price applies only to its own bottles ([6af902d](https://github.com/craftandculture/Craft-Culture/commit/6af902dcda26c63533a48f7db0305d122b3ece1e))
+* an offer recorded from a price agreed with the member can be listed ([b88aee7](https://github.com/craftandculture/Craft-Culture/commit/b88aee7f3f1f168fd4b7bd23315c7204065e8fc0))
+
 ## [2.1.231](https://github.com/craftandculture/Craft-Culture/compare/v2.1.230...v2.1.231) (2026-12-09)
 
 ### Bug Fixes
