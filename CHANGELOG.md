@@ -1,3 +1,9 @@
+## [2.1.235](https://github.com/craftandculture/Craft-Culture/compare/v2.1.234...v2.1.235) (2026-12-10)
+
+### Bug Fixes
+
+* **stock:** single bottles read as bottles in the Stock Explorer, not cases ([3e8f9d1](https://github.com/craftandculture/Craft-Culture/commit/3e8f9d1e09a4bf4612015b7a8a5fd775bc770cc9))
+
 ## [2.1.234](https://github.com/craftandculture/Craft-Culture/compare/v2.1.233...v2.1.234) (2026-12-10)
 
 ### Bug Fixes
