@@ -7,6 +7,7 @@ import serverConfig from '@/server.config';
 import logger from '@/utils/logger';
 
 import describeOrder from './describeOrder';
+import { isSingleLwin18 } from '../utils/describeStockQuantity';
 import postWarehouseSlack from '../utils/postWarehouseSlack';
 
 export type PickListEvent = 'released' | 'started' | 'completed' | 'cancelled';
@@ -40,6 +41,7 @@ const announcePickList = async (pickListId: string, event: PickListEvent, actorN
         name: wmsPickListItems.productName,
         cases: wmsPickListItems.quantityCases,
         bottles: wmsPickListItems.quantityBottles,
+        lwin18: wmsPickListItems.lwin18,
         picked: wmsPickListItems.pickedQuantity,
         location: wmsLocations.locationCode,
       })
@@ -61,8 +63,14 @@ const announcePickList = async (pickListId: string, event: PickListEvent, actorN
     const order = await describeOrder(pl.orderId, pl.orderNumber);
     const link = `<${serverConfig.appUrl}/platform/admin/wms/pick/${pl.id}|${escapeSlackText(pl.pickListNumber)}>`;
 
-    const cases = items.reduce((n, i) => n + (i.bottles ? 0 : i.cases), 0);
-    const bottles = items.reduce((n, i) => n + (i.bottles ?? 0), 0);
+    /* A single-bottle row (pack 01) counts bottles in its case column */
+    const bottlesOf = (i: (typeof items)[number]) =>
+      i.bottles ?? (isSingleLwin18(i.lwin18) ? i.cases : 0);
+    const cases = items.reduce(
+      (n, i) => n + (i.bottles || isSingleLwin18(i.lwin18) ? 0 : i.cases),
+      0,
+    );
+    const bottles = items.reduce((n, i) => n + bottlesOf(i), 0);
     const size = [cases && `${cases} case${cases === 1 ? '' : 's'}`, bottles && `${bottles} bottle${bottles === 1 ? '' : 's'}`]
       .filter(Boolean)
       .join(' + ');
@@ -70,7 +78,11 @@ const announcePickList = async (pickListId: string, event: PickListEvent, actorN
     const lines = items
       .slice(0, 15)
       .map((i) => {
-        const qty = i.bottles ? `${i.bottles} btl (split case)` : `${i.cases} cs`;
+        const qty = i.bottles
+          ? `${i.bottles} btl (split case)`
+          : isSingleLwin18(i.lwin18)
+            ? `${i.cases} btl`
+            : `${i.cases} cs`;
         return `• ${qty}  ${escapeSlackText(i.name)}${i.location && event === 'released' ? `  _${escapeSlackText(i.location)}_` : ''}`;
       });
     if (items.length > 15) lines.push(`…and ${items.length - 15} more lines`);

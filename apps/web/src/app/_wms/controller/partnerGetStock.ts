@@ -73,6 +73,12 @@ const partnerGetStock = stockOwnerProcedure.query(async ({ ctx: { partner } }) =
 
   // Calculate totals
   const totalCases = products.reduce((sum, p) => sum + p.totalCases, 0);
+  /* A single-bottle row's "cases" are bottles, so they are counted apart */
+  const fullCases = products.reduce(
+    (sum, p) => sum + (p.caseConfig === 1 ? 0 : p.totalCases),
+    0,
+  );
+  const singleBottles = totalCases - fullCases;
   const totalAvailable = products.reduce((sum, p) => sum + p.availableCases, 0);
   const totalReserved = products.reduce((sum, p) => sum + p.reservedCases, 0);
 
@@ -416,6 +422,8 @@ const partnerGetStock = stockOwnerProcedure.query(async ({ ctx: { partner } }) =
     },
     summary: {
       totalCases,
+      fullCases,
+      singleBottles,
       availableCases: totalAvailable,
       reservedCases: totalReserved,
       productCount: products.length,

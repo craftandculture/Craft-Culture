@@ -42,6 +42,7 @@ const notePickListUpdate = async (pickListId: string, event: 'released' | 'compl
         name: wmsPickListItems.productName,
         cases: wmsPickListItems.quantityCases,
         bottles: wmsPickListItems.quantityBottles,
+        lwin18: wmsPickListItems.lwin18,
       })
       .from(wmsPickListItems)
       .where(eq(wmsPickListItems.pickListId, pickListId));

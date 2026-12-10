@@ -84,6 +84,22 @@ describe('summarisePickLines', () => {
       bottles: 4,
     });
   });
+
+  it('counts a single-bottle row as bottles, not cases', () => {
+    expect(
+      summarisePickLines([
+        { name: 'Manda Huevos', cases: 3, bottles: null, lwin18: '1518834-2018-01-00750' },
+        { name: 'Manda Huevos 6', cases: 1, bottles: null, lwin18: '1518834-2018-06-00750' },
+      ]),
+    ).toEqual({
+      lines: [
+        { name: 'Manda Huevos', quantity: '3 bottles' },
+        { name: 'Manda Huevos 6', quantity: '1 case' },
+      ],
+      cases: 1,
+      bottles: 3,
+    });
+  });
 });
 
 describe('summariseOpenOrders', () => {

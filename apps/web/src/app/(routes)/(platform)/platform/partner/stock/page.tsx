@@ -31,6 +31,9 @@ import Input from '@/app/_ui/components/Input/Input';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import LocationBadge from '@/app/_wms/components/LocationBadge';
 import PartnerMovementsPanel from '@/app/_wms/components/PartnerMovementsPanel';
+import describeStockQuantity, {
+  QTY_HEADING,
+} from '@/app/_wms/utils/describeStockQuantity';
 import displayWineName from '@/app/_wms/utils/displayWineName';
 import useTRPC from '@/lib/trpc/browser';
 
@@ -170,13 +173,14 @@ const PartnerStockPage = () => {
   const handleExportCSV = () => {
     if (!data?.products) return;
 
-    const headers = ['Product', 'Producer', 'LWIN-18', 'Vintage', 'Pack', 'Total Cases', 'Available'];
+    const headers = ['Product', 'Producer', 'LWIN-18', 'Vintage', 'Pack', 'Unit', 'Total Cases', 'Available'];
     const rows = data.products.map((p) => [
       `"${(p.productName ?? '').replace(/"/g, '""')}"`,
       `"${(p.producer ?? '').replace(/"/g, '""')}"`,
       p.lwin18,
       p.vintage ?? '',
       `${p.caseConfig}x${p.bottleSize}`,
+      p.caseConfig === 1 ? 'Bottle' : 'Case',
       p.totalCases,
       p.availableCases,
     ]);
@@ -239,9 +243,14 @@ const PartnerStockPage = () => {
                 <IconTags size={14} />
               </div>
               <div className="text-xl font-bold leading-tight">
-                {data.summary.totalCases.toLocaleString()}
+                {data.summary.fullCases.toLocaleString()}
               </div>
-              <div className="text-[11px] text-text-muted">cases in bond</div>
+              <div className="text-[11px] text-text-muted">
+                cases in bond
+                {data.summary.singleBottles > 0
+                  ? ` + ${data.summary.singleBottles.toLocaleString()} single bottles`
+                  : ''}
+              </div>
               <div className="mt-0.5 text-[10px] text-text-muted">
                 {data.summary.totalBottles.toLocaleString()} bottles ·{' '}
                 {data.summary.productCount} wines
@@ -413,7 +422,7 @@ const PartnerStockPage = () => {
                       <div className="mt-0.5 flex items-center gap-2 text-[11px] text-text-muted">
                         <span>{product.vintage ?? 'NV'}</span>
                         <span className="text-border-muted">|</span>
-                        <span>{product.caseConfig}x{product.bottleSize}</span>
+                        <span>{product.caseConfig === 1 ? `Single bottle · ${product.bottleSize}` : `${product.caseConfig}x${product.bottleSize}`}</span>
                         <span className="text-border-muted">|</span>
                         <span>{product.locationCount} {product.locationCount === 1 ? 'location' : 'locations'}</span>
                       </div>
@@ -422,7 +431,7 @@ const PartnerStockPage = () => {
                       <div className="mt-2.5 grid grid-cols-2 gap-2">
                         <div className="rounded-lg bg-surface-muted/60 px-2.5 py-1.5 text-center">
                           <div className="text-sm font-bold tabular-nums">{product.totalCases}</div>
-                          <div className="text-[10px] text-text-muted">Cases</div>
+                          <div className="text-[10px] text-text-muted">{product.caseConfig === 1 ? 'Bottles' : 'Cases'}</div>
                         </div>
                         <div className="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-center dark:bg-emerald-950/30">
                           <div className="text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{product.availableCases}</div>
@@ -527,7 +536,7 @@ const PartnerStockPage = () => {
                       onClick={() => handleSort('totalCases')}
                     >
                       <Typography variant="labelSm">
-                        Cases {renderSortIcon('totalCases')}
+                        {QTY_HEADING} {renderSortIcon('totalCases')}
                       </Typography>
                     </th>
                     <th className="px-4 py-3 text-right">
@@ -604,17 +613,21 @@ const PartnerStockPage = () => {
                             </td>
                             <td className="px-4 py-3 text-center">
                               <Typography variant="bodySm" colorRole="muted">
-                                {product.caseConfig}x{product.bottleSize}
+                                {product.caseConfig === 1
+                                  ? `Single bottle · ${product.bottleSize}`
+                                  : `${product.caseConfig}x${product.bottleSize}`}
                               </Typography>
                             </td>
                             <td className="px-4 py-3 text-right">
                               <Typography variant="bodySm" className="font-semibold tabular-nums">
                                 {product.totalCases}
+                                <span className="ml-0.5 text-[10px] font-medium text-text-muted">{describeStockQuantity(0, product.caseConfig).unit}</span>
                               </Typography>
                             </td>
                             <td className="px-4 py-3 text-right">
                               <Typography variant="bodySm" className="font-medium tabular-nums text-emerald-700 dark:text-emerald-300">
                                 {product.availableCases}
+                                <span className="ml-0.5 text-[10px] font-medium text-text-muted">{describeStockQuantity(0, product.caseConfig).unit}</span>
                               </Typography>
                             </td>
                             <td className="hidden px-4 py-3 text-center lg:table-cell">
