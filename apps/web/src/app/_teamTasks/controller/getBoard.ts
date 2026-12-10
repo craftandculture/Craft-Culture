@@ -98,6 +98,7 @@ const getBoard = teamProcedure.query(async ({ ctx }) => {
       forTag: t.forTag as 'client' | 'distributor' | null,
       urgent: t.urgent,
       waitingOn: t.waitingOn,
+      waitingUntil: t.waitingUntil,
       repeat: t.repeat as 'weekly' | 'monthly' | null,
       status: t.status as 'open' | 'closed' | 'cancelled',
       closedAt: t.closedAt,

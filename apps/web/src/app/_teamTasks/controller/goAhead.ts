@@ -22,7 +22,7 @@ const goAhead = teamProcedure.input(z.object({ taskId: z.string().uuid() })).mut
     throw new TRPCError({ code: 'BAD_REQUEST', message: 'This job is not waiting on anyone.' });
   }
 
-  await db.update(teamTasks).set({ waitingOn: null }).where(eq(teamTasks.id, task.id));
+  await db.update(teamTasks).set({ waitingOn: null, waitingUntil: null }).where(eq(teamTasks.id, task.id));
   await logTaskEvent(task.id, ctx.user.id, `${ctx.user.name} recorded the go-ahead (was waiting on ${task.waitingOn})`);
 
   return { slack: await announceTask(task.id, 'opened') };

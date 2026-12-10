@@ -100,7 +100,12 @@ const TeamTasksClient = ({
     onTick: (partId, done) =>
       m.tickPart.mutate(
         { partId, done },
-        { onSuccess: (r) => r.jobReady && toast.success('Every part is done. Close the job when you are happy.') },
+        {
+          onSuccess: (r) =>
+            r.jobClosed
+              ? toast.success('Every part is done, so the job is closed. Reopen it from Done if needed.')
+              : r.jobReady && toast.success('Every part is done. Close the job when you are happy.'),
+        },
       ),
     onClose: (taskId) =>
       m.closeJob.mutate(
@@ -237,7 +242,7 @@ const TeamTasksClient = ({
       {tab === 'board' && <TeamBoardView board={board} tasks={tasks} actions={actions} />}
       {tab === 'people' && <ByPersonView board={board} tasks={tasks} actions={actions} />}
       {tab === 'done' && <DoneView board={board} tasks={tasks} actions={actions} />}
-      {tab === 'review' && <ReviewView board={board} tasks={tasks} today={today} />}
+      {tab === 'review' && <ReviewView board={board} tasks={tasks} today={today} actions={actions} />}
 
       <JobPanel
         task={board.tasks.find((t) => t.id === openId)}

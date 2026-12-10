@@ -1,10 +1,12 @@
 'use client';
 
+import JobPartsRow from './JobPartsRow';
 import PersonBadge from './PersonBadge';
-import TaskRow from './TaskRow';
 import TwoStepButton from './TwoStepButton';
 import type { Board, BoardTask } from '../types/Board';
 import type { CardActions } from '../types/CardActions';
+import groupByJob from '../utils/groupByJob';
+import holdState from '../utils/holdState';
 import partState from '../utils/partState';
 import rankPart from '../utils/rankPart';
 
@@ -28,16 +30,26 @@ const ByPersonView = ({ board, tasks, actions }: { board: Board; tasks: BoardTas
               .filter((p) => p.ownerId === person.id && !p.done)
               .map((part) => ({ task, part, state: partState(part, task, actions.today) })),
           )
-          .sort((a, b) => rankPart(a.task, a.state) - rankPart(b.task, b.state) || (a.part.due ?? '9999').localeCompare(b.part.due ?? '9999'));
+          .sort((a, b) => rankPart(a.task, a.state, actions.today) - rankPart(b.task, b.state, actions.today) || (a.part.due ?? '9999').localeCompare(b.part.due ?? '9999'));
         const ready = open.filter(
           (t) => t.parts.length > 0 && t.parts.every((p) => p.done) && t.parts.some((p) => p.ownerId === person.id),
         );
 
         if (!rows.length && !ready.length) return null;
 
-        const overdue = rows.filter((r) => r.state === 'overdue' && !r.task.waitingOn).length;
-        const active = rows.filter((r) => !r.task.waitingOn).length;
-        const week = rows.filter((r) => !r.task.waitingOn && (r.state === 'today' || r.state === 'week')).length;
+        // Counted by job, as the column shows them: one card per job
+        const jobs = groupByJob(rows);
+        const holdOf = (task: BoardTask) => holdState(task, actions.today);
+        const active = jobs.filter((j) => holdOf(j.task) !== 'hold').length;
+        const overdue = jobs.filter(
+          (j) => holdOf(j.task) === 'followUp' || (holdOf(j.task) === 'none' && j.rows.some((r) => r.state === 'overdue')),
+        ).length;
+        const week = jobs.filter(
+          (j) =>
+            holdOf(j.task) === 'none' &&
+            !j.rows.some((r) => r.state === 'overdue') &&
+            j.rows.some((r) => r.state === 'today' || r.state === 'week'),
+        ).length;
 
         return (
           <div key={person.id} className="rounded-xl border border-border-muted bg-surface-primary shadow-sm">
@@ -78,14 +90,14 @@ const ByPersonView = ({ board, tasks, actions }: { board: Board; tasks: BoardTas
                   <TwoStepButton label="Close" confirmLabel="Yes, close" size="xs" onConfirm={() => actions.onClose(task.id)} />
                 </div>
               ))}
-              {rows.map(({ task, part, state }, i) => (
-                <div key={part.id}>
-                  {task.waitingOn && (i === 0 || !rows[i - 1]!.task.waitingOn) && (
+              {jobs.map(({ task, rows: parts }, i) => (
+                <div key={task.id}>
+                  {holdOf(task) === 'hold' && (i === 0 || holdOf(jobs[i - 1]!.task) !== 'hold') && (
                     <p className="bg-fill-secondary px-3 py-1 text-[11px] font-medium uppercase tracking-wide text-text-muted">
-                      On hold until the go-ahead
+                      On hold until the follow-up date
                     </p>
                   )}
-                  <TaskRow task={task} part={part} state={state} board={board} actions={actions} />
+                  <JobPartsRow task={task} rows={parts} board={board} actions={actions} />
                 </div>
               ))}
             </div>

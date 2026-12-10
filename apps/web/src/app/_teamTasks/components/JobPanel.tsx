@@ -13,6 +13,7 @@ import TaskFiles from './TaskFiles';
 import TwoStepButton from './TwoStepButton';
 import useTaskMutations from '../hooks/useTaskMutations';
 import type { Board, BoardTask } from '../types/Board';
+import shortDate from '../utils/shortDate';
 
 interface JobPanelProps {
   task: BoardTask | undefined;
@@ -131,7 +132,11 @@ const JobPanel = ({ task, board, today, onClose, onEdit }: JobPanelProps) => {
 
             {task.waitingOn && task.status === 'open' && (
               <div className="flex items-center justify-between gap-2 rounded-lg bg-fill-warning/15 px-3 py-2">
-                <span className="text-sm text-text-warning">Waiting on: {task.waitingOn}</span>
+                <span className="text-sm text-text-warning">
+                  Waiting on: {task.waitingOn}
+                  {task.waitingUntil && ` · follow up ${shortDate(task.waitingUntil)}`}
+                  <span className="block text-xs text-text-muted">For a new follow-up date, edit the job.</span>
+                </span>
                 <button
                   type="button"
                   onClick={() => m.goAhead.mutate({ taskId: task.id })}

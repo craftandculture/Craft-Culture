@@ -157,6 +157,33 @@ const pcoChecks = async (now: Date): Promise<OpsCheckResult[]> => {
         url: `${PCO_LIST}/${r.id}`,
       })),
     },
+    /*
+      One job per status, one part per PCO. As a single job it ran to 62 parts
+      across every stage and could not be followed (Laraine, 10 Dec 2026).
+      Every live status is checked, even with nothing idle, so a PCO that
+      moves on is ticked off the job for the status it left; the job closes
+      when its last PCO moves.
+    */
+    ...LIVE_STATUSES.map((status) => {
+      const label = status.replace(/_/g, ' ');
+      return {
+        key: `pco_idle:${status}`,
+        title: `PCOs with no change for 7 days: ${label.charAt(0).toUpperCase()}${label.slice(1)}`,
+        area: 'Orders' as const,
+        owners: [LARAINE],
+        urgent: false,
+        linkUrl: PCO_LIST,
+        complete: true,
+        findings: idle
+          .filter((r) => r.status === status)
+          .map((r) => ({
+            recordKey: r.id,
+            what: `${pcoLabel(r)}: chase`,
+            url: `${PCO_LIST}/${r.id}`,
+          })),
+      };
+    }),
+    // The old all-status job: finds nothing, so its parts tick and it closes
     {
       key: 'pco_idle',
       title: 'PCOs with no change for 7 days',
@@ -165,11 +192,7 @@ const pcoChecks = async (now: Date): Promise<OpsCheckResult[]> => {
       urgent: false,
       linkUrl: PCO_LIST,
       complete: true,
-      findings: idle.map((r) => ({
-        recordKey: r.id,
-        what: `${pcoLabel(r)}: chase (${r.status.replace(/_/g, ' ')})`,
-        url: `${PCO_LIST}/${r.id}`,
-      })),
+      findings: [],
     },
   ];
 };

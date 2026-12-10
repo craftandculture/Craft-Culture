@@ -26,6 +26,7 @@ const createJob = teamProcedure.input(jobSchema).mutation(async ({ input, ctx })
         forTag: input.forTag,
         urgent: input.urgent,
         waitingOn: input.waitingOn || null,
+        waitingUntil: input.waitingOn ? (input.waitingUntil ?? null) : null,
         repeat: input.repeat,
         linkUrl: input.linkUrl ?? null,
         linkLabel: input.linkUrl ? (input.linkLabel ?? null) : null,

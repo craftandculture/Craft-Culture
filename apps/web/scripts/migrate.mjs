@@ -3005,6 +3005,8 @@ const runMigrations = async () => {
     await client.unsafe(`ALTER TABLE "team_tasks" ADD COLUMN IF NOT EXISTS "partner_id" uuid REFERENCES "partners"("id") ON DELETE SET NULL`);
     await client.unsafe(`CREATE INDEX IF NOT EXISTS "team_tasks_link_idx" ON "team_tasks"("link_url")`);
     await client.unsafe(`CREATE INDEX IF NOT EXISTS "team_tasks_partner_idx" ON "team_tasks"("partner_id")`);
+    // A job waiting on someone carries the date to follow up (10 Dec 2026)
+    await client.unsafe(`ALTER TABLE "team_tasks" ADD COLUMN IF NOT EXISTS "waiting_until" date`);
     await client.unsafe(`
       CREATE TABLE IF NOT EXISTS "team_task_parts" (
         "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),

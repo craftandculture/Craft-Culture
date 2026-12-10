@@ -4,7 +4,9 @@ import { and, eq } from 'drizzle-orm';
 import db from '@/database/client';
 import { teamTaskParts, teamTasks } from '@/database/schema';
 import escapeSlackText from '@/lib/slack/escapeSlackText';
+import logger from '@/utils/logger';
 
+import closeTask from './closeTask';
 import getPeople from './getPeople';
 import logTaskEvent from './logTaskEvent';
 import postTasksSlack from '../utils/postTasksSlack';
@@ -13,8 +15,8 @@ import slackTag from '../utils/slackTag';
 /**
  * Tick a part off or untick it, for the team page and the partner page alike
  *
- * Ticking never closes the job: that takes a separate, confirmed close. A
- * part waiting for another cannot be ticked first. When a part finishes,
+ * Ticking the last open part closes the job (see `closeTask`). A part waiting
+ * for another cannot be ticked first. When a part finishes,
  * anyone whose part was waiting on it is told in #tasks that it is their turn.
  *
  * @param partId - The part
@@ -65,8 +67,23 @@ const setPartDone = async (partId: string, done: boolean, actor: { id: string; n
   }
 
   const parts = await db.select({ done: teamTaskParts.done }).from(teamTaskParts).where(eq(teamTaskParts.taskId, task.id));
+  const jobReady = parts.length > 0 && parts.every((p) => p.done);
 
-  return { jobReady: parts.length > 0 && parts.every((p) => p.done), slack };
+  /*
+    The last tick closes the job. A close that fails (someone closed it a
+    moment earlier, or Slack is down) must not undo the tick, so it is
+    reported, not thrown.
+  */
+  let jobClosed = false;
+  if (done && jobReady) {
+    try {
+      jobClosed = Boolean(await closeTask(task.id, actor, 'auto'));
+    } catch (error) {
+      logger.error('Team Tasks: could not close a finished job', { taskId: task.id, error });
+    }
+  }
+
+  return { jobReady, jobClosed, slack };
 };
 
 export default setPartDone;

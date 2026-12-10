@@ -7741,6 +7741,12 @@ export const teamTasks = pgTable(
     urgent: boolean('urgent').notNull().default(false),
     /** Who the job is waiting on before it can start; null when active */
     waitingOn: text('waiting_on'),
+    /**
+     * When to chase whoever the job waits on. Until then the job is on hold
+     * and never overdue; from then it counts as overdue until the go-ahead or
+     * a new date.
+     */
+    waitingUntil: date('waiting_until', { mode: 'string' }),
     /** 'weekly' | 'monthly': closing the job creates the next one */
     repeat: text('repeat'),
     /** 'open' | 'closed' | 'cancelled' */

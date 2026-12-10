@@ -5,6 +5,7 @@ import { teamTaskParts, teamTasks } from '@/database/schema';
 import { teamProcedure } from '@/lib/trpc/procedures';
 
 import dubaiToday from '../utils/dubaiToday';
+import holdState from '../utils/holdState';
 
 /**
  * The signed-in person's open parts, for the Tasks badge in the top bar
@@ -17,18 +18,21 @@ import dubaiToday from '../utils/dubaiToday';
  */
 const myCount = teamProcedure.query(async ({ ctx }) => {
   const rows = await db
-    .select({ due: teamTaskParts.due, waitingOn: teamTasks.waitingOn })
+    .select({ taskId: teamTasks.id, due: teamTaskParts.due, waitingOn: teamTasks.waitingOn, waitingUntil: teamTasks.waitingUntil })
     .from(teamTaskParts)
     .innerJoin(teamTasks, eq(teamTasks.id, teamTaskParts.taskId))
     .where(and(eq(teamTaskParts.ownerId, ctx.user.id), eq(teamTaskParts.done, false), eq(teamTasks.status, 'open')));
 
-  const active = rows.filter((r) => !r.waitingOn);
   const today = dubaiToday();
+  const active = rows.filter((r) => holdState(r, today) !== 'hold');
 
-  return {
-    open: active.length,
-    overdue: active.filter((r) => r.due && r.due < today).length,
-  };
+  // By job, as the board shows them; a follow-up that has come is overdue
+  const jobs = new Set(active.map((r) => r.taskId));
+  const overdue = new Set(
+    active.filter((r) => holdState(r, today) === 'followUp' || (r.due && r.due < today)).map((r) => r.taskId),
+  );
+
+  return { open: jobs.size, overdue: overdue.size };
 });
 
 export default myCount;

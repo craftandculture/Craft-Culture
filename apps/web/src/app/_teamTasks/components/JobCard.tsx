@@ -5,6 +5,7 @@ import { IconPaperclip } from '@tabler/icons-react';
 import PartRow from './PartRow';
 import TwoStepButton from './TwoStepButton';
 import type { Board, BoardTask } from '../types/Board';
+import shortDate from '../utils/shortDate';
 
 interface JobCardProps {
   task: BoardTask;
@@ -75,6 +76,7 @@ const JobCard = ({ task, board, today, onOpen, onTick, onClose, partIds, busy, h
       {task.waitingOn && task.status === 'open' && (
         <p className="mt-1 rounded-md bg-fill-warning/15 px-2 py-1 text-xs text-text-warning">
           Waiting on: {task.waitingOn}
+          {task.waitingUntil && ` · follow up ${shortDate(task.waitingUntil)}`}
         </p>
       )}
 

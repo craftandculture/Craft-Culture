@@ -12,6 +12,7 @@ import DialogTitle from '@/app/_ui/components/Dialog/DialogTitle';
 import useTaskMutations from '../hooks/useTaskMutations';
 import type { JobInput } from '../schemas/jobSchema';
 import type { Board, BoardTask } from '../types/Board';
+import dubaiToday from '../utils/dubaiToday';
 import hasWaitLoop from '../utils/hasWaitLoop';
 import quickDue, { type QuickDue } from '../utils/quickDue';
 
@@ -59,6 +60,7 @@ const JobForm = ({ board, today, task, open, onOpenChange, onSaved, prefill }: J
   const [urgent, setUrgent] = useState(task?.urgent ?? false);
   const [waiting, setWaiting] = useState(Boolean(task?.waitingOn));
   const [waitingOn, setWaitingOn] = useState(task?.waitingOn ?? '');
+  const [waitingUntil, setWaitingUntil] = useState(task?.waitingUntil ?? '');
   const [repeat, setRepeat] = useState<JobInput['repeat']>(task?.repeat ?? null);
   const [parts, setParts] = useState<FormPart[]>(
     task?.parts.map((p) => ({
@@ -102,6 +104,9 @@ const JobForm = ({ board, today, task, open, onOpenChange, onSaved, prefill }: J
     if (areaId === NEW_AREA && !newAreaName.trim()) return setError('Name the new area.');
     if (cleanParts.some((p) => !p.what.trim())) return setError('Fill in what each person does, in the box next to their name.');
     if (urgent && cleanParts.some((p) => !p.due)) return setError('Urgent jobs need a due date on every part.');
+    if (waiting && waitingOn.trim() && !waitingUntil) {
+      return setError('Give a follow-up date: when should we chase if we have not heard back?');
+    }
     if (hasWaitLoop(cleanParts)) return setError('These parts wait for each other, so neither can start. Change one of the "waits for" choices.');
     if (cleanParts.some((p) => !owners.some((o) => o.id === p.ownerId))) {
       return setError('A part belongs to a partner this job is no longer shared with. Give it to someone else.');
@@ -114,6 +119,7 @@ const JobForm = ({ board, today, task, open, onOpenChange, onSaved, prefill }: J
       forTag,
       urgent,
       waitingOn: waiting && waitingOn.trim() ? waitingOn.trim() : null,
+      waitingUntil: waiting && waitingOn.trim() && waitingUntil ? waitingUntil : null,
       repeat,
       parts: cleanParts,
       linkUrl,
@@ -228,12 +234,25 @@ const JobForm = ({ board, today, task, open, onOpenChange, onSaved, prefill }: J
             </label>
           </div>
           {waiting && (
-            <input
-              className={field}
-              value={waitingOn}
-              onChange={(e) => setWaitingOn(e.target.value)}
-              placeholder="Who or what, e.g. Client go-ahead, Julian to confirm"
-            />
+            <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+              <input
+                className={field}
+                value={waitingOn}
+                onChange={(e) => setWaitingOn(e.target.value)}
+                placeholder="Who or what, e.g. Client go-ahead, Julian to confirm"
+              />
+              <label className="flex items-center gap-2 text-sm text-text-muted">
+                Follow up on
+                <input
+                  type="date"
+                  className={field}
+                  value={waitingUntil}
+                  min={dubaiToday()}
+                  onChange={(e) => setWaitingUntil(e.target.value)}
+                  aria-label="Follow-up date"
+                />
+              </label>
+            </div>
           )}
 
           <div>

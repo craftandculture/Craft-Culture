@@ -1,10 +1,12 @@
 'use client';
 
+import JobPartsRow from './JobPartsRow';
 import QuickAdd from './QuickAdd';
-import TaskRow from './TaskRow';
 import TwoStepButton from './TwoStepButton';
 import type { Board, BoardTask } from '../types/Board';
 import type { CardActions } from '../types/CardActions';
+import groupByJob from '../utils/groupByJob';
+import holdState from '../utils/holdState';
 import partState, { type PartState } from '../utils/partState';
 import rankPart from '../utils/rankPart';
 
@@ -16,17 +18,19 @@ const GROUPS: { key: Group; title: string; tone?: string }[] = [
   { key: 'week', title: 'This week' },
   { key: 'next', title: 'Later and undated' },
   { key: 'blocked', title: 'Waiting for someone else first' },
-  { key: 'hold', title: 'On hold until the go-ahead' },
+  { key: 'hold', title: 'On hold until the follow-up date' },
 ];
 
-const groupOf = (task: BoardTask, state: PartState): Group => {
-  if (task.waitingOn) return 'hold';
+const groupOf = (task: BoardTask, state: PartState, today: string): Group => {
+  const hold = holdState(task, today);
+  if (hold === 'hold') return 'hold';
+  if (hold === 'followUp') return 'overdue';
   if (state === 'overdue' || state === 'today' || state === 'week' || state === 'blocked') return state;
   return 'next';
 };
 
 /**
- * My tasks: the viewer's own to-do list, one row per part, most pressing first
+ * My tasks: the viewer's own to-do list, one entry per job, most pressing first
  *
  * Jobs the viewer is on whose parts are all ticked sit at the top, ready for
  * the two-step close. Jobs on hold are listed last, dimmed.
@@ -42,7 +46,7 @@ const MyTasksView = ({ board, tasks, actions }: { board: Board; tasks: BoardTask
         .filter((p) => p.ownerId === board.viewerId && !p.done)
         .map((part) => ({ task, part, state: partState(part, task, actions.today) })),
     )
-    .sort((a, b) => rankPart(a.task, a.state) - rankPart(b.task, b.state) || (a.part.due ?? '9999').localeCompare(b.part.due ?? '9999'));
+    .sort((a, b) => rankPart(a.task, a.state, actions.today) - rankPart(b.task, b.state, actions.today) || (a.part.due ?? '9999').localeCompare(b.part.due ?? '9999'));
 
   return (
     <div className="space-y-5">
@@ -70,7 +74,8 @@ const MyTasksView = ({ board, tasks, actions }: { board: Board; tasks: BoardTask
       )}
 
       {GROUPS.map((g) => {
-        const items = rows.filter((r) => groupOf(r.task, r.state) === g.key);
+        // A job sits in the group of its most pressing part, shown once
+        const items = groupByJob(rows).filter((j) => groupOf(j.task, j.rows[0]!.state, actions.today) === g.key);
         if (!items.length) return null;
         return (
           <section key={g.key}>
@@ -78,8 +83,8 @@ const MyTasksView = ({ board, tasks, actions }: { board: Board; tasks: BoardTask
               {g.title} <span className="ml-1 rounded-full bg-surface-muted px-1.5 py-0.5 font-medium normal-case tracking-normal text-text-muted">{items.length}</span>
             </h2>
             <div className="divide-y divide-border-muted overflow-hidden rounded-xl border border-border-muted bg-surface-primary shadow-sm">
-              {items.map(({ task, part, state }) => (
-                <TaskRow key={part.id} task={task} part={part} state={state} board={board} actions={actions} showMeta />
+              {items.map(({ task, rows: parts }) => (
+                <JobPartsRow key={task.id} task={task} rows={parts} board={board} actions={actions} showMeta />
               ))}
             </div>
           </section>

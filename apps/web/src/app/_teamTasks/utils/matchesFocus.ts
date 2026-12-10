@@ -1,3 +1,4 @@
+import holdState from './holdState';
 import partState from './partState';
 import type { BoardTask } from '../types/Board';
 import type { Focus } from '../types/Focus';
@@ -10,8 +11,12 @@ import type { Focus } from '../types/Focus';
  */
 const matchesFocus = (t: BoardTask, focus: Focus, today: string) => {
   if (!focus) return true;
-  if (focus === 'hold') return t.status === 'open' && Boolean(t.waitingOn);
-  if (t.status !== 'open' || t.waitingOn) return false;
+  if (t.status !== 'open') return false;
+  const hold = holdState(t, today);
+  if (focus === 'hold') return hold === 'hold';
+  // A waiting job whose follow-up date has come needs chasing: overdue
+  if (hold === 'followUp') return focus === 'overdue';
+  if (hold === 'hold') return false;
 
   const states = t.parts.filter((p) => !p.done).map((p) => partState(p, t, today));
   switch (focus) {

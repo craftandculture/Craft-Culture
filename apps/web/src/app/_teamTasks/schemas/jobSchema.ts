@@ -28,6 +28,12 @@ const jobSchema = z
     forTag: z.enum(['client', 'distributor']).nullable(),
     urgent: z.boolean(),
     waitingOn: z.string().trim().max(120).nullable(),
+    /** When to follow up on whoever the job waits on, YYYY-MM-DD */
+    waitingUntil: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable()
+      .optional(),
     repeat: z.enum(['weekly', 'monthly']).nullable(),
     parts: z.array(partInputSchema).max(12),
     /** An Index page the job is about; only links inside Index are kept */
@@ -45,6 +51,10 @@ const jobSchema = z
   .refine((job) => job.areaId || job.newAreaName, {
     message: 'Choose an area or name a new one',
     path: ['areaId'],
+  })
+  .refine((job) => !job.waitingOn || job.waitingUntil, {
+    message: 'Give a date to follow up on who the job is waiting on',
+    path: ['waitingUntil'],
   })
   .refine((job) => !job.urgent || job.parts.every((p) => p.due), {
     message: 'Urgent jobs need a due date for every part',

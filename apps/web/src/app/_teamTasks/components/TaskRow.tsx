@@ -5,8 +5,10 @@ import GiveToMenu from './GiveToMenu';
 import TickBox from './TickBox';
 import type { Board, BoardPart, BoardTask } from '../types/Board';
 import type { CardActions } from '../types/CardActions';
+import holdState from '../utils/holdState';
 import partLabel from '../utils/partLabel';
 import type { PartState } from '../utils/partState';
+import shortDate from '../utils/shortDate';
 
 interface TaskRowProps {
   task: BoardTask;
@@ -27,7 +29,8 @@ interface TaskRowProps {
  */
 const TaskRow = ({ task, part, state, board, actions, showMeta }: TaskRowProps) => {
   const label = partLabel(task.title, part.what);
-  const onHold = Boolean(task.waitingOn);
+  const hold = holdState(task, actions.today);
+  const onHold = hold !== 'none';
   const first = part.waitsForPartId ? task.parts.find((p) => p.id === part.waitsForPartId) : undefined;
   const firstOwner = first ? board.team.find((m) => m.id === first.ownerId)?.name : undefined;
   const others = [...new Set(task.parts.filter((p) => p.ownerId !== part.ownerId).map((p) => p.ownerId))]
@@ -47,7 +50,7 @@ const TaskRow = ({ task, part, state, board, actions, showMeta }: TaskRowProps) 
   ].filter(Boolean);
 
   return (
-    <div className={`group relative flex items-start gap-3 px-4 py-3 transition-colors hover:bg-surface-secondary/50 ${onHold ? 'opacity-60' : ''}`}>
+    <div className={`group relative flex items-start gap-3 px-4 py-3 transition-colors hover:bg-surface-secondary/50 ${hold === 'hold' ? 'opacity-60' : ''}`}>
       <TickBox
         label={`Mark "${task.title}" done`}
         checked={false}
@@ -68,7 +71,18 @@ const TaskRow = ({ task, part, state, board, actions, showMeta }: TaskRowProps) 
               After {firstOwner ?? 'someone'}: {partLabel(task.title, first.what) ?? 'their part'}
             </p>
           )}
-          {onHold && <p className="mt-0.5 text-xs text-text-muted">Waiting on: {task.waitingOn}</p>}
+          {hold === 'hold' && (
+            <p className="mt-0.5 text-xs text-text-muted">
+              Waiting on: {task.waitingOn}
+              {task.waitingUntil && ` · follow up ${shortDate(task.waitingUntil)}`}
+            </p>
+          )}
+          {hold === 'followUp' && (
+            <p className="mt-0.5 text-xs font-medium text-text-danger">
+              Follow up with {task.waitingOn}
+              {task.waitingUntil && ` (due ${shortDate(task.waitingUntil)})`}: record the go-ahead or set a new date
+            </p>
+          )}
           {meta.length > 0 && <p className="mt-0.5 text-[11px] text-text-muted">{meta.join(' · ')}</p>}
         </button>
         {/* Narrow columns: date and hand-over sit under the text so the title keeps its width.
