@@ -2,17 +2,17 @@
  * C&C's account at Coterie Vaults, the UK bond since December 2026
  *
  * Coterie runs Vision WMS, so orders and pre-advices go to it as Vision EDI
- * XML (one document per file). The site code is issued by Coterie and is not
- * known yet: until it is set, building a file fails with a clear message
- * rather than sending a guess the warehouse would reject.
+ * XML (one document per file). Codes confirmed by Chris Manhart (Coterie
+ * operations) on 10 Dec 2026: site LW, deferment CRACU, reserve customers
+ * coded with our client references, compact 18-digit LWIN as product code.
  */
 const COTERIE_ACCOUNT = {
   warehouseName: 'Coterie Vaults',
   /** HD1 FKCustomer / PA HD1 CustomerCode, and the file name suffix */
   customerCode: 'CRACU',
   /** HO2 SiteCode, two characters, from Coterie */
-  siteCode: null as string | null,
-  /** HU1 ExciseDefermentNumber: Vision says this is usually the customer code */
+  siteCode: 'LW' as string | null,
+  /** HU1 ExciseDefermentNumber, confirmed by Coterie */
   defermentCode: 'CRACU',
   warehousekeeperNumber: 'GBWK637080601',
   exciseWarehouseNumber: 'GB00004376493',
