@@ -18,6 +18,7 @@ import adminGetReleaseRates from './controller/adminGetReleaseRates';
 import adminGetReleases from './controller/adminGetReleases';
 import adminGetRepacks from './controller/adminGetRepacks';
 import adminGetShipmentUkWine from './controller/adminGetShipmentUkWine';
+import adminGetUkMoveOrderFile from './controller/adminGetUkMoveOrderFile';
 import adminGetUkMoves from './controller/adminGetUkMoves';
 import adminGetUkRates from './controller/adminGetUkRates';
 import adminGetUkStock from './controller/adminGetUkStock';
@@ -115,6 +116,8 @@ const adminRouter = createTRPCRouter({
   getUkMoves: adminGetUkMoves,
   quoteUkMove: adminQuoteUkMove,
   shipUkMove: adminShipUkMove,
+  // Coterie Vaults (Vision EDI) export order XML for a move; builds, never sends
+  getUkMoveOrderFile: adminGetUkMoveOrderFile,
   getShipmentUkWine: adminGetShipmentUkWine,
   addUkWineToShipment: adminAddUkWineToShipment,
   getMemberIdentity: adminGetMemberIdentity,

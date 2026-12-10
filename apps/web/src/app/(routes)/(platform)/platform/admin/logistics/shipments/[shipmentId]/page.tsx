@@ -82,6 +82,7 @@ import SheetContent from '@/app/_ui/components/Sheet/SheetContent';
 import SheetDescription from '@/app/_ui/components/Sheet/SheetDescription';
 import SheetTitle from '@/app/_ui/components/Sheet/SheetTitle';
 import Typography from '@/app/_ui/components/Typography/Typography';
+import CoteriePreAdvice from '@/app/_vision/components/CoteriePreAdvice';
 import OwnerBadge from '@/app/_wms/components/OwnerBadge';
 import type { LogisticsShipment } from '@/database/schema';
 import useTRPC, { useTRPCClient } from '@/lib/trpc/browser';
@@ -2485,6 +2486,12 @@ const ShipmentDetailPage = () => {
 
               {/* The client's wine at LCB Burton, raised as a UK move onto this shipment */}
               <ShipmentUkWinePanel shipmentId={shipmentId} onAdded={() => void refetch()} />
+
+              {/* Goods coming into the UK bond: Coterie needs a pre-advice before it will book them in */}
+              {(/^(gb|uk|united kingdom)$/i.test(shipment.destinationCountry?.trim() ?? '') ||
+                /coterie/i.test(shipment.destinationWarehouse ?? '')) && (
+                <CoteriePreAdvice shipmentId={shipmentId} shipmentNumber={shipment.shipmentNumber} />
+              )}
 
               <Card>
                 <CardContent className="p-6">

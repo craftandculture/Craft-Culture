@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
+import CoterieExportOrder from '@/app/_vision/components/CoterieExportOrder';
 import useTRPC from '@/lib/trpc/browser';
 import type { AppRouter } from '@/trpc-router';
 
@@ -254,6 +255,7 @@ const ShipForm = ({ move, shipments, onDone }: ShipFormProps) => {
           <IconDownload size={14} />
           Vision order lines
         </button>
+        <CoterieExportOrder moveId={move.id} moveNumber={move.moveNumber} />
         <span className="text-text-muted text-xs">then</span>
         <select value={transportMode} onChange={(event) => setTransportMode(event.target.value as typeof transportMode)} className={select}>
           <option value="sea_lcl">Sea, shared container</option>

@@ -54,6 +54,7 @@ import adminGetReportMetrics from './controller/adminGetReportMetrics';
 import adminGetRouteOptions from './controller/adminGetRouteOptions';
 import adminGetShipmentGroup from './controller/adminGetShipmentGroup';
 import adminGetShipmentGroups from './controller/adminGetShipmentGroups';
+import adminGetShipmentPreAdviceFile from './controller/adminGetShipmentPreAdviceFile';
 import adminGetTeam from './controller/adminGetTeam';
 import adminGetTeamBoard from './controller/adminGetTeamBoard';
 import adminGetUaeArrivalRateCard from './controller/adminGetUaeArrivalRateCard';
@@ -118,6 +119,8 @@ const adminRouter = createTRPCRouter({
   // Board health, no news, arriving and next actions per owner, at a glance
   getTeamBoard: adminGetTeamBoard,
   delete: adminDeleteShipment,
+  // Coterie Vaults (Vision EDI) pre-advice XML for goods coming into the UK bond; builds, never sends
+  getPreAdviceFile: adminGetShipmentPreAdviceFile,
 
   // Items
   addItem: adminAddItem,
