@@ -1,3 +1,11 @@
+## [2.1.236](https://github.com/craftandculture/Craft-Culture/compare/v2.1.235...v2.1.236) (2026-12-10)
+
+### Bug Fixes
+
+* **pricing:** sheets and the catalogue say single bottle, not a case of one ([ec4ec07](https://github.com/craftandculture/Craft-Culture/commit/ec4ec072e92b04d7d59614e98d1503cb3d3b090e))
+* **stock:** partner stock, pick list Slack and warehouse emails count single bottles as bottles ([59ffde3](https://github.com/craftandculture/Craft-Culture/commit/59ffde373e10c398a7528f6974011572cfe1e2a2))
+* **wms:** labels, picking lists and delivery notes say bottles for single bottles ([bad500c](https://github.com/craftandculture/Craft-Culture/commit/bad500cd0c078972fa186cf43a7dc7c598fa6130))
+
 ## [2.1.235](https://github.com/craftandculture/Craft-Culture/compare/v2.1.234...v2.1.235) (2026-12-10)
 
 ### Bug Fixes
