@@ -8,6 +8,7 @@ import {
 } from '@/database/schema';
 import { stockOwnerProcedure } from '@/lib/trpc/procedures';
 
+import getLotValuePerBottle from '../data/getLotValuePerBottle';
 import getMemberValuePerBottle from '../data/getMemberValuePerBottle';
 import computeReleaseQuote from '../utils/computeReleaseQuote';
 
@@ -72,6 +73,8 @@ const memberEstimateRelease = stockOwnerProcedure
       sharedFallback: true,
     });
 
+    const lotValues = await getLotValuePerBottle(owned.map((row) => row.id));
+
     const quote = await computeReleaseQuote(
       ctx.partner.id,
       input.lines.flatMap((line) => {
@@ -84,7 +87,9 @@ const memberEstimateRelease = stockOwnerProcedure
             bottles: line.bottles,
             caseConfig: stock.caseConfig,
             costPerBottle:
-              costByLwin.get(lwinPakKeyOf(stock.lwin18)) ?? null,
+              lotValues.get(stock.id) ??
+              costByLwin.get(lwinPakKeyOf(stock.lwin18)) ??
+              null,
           },
         ];
       }),

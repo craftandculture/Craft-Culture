@@ -12,6 +12,7 @@ import {
 import { staffAdminProcedure } from '@/lib/trpc/procedures';
 
 import backfillReleaseItems from '../data/backfillReleaseItems';
+import getLotValuePerBottle from '../data/getLotValuePerBottle';
 import getMemberValuePerBottle from '../data/getMemberValuePerBottle';
 import getReleaseDeliveryDetails from '../data/getReleaseDeliveryDetails';
 import computeReleaseQuote from '../utils/computeReleaseQuote';
@@ -132,6 +133,11 @@ const adminGetReleases = staffAdminProcedure
           { sharedFallback: true },
         );
 
+        /* Each bottle at its own lot's cost first; the wine-wide figure behind it */
+        const lotValues = await getLotValuePerBottle(
+          items.map((item) => item.stockId),
+        );
+
         const suggested = await computeReleaseQuote(
           row.request.partnerId,
           items.map((item) => ({
@@ -140,7 +146,10 @@ const adminGetReleases = staffAdminProcedure
             openBottles: item.stockId
               ? (openByStock.get(item.stockId) ?? 0)
               : 0,
-            costPerBottle: costByLwin.get(lwinPakKeyOf(item.lwin18)) ?? null,
+            costPerBottle:
+              (item.stockId ? lotValues.get(item.stockId) : undefined) ??
+              costByLwin.get(lwinPakKeyOf(item.lwin18)) ??
+              null,
           })),
         );
 

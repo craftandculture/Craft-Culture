@@ -14,6 +14,7 @@ import {
   privateClientOrders,
 } from '@/database/schema';
 
+import getLotValuePerBottle from './getLotValuePerBottle';
 import getMemberValuePerBottle from './getMemberValuePerBottle';
 import getReleaseDeliveryDetails from './getReleaseDeliveryDetails';
 import buildReleaseDeliveryNotes from '../utils/buildReleaseDeliveryNotes';
@@ -87,6 +88,9 @@ const raiseReleaseOrder = async ({
     [...new Set(lines.map((line) => line.lwin18))],
     { sharedFallback: true },
   );
+
+  /* Each bottle at its own lot's cost, as the quote valued it */
+  const lotValues = await getLotValuePerBottle(lines.map((line) => line.stockId));
 
   /*
     The person at the door. For a gift that is the recipient, and the
@@ -234,7 +238,10 @@ const raiseReleaseOrder = async ({
           bottles: line.bottles,
           caseConfig: line.caseConfig,
         });
-        const perBottle = valueByLwin.get(lwinPakKeyOf(line.lwin18)) ?? 0;
+        const perBottle =
+          (line.stockId ? lotValues.get(line.stockId) : undefined) ??
+          valueByLwin.get(lwinPakKeyOf(line.lwin18)) ??
+          0;
         const pricePerCaseUsd =
           Math.round(perBottle * pack.caseConfig * 100) / 100;
 
