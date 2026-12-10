@@ -1,3 +1,9 @@
+## [2.1.237](https://github.com/craftandculture/Craft-Culture/compare/v2.1.236...v2.1.237) (2026-12-10)
+
+### Features
+
+* set Coterie Vaults site code LW, confirmed by Coterie ([a022aac](https://github.com/craftandculture/Craft-Culture/commit/a022aac89cf36dcdde5bdca2836426cf2561b76c))
+
 ## [2.1.236](https://github.com/craftandculture/Craft-Culture/compare/v2.1.235...v2.1.236) (2026-12-10)
 
 ### Bug Fixes
