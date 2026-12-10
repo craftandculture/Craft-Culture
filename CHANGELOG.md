@@ -1,3 +1,9 @@
+## [2.1.234](https://github.com/craftandculture/Craft-Culture/compare/v2.1.233...v2.1.234) (2026-12-10)
+
+### Bug Fixes
+
+* **cellar:** a released bottle is valued at its own lot's cost ([f4ffc1e](https://github.com/craftandculture/Craft-Culture/commit/f4ffc1e8415ff3ad222af3128ec81f475dcaa491))
+
 ## [2.1.233](https://github.com/craftandculture/Craft-Culture/compare/v2.1.232...v2.1.233) (2026-12-10)
 
 ### Features
