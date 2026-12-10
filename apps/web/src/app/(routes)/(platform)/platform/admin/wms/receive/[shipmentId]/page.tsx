@@ -883,6 +883,7 @@ const WMSReceiveShipmentPage = () => {
               name: shipment?.partnerName ?? 'C&C',
             })) ?? 'C&C',
           quantityCases: assignment.cases,
+          caseConfig: item.receivedBottlesPerCase,
           lotNumber: currentLotNumber,
         });
         zpl = Array(qty).fill(singleZpl).join('\n');

@@ -5,6 +5,7 @@ import type { NextRequest } from 'next/server';
 import getCurrentUser from '@/app/_auth/data/getCurrentUser';
 import isTeamMember from '@/app/_teamTasks/utils/isTeamMember';
 import type { PickingListLineItem } from '@/app/_wms/components/PickingListPDFTemplate';
+import { isSinglePack } from '@/app/_wms/utils/describeStockQuantity';
 import renderPickingListPDF from '@/app/_wms/utils/renderPickingListPDF';
 import db from '@/database/client';
 import {
@@ -148,7 +149,8 @@ export async function GET(
         }
       } else {
         qtyToPick = row.quantityCases;
-        qtyUnit = 'cases';
+        /* A single-bottle row's "cases" are bottles */
+        qtyUnit = isSinglePack(row.stockCaseConfig) ? 'bottles' : 'cases';
       }
 
       return {

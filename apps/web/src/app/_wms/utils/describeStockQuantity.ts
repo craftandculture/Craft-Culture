@@ -15,6 +15,18 @@ export const isSinglePack = (caseConfig: number | null | undefined) =>
   caseConfig === 1;
 
 /**
+ * Whether an LWIN18 is the single-bottle pack (`1518834-2018-01-00750`)
+ *
+ * For lines that carry a code but no pack, such as Zoho order lines, whose
+ * unit is always "Case" even for a single bottle.
+ *
+ * @param lwin18 - A dashed LWIN18
+ * @returns True when the pack segment is 01
+ */
+export const isSingleLwin18 = (lwin18: string | null | undefined) =>
+  (lwin18 ?? '').split('-')[2] === '01';
+
+/**
  * How a stock quantity reads to a person: "3 cases" or "3 bottles"
  *
  * Stock rows count cases, and a single-bottle row's "cases" are bottles.

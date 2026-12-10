@@ -1,3 +1,4 @@
+import { isSinglePack } from './describeStockQuantity';
 import escapeZpl from './escapeZpl';
 
 /**
@@ -35,6 +36,8 @@ export interface StockPalletLabelData {
   ownerName: string;
   /** Number of cases on the pallet */
   quantityCases: number;
+  /** Bottles per case; a pack of one prints BOTTLES instead of CASES */
+  caseConfig?: number | null;
   /** Lot number */
   lotNumber?: string;
 }
@@ -160,7 +163,9 @@ const generateStockPalletLabelZpl = (data: StockPalletLabelData) => {
   y += 40;
   lines.push(`^FO30,${y + 20}\n^A0N,50,50\n^FD${ownerName}^FS`);
   lines.push(`^FO520,${y}\n^A0N,100,100\n^FD${data.quantityCases}^FS`);
-  lines.push(`^FO520,${y + 105}\n^A0N,28,28\n^FDCASES^FS`);
+  /* A single-bottle row counts bottles */
+  const unitWord = isSinglePack(data.caseConfig) ? 'BOTTLES' : 'CASES';
+  lines.push(`^FO520,${y + 105}\n^A0N,28,28\n^FD${unitWord}^FS`);
 
   // Separator
   y += 150;

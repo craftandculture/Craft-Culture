@@ -321,6 +321,8 @@ export interface DeliveryNotePDFTemplateProps {
     customerName: string;
     itemCount: number;
     totalCases: number;
+    /** Single-bottle lines, counted apart from cases */
+    looseBottles?: number;
     items: Array<{
       name: string;
       sku?: string | null;
@@ -360,7 +362,13 @@ const DeliveryNotePDFTemplate = ({
 
   // Flatten all items for the manifest with a running line number
   let lineNumber = 0;
-  const totalItems = orders.reduce((sum, o) => sum + o.items.reduce((s, i) => s + i.quantity, 0), 0);
+  /* Cases and single bottles are counted apart: a bottle is not a case */
+  const totalCaseCount = orders.reduce((sum, o) => sum + o.totalCases, 0);
+  const totalBottleCount = orders.reduce((sum, o) => sum + (o.looseBottles ?? 0), 0);
+  const totalItems =
+    totalBottleCount > 0
+      ? `${totalCaseCount} cs + ${totalBottleCount} btl`
+      : String(totalCaseCount);
 
   return (
     <Document>
@@ -393,8 +401,10 @@ const DeliveryNotePDFTemplate = ({
             <Text style={styles.summaryLabel}>ORDERS</Text>
           </View>
           <View style={styles.summaryItem}>
-            <Text style={styles.summaryValue}>{totalItems}</Text>
-            <Text style={styles.summaryLabel}>CASES</Text>
+            <Text style={styles.summaryValue}>{totalCaseCount}</Text>
+            <Text style={styles.summaryLabel}>
+              {totalBottleCount > 0 ? `CASES + ${totalBottleCount} BTL` : 'CASES'}
+            </Text>
           </View>
           <View style={styles.summaryItem}>
             <Text style={styles.summaryValue}>{orders.reduce((s, o) => s + o.items.length, 0)}</Text>
@@ -451,7 +461,7 @@ const DeliveryNotePDFTemplate = ({
                     {order.orderNumber} — {order.customerName}
                   </Text>
                   <Text style={styles.orderGroupMeta}>
-                    {order.items.length} item{order.items.length !== 1 ? 's' : ''} • {order.totalCases} cases
+                    {order.items.length} item{order.items.length !== 1 ? 's' : ''} • {order.totalCases} cases{(order.looseBottles ?? 0) > 0 ? ` + ${order.looseBottles} bottles` : ''}
                   </Text>
                 </View>
 

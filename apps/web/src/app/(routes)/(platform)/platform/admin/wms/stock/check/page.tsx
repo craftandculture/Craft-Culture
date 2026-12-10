@@ -438,7 +438,7 @@ const StockCheckPage = () => {
       if (!printed) {
         downloadZplFile(data.zpl, `stock-label-${data.quantityCases}cs`);
       }
-      toast.success(`Printed stock label: ${data.quantityCases} cases`);
+      toast.success(`Printed stock label: ${data.quantityLabel}`);
     },
     onError: (error) => {
       setPrintingStockLabelId(null);

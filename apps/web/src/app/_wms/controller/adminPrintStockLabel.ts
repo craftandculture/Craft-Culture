@@ -6,6 +6,7 @@ import { wmsLocations, wmsStock } from '@/database/schema';
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
 import resolveLabelOwner from '../data/resolveLabelOwner';
+import describeStockQuantity from '../utils/describeStockQuantity';
 import generateLabelZpl from '../utils/generateLabelZpl';
 
 /**
@@ -82,14 +83,11 @@ const adminPrintStockLabel = wmsOperatorProcedure
       stock.caseConfig && stock.bottleSize
         ? `${stock.caseConfig}x${stock.bottleSize}`
         : '';
-    const packSize =
-      labelCount > 1
-        ? basePack
-          ? `${basePack} | 1 Case`
-          : '1 Case'
-        : basePack
-          ? `${basePack} | ${stock.quantityCases} Cases`
-          : `${stock.quantityCases} Cases`;
+    /* A single-bottle row counts bottles, so its label says so */
+    const count = labelCount > 1 ? 1 : stock.quantityCases;
+    const { unitLong } = describeStockQuantity(count, stock.caseConfig);
+    const quantity = `${count} ${unitLong.charAt(0).toUpperCase()}${unitLong.slice(1)}`;
+    const packSize = basePack ? `${basePack} | ${quantity}` : quantity;
 
     // Use LWIN18 as barcode — stable product identifier scannable across the system
     const barcode = stock.lwin18;
@@ -134,6 +132,9 @@ const adminPrintStockLabel = wmsOperatorProcedure
       zpl,
       productName: stock.productName,
       quantityCases: stock.quantityCases,
+      /** "3 cases" / "3 bottles" */
+      quantityLabel: describeStockQuantity(stock.quantityCases, stock.caseConfig)
+        .long,
     };
   });
 

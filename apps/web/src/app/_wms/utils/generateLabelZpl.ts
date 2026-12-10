@@ -132,6 +132,8 @@ const generateLabelZpl = (data: LabelData) => {
   const showQr = data.showQr !== false;
   const isPalletLabel = data.labelType === 'pallet';
   const palletCases = data.palletCaseCount ?? 0;
+  /* Pack text is always "{bottles}x{size}"; a pack of one counts bottles */
+  const palletUnit = /^1x/i.test(data.packSize) ? 'Bottles' : 'Cases';
 
   // ZPL code for 4" x 2" label at 203 DPI (812 x 406 dots)
   // Two layouts: with barcode (WMS receiving) and without barcode (Stock Explorer / PCO)
@@ -181,7 +183,7 @@ ${producer ? `^FO${vintage !== '-' ? '300' : '30'},232
 ^FX -- Pack size + Owner --
 ^FO30,264
 ^A0N,20,20
-^FD${packSize}${isPalletLabel ? ` | ${palletCases} Cases` : ''} | Owner: ${owner}^FS
+^FD${packSize}${isPalletLabel ? ` | ${palletCases} ${palletUnit}` : ''} | Owner: ${owner}^FS
 
 ^FX -- Separator --
 ^FO30,296

@@ -25,6 +25,7 @@ import { putPrivateFile } from '@/lib/blob/privateFiles';
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
 import convertReservationToPick from '../utils/convertReservationToPick';
+import { isSingleLwin18 } from '../utils/describeStockQuantity';
 import generateBatchNumber from '../utils/generateBatchNumber';
 import generateDeliveryNoteNumber from '../utils/generateDeliveryNoteNumber';
 import generateMovementNumber from '../utils/generateMovementNumber';
@@ -687,12 +688,18 @@ const adminQuickDispatch = wmsOperatorProcedure
               name: zohoSalesOrderItems.name,
               sku: zohoSalesOrderItems.sku,
               quantity: zohoSalesOrderItems.quantity,
+              lwin18: zohoSalesOrderItems.lwin18,
             })
             .from(zohoSalesOrderItems)
             .where(eq(zohoSalesOrderItems.salesOrderId, order.id));
 
+          /* A single bottle (pack 01) is not a case, as on the batch note */
           const orderTotalCases = items.reduce(
-            (sum, item) => sum + item.quantity,
+            (sum, item) => sum + (isSingleLwin18(item.lwin18) ? 0 : item.quantity),
+            0,
+          );
+          const looseBottles = items.reduce(
+            (sum, item) => sum + (isSingleLwin18(item.lwin18) ? item.quantity : 0),
             0,
           );
 
@@ -701,7 +708,11 @@ const adminQuickDispatch = wmsOperatorProcedure
             customerName: order.customerName,
             itemCount: items.length,
             totalCases: orderTotalCases,
-            items,
+            looseBottles,
+            items: items.map((item) => ({
+              ...item,
+              unit: isSingleLwin18(item.lwin18) ? 'Bottles' : 'Cases',
+            })),
           };
         }),
       );

@@ -14,6 +14,7 @@ import {
 import { putPrivateFile } from '@/lib/blob/privateFiles';
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
+import { isSingleLwin18 } from '../utils/describeStockQuantity';
 import generateDeliveryNoteNumber from '../utils/generateDeliveryNoteNumber';
 import renderDeliveryNotePDF from '../utils/renderDeliveryNotePDF';
 
@@ -131,15 +132,20 @@ const adminGenerateDeliveryNote = wmsOperatorProcedure
         // bottles added three to the case count on the note the driver hands
         // over. Cases and bottles are different things and only one of them
         // belongs in a case total.
-        const isBottleLine = (unit: string | null) =>
-          /^bottle|btl/i.test((unit ?? '').trim());
+        /*
+          Zoho sends every line as "Case", so a single bottle is also known by
+          its code's pack (01).
+        */
+        const isBottleLine = (item: { unit: string | null; lwin18: string | null }) =>
+          /^bottle|btl/i.test((item.unit ?? '').trim()) ||
+          isSingleLwin18(item.lwin18);
 
         const totalCases = items.reduce(
-          (sum, item) => sum + (isBottleLine(item.unit) ? 0 : item.quantity),
+          (sum, item) => sum + (isBottleLine(item) ? 0 : item.quantity),
           0,
         );
         const looseBottles = items.reduce(
-          (sum, item) => sum + (isBottleLine(item.unit) ? item.quantity : 0),
+          (sum, item) => sum + (isBottleLine(item) ? item.quantity : 0),
           0,
         );
 
@@ -150,7 +156,11 @@ const adminGenerateDeliveryNote = wmsOperatorProcedure
           totalCases,
           /** Bottle-unit lines, kept apart so the case count stays a case count */
           looseBottles,
-          items,
+          /* The unit printed beside each quantity */
+          items: items.map((item) => ({
+            ...item,
+            unit: isBottleLine(item) ? 'Bottles' : 'Cases',
+          })),
         };
       }),
     );

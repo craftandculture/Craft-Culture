@@ -123,7 +123,13 @@ const WMSTransferPage = () => {
         barcode: selectedStock.lwin18,
         productName: selectedStock.productName,
         lwin18: selectedStock.lwin18,
-        packSize: copies > 1 ? `${packSize} | 1 Case` : `${packSize} | ${copies} Case${copies !== 1 ? 's' : ''}`,
+        /* A single-bottle row counts bottles */
+        packSize:
+          caseConfig === 1
+            ? `${packSize} | 1 Bottle`
+            : copies > 1
+              ? `${packSize} | 1 Case`
+              : `${packSize} | ${copies} Case${copies !== 1 ? 's' : ''}`,
         vintage: selectedStock.vintage ?? undefined,
         lotNumber: selectedStock.lotNumber ?? undefined,
         locationCode,

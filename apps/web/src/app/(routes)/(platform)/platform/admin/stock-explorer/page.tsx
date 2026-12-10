@@ -2868,6 +2868,7 @@ const StockExplorerPage = () => {
             vintage: product.vintage ?? undefined,
             ownerName: ownerText ?? '-',
             quantityCases: loc.quantityCases,
+            caseConfig: product.caseConfig,
             lotNumber: loc.lotNumber ?? undefined,
           }),
         ).join('\n');
