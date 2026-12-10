@@ -164,7 +164,15 @@ const ProductCard = ({
           <Typography variant="bodyXs" className="text-text-muted mt-1">
             {offer.availableQuantity === 0
               ? 'Out of stock'
-              : `${offer.availableQuantity} ${offer.availableQuantity === 1 ? 'case' : 'cases'} available`}
+              : `${offer.availableQuantity} ${
+                  offer.unitCount === 1
+                    ? offer.availableQuantity === 1
+                      ? 'bottle'
+                      : 'bottles'
+                    : offer.availableQuantity === 1
+                      ? 'case'
+                      : 'cases'
+                } available`}
           </Typography>
         )}
 

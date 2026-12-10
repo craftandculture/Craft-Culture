@@ -183,6 +183,12 @@ const SPEC = {
           },
           format: { type: 'string', examples: ['6x75cl'] },
           caseConfig: { type: 'integer', description: 'Bottles per case' },
+          unit: {
+            type: 'string',
+            enum: ['case', 'bottle'],
+            description:
+              '"bottle" when caseConfig is 1: the item is a single bottle, availableCases counts bottles and pricePerCase equals pricePerBottle.',
+          },
           bottleSize: { type: ['string', 'null'], examples: ['75cl'] },
           status: {
             type: 'string',

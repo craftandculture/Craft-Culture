@@ -1,5 +1,7 @@
 import * as XLSX from 'xlsx';
 
+import { isSinglePack } from './describeStockQuantity';
+
 export interface StockExportProduct {
   lwin18: string;
   productName: string;
@@ -32,6 +34,8 @@ const HEADERS = [
   'Vintage',
   'Size',
   'Pack',
+  /* Bottle for a single-bottle row, whose quantities count bottles */
+  'Unit',
   'Total Cases',
   'Available',
   'Reserved',
@@ -44,7 +48,7 @@ const HEADERS = [
 ];
 
 const COL_WIDTHS = [
-  { wch: 44 }, { wch: 24 }, { wch: 20 }, { wch: 8 }, { wch: 7 }, { wch: 6 },
+  { wch: 44 }, { wch: 24 }, { wch: 20 }, { wch: 8 }, { wch: 7 }, { wch: 6 }, { wch: 7 },
   { wch: 11 }, { wch: 10 }, { wch: 9 }, { wch: 12 }, { wch: 13 },
   { wch: 9 }, { wch: 10 }, { wch: 32 }, { wch: 10 },
 ];
@@ -109,11 +113,14 @@ const exportStockToExcel = (
       p.vintage ?? '',
       p.bottleSize ?? '75cl',
       p.caseConfig ?? 12,
+      isSinglePack(p.caseConfig) ? 'Bottle' : 'Case',
       p.totalCases,
       p.availableCases,
       p.reservedCases,
       price != null ? Number(price.toFixed(2)) : '',
-      price != null ? Number((price * pack).toFixed(2)) : '',
+      price != null && !isSinglePack(p.caseConfig)
+        ? Number((price * pack).toFixed(2))
+        : '',
       p.totalBottles,
       p.locationCount,
       ownerLabel(p),
@@ -133,7 +140,7 @@ const exportStockToExcel = (
 
   const totalRow = [
     `TOTAL — ${products.length} product${products.length !== 1 ? 's' : ''}`,
-    '', '', '', '', '',
+    '', '', '', '', '', '',
     totals.cases,
     totals.available,
     totals.reserved,

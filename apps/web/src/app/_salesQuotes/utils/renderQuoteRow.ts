@@ -24,9 +24,12 @@ const trailingCols = (labels: QuoteLabels) =>
   (labels.extraCol ? 1 : 0) + (labels.gpScenarios?.length ? 2 : 0);
 
 const renderQuoteRow = (line: PreparedLine, labels: QuoteLabels) => {
+  /* A pack of one is a single bottle, not "1 × 75cl" */
   const format = labels.bottlesOnly
     ? escapeHtml(line.size)
-    : `${line.pack} &times; ${escapeHtml(line.size)}`;
+    : line.single
+      ? `Single bottle &middot; ${escapeHtml(line.size)}`
+      : `${line.pack} &times; ${escapeHtml(line.size)}`;
   const magnumChip = line.mag
     ? ` <span class="lf">${MAGNUM_ICON}${largeFormatLabel(line.sizeCl)}</span>`
     : '';
@@ -74,7 +77,11 @@ const renderQuoteRow = (line: PreparedLine, labels: QuoteLabels) => {
   const vintageText = line.vintage.trim() || 'NV';
 
   const formatText =
-    (labels.bottlesOnly ? line.size : `${line.pack} x ${line.size}`) +
+    (labels.bottlesOnly
+      ? line.size
+      : line.single
+        ? `Single bottle ${line.size}`
+        : `${line.pack} x ${line.size}`) +
     (line.mag ? ` ${largeFormatLabel(line.sizeCl)}` : '');
 
   const search = escapeHtml(

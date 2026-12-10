@@ -47,7 +47,7 @@ const ProductDetailsPopover = ({
   // Use In-Bond UAE price from pricing model
   const inBondPrice = offer.inBondPriceUsd ?? offer.price;
   const pricePerBottle = calculatePricePerBottle(inBondPrice, offer.unitCount);
-  const stockInfo = getStockLevel(offer.availableQuantity);
+  const stockInfo = getStockLevel(offer.availableQuantity, offer.unitCount);
   const vintageDisplay = formatVintage(product.year);
 
   return (

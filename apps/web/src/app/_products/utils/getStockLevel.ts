@@ -12,7 +12,13 @@ export interface StockInfo {
  * @param availableQuantity - Number of cases available (null means unknown quantity)
  * @returns Stock level information with label and color
  */
-const getStockLevel = (availableQuantity: number | null): StockInfo => {
+const getStockLevel = (
+  availableQuantity: number | null,
+  /** Bottles per case; a pack of one counts bottles */
+  unitCount?: number | null,
+): StockInfo => {
+  const unit = unitCount === 1 ? 'bottles' : 'cases';
+
   if (availableQuantity === null) {
     return {
       level: 'high',
@@ -32,7 +38,7 @@ const getStockLevel = (availableQuantity: number | null): StockInfo => {
   if (availableQuantity >= 5) {
     return {
       level: 'high',
-      label: `In Stock (${availableQuantity} cases)`,
+      label: `In Stock (${availableQuantity} ${unit})`,
       colorClass: 'text-green-600',
     };
   }
@@ -40,7 +46,7 @@ const getStockLevel = (availableQuantity: number | null): StockInfo => {
   if (availableQuantity >= 2) {
     return {
       level: 'medium',
-      label: `Low Stock (${availableQuantity} cases)`,
+      label: `Low Stock (${availableQuantity} ${unit})`,
       colorClass: 'text-yellow-600',
     };
   }

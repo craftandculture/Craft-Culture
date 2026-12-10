@@ -180,6 +180,8 @@ export const GET = async (request: NextRequest) => {
         owner: partnerFeed ? 'Craft & Culture' : r.owner,
         format: `${r.caseConfig}×${r.bottleSize ?? ''}`,
         caseConfig: r.caseConfig,
+        /* Added beside the old fields: a pack of one is sold by the bottle */
+        unit: r.caseConfig === 1 ? ('bottle' as const) : ('case' as const),
         bottleSize: r.bottleSize,
         status,
         availableCases: r.availableCases,

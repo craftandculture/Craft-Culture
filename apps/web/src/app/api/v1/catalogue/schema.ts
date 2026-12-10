@@ -28,6 +28,8 @@ export interface CatalogueResponseItem {
   owner: string | null;
   format: string;
   caseConfig: number;
+  /** "bottle" for a single-bottle pack (caseConfig 1), else "case" */
+  unit: 'case' | 'bottle';
   bottleSize: string | null;
   /** Sellable now, coming, or neither */
   status: 'available' | 'in_transit' | 'unavailable';
