@@ -1,3 +1,9 @@
+## [2.1.238](https://github.com/craftandculture/Craft-Culture/compare/v2.1.237...v2.1.238) (2026-12-10)
+
+### Features
+
+* **tasks:** a shorter board whose overdue count is real work ([49ccf3a](https://github.com/craftandculture/Craft-Culture/commit/49ccf3afcde3613074e8ebe05389e9f3ae3a7f24))
+
 ## [2.1.237](https://github.com/craftandculture/Craft-Culture/compare/v2.1.236...v2.1.237) (2026-12-10)
 
 ### Features
