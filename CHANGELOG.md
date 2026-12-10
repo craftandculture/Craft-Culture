@@ -1,3 +1,9 @@
+## [2.1.233](https://github.com/craftandculture/Craft-Culture/compare/v2.1.232...v2.1.233) (2026-12-10)
+
+### Features
+
+* build Coterie Vaults order and pre-advice files (Vision EDI XML) ([2beaefd](https://github.com/craftandculture/Craft-Culture/commit/2beaefd4e7fdccc5196cc47bf3fb3052854c55ab))
+
 ## [2.1.232](https://github.com/craftandculture/Craft-Culture/compare/v2.1.231...v2.1.232) (2026-12-09)
 
 ### Bug Fixes
