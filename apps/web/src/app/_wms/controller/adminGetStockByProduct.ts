@@ -184,7 +184,7 @@ const adminGetStockByProduct = wmsOperatorProcedure
         sortOrder === 'desc'
           ? desc(
               sortBy === 'totalCases'
-                ? sql`SUM(${wmsStock.quantityCases})`
+                ? sql`SUM(${wmsStock.quantityCases} * COALESCE(${wmsStock.caseConfig}, 1))`
                 : sortBy === 'productName'
                   ? sql`MAX(${wmsStock.productName})`
                   : sortBy === 'vintage'
@@ -193,7 +193,7 @@ const adminGetStockByProduct = wmsOperatorProcedure
             )
           : asc(
               sortBy === 'totalCases'
-                ? sql`SUM(${wmsStock.quantityCases})`
+                ? sql`SUM(${wmsStock.quantityCases} * COALESCE(${wmsStock.caseConfig}, 1))`
                 : sortBy === 'productName'
                   ? sql`MAX(${wmsStock.productName})`
                   : sortBy === 'vintage'

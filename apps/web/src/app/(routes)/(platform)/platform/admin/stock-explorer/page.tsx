@@ -68,6 +68,9 @@ import WineColourBadge from '@/app/_wms/components/WineColourBadge';
 import useLabelOwner from '@/app/_wms/hooks/useLabelOwner';
 import usePrint from '@/app/_wms/hooks/usePrint';
 import PrinterProvider from '@/app/_wms/providers/PrinterProvider';
+import describeStockQuantity, {
+  QTY_HEADING,
+} from '@/app/_wms/utils/describeStockQuantity';
 import exportInboundToExcel from '@/app/_wms/utils/exportInboundToExcel';
 import type { InboundExportProduct } from '@/app/_wms/utils/exportInboundToExcel';
 import exportStockToExcel from '@/app/_wms/utils/exportStockToExcel';
@@ -94,6 +97,10 @@ type QuickFilter =
   | 'inbound';
 type CategoryFilter = 'Wine' | 'Spirits' | 'RTD';
 type RowDensity = 'compact' | 'normal' | 'relaxed';
+
+/** "btl" for a single-bottle row, "cs" for a case row */
+const unitOf = (caseConfig: number | null | undefined) =>
+  describeStockQuantity(0, caseConfig).unit;
 
 /** Compact money formatter for the KPI cards ($1.2M / $489K / $842) */
 const fmtMoney = (v: number) =>
@@ -513,6 +520,8 @@ interface ReservationHoldersProps {
   reservedCases: number;
   /** Stock row to hand an orphaned counter back to. */
   primaryStockId: string | null;
+  /** Bottles per case, so a single-bottle hold reads as bottles */
+  caseConfig: number | null;
 }
 
 /**
@@ -529,6 +538,7 @@ const ReservationHolders = ({
   stockIds,
   reservedCases,
   primaryStockId,
+  caseConfig,
 }: ReservationHoldersProps) => {
   const api = useTRPC();
   const queryClient = useQueryClient();
@@ -627,15 +637,14 @@ const ReservationHolders = ({
               <span className="text-text-primary">{reservation.clientName}</span>
             ) : null}
             <span className="text-text-muted">
-              {reservation.quantityCases} case
-              {reservation.quantityCases === 1 ? '' : 's'}
+              {describeStockQuantity(reservation.quantityCases, caseConfig).long}
             </span>
             <span className="text-text-muted uppercase">
               {reservation.orderType === 'zoho_draft' ? 'draft SO' : reservation.orderType}
             </span>
             <button
               type="button"
-              title={`Release ${reservation.quantityCases} case${reservation.quantityCases === 1 ? '' : 's'} held by ${reservation.orderNumber}`}
+              title={`Release ${describeStockQuantity(reservation.quantityCases, caseConfig).long} held by ${reservation.orderNumber}`}
               onClick={() =>
                 release(
                   reservation.stockId,
@@ -981,6 +990,7 @@ const ProductRow = ({
             className={`${tdClassRight} text-text-primary text-base font-bold`}
           >
             {product.totalCases}
+            <span className="text-text-muted ml-0.5 text-[10px] font-medium">{unitOf(product.caseConfig)}</span>
             {looseBottles > 0 && (
               <span className="ml-1 rounded bg-amber-100 px-1 py-px align-middle text-[10px] font-bold text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
                 +{looseBottles} loose
@@ -1001,6 +1011,7 @@ const ProductRow = ({
             >
               {product.availableCases}
             </span>
+            <span className="text-text-muted ml-0.5 text-[10px] font-medium">{unitOf(product.caseConfig)}</span>
           </td>
         )}
 
@@ -1010,6 +1021,7 @@ const ProductRow = ({
             {product.reservedCases > 0 ? (
               <span className="font-medium text-amber-600">
                 {product.reservedCases}
+                <span className="text-text-muted ml-0.5 text-[10px] font-medium">{unitOf(product.caseConfig)}</span>
               </span>
             ) : (
               <span className="text-text-muted">—</span>
@@ -1305,6 +1317,7 @@ const ProductRow = ({
                             </td>
                             <td className="text-text-primary px-3 py-2 text-right font-medium tabular-nums">
                               {loc.quantityCases}
+                              <span className="text-text-muted ml-0.5 text-[10px] font-medium">{unitOf(product.caseConfig)}</span>
                               {(loc.openBottles ?? 0) > 0 && (
                                 <span
                                   title="Loose bottles from an opened case"
@@ -1316,6 +1329,7 @@ const ProductRow = ({
                             </td>
                             <td className="text-text-primary px-3 py-2 text-right tabular-nums">
                               {loc.availableCases}
+                              <span className="text-text-muted ml-0.5 text-[10px] font-medium">{unitOf(product.caseConfig)}</span>
                             </td>
                             <td className="px-3 py-2">
                               <div className="bg-border-muted/40 h-2 w-full overflow-hidden rounded-full">
@@ -1525,7 +1539,8 @@ const ProductRow = ({
                                   />
                                   {packConfig !== (product.caseConfig ?? 0) && (
                                     <span className="text-text-muted text-xs font-medium">
-                                      {loc.quantityCases} cases stay &middot;
+                                      {describeStockQuantity(loc.quantityCases, product.caseConfig).long}{' '}
+                                      stay &middot;
                                       bottles{' '}
                                       <span className="line-through">
                                         {loc.quantityCases *
@@ -1839,6 +1854,7 @@ const ProductRow = ({
                   stockIds={product.locations.map((loc) => loc.stockId)}
                   reservedCases={product.reservedCases}
                   primaryStockId={product.locations[0]?.stockId ?? null}
+                  caseConfig={product.caseConfig}
                 />
               )}
 
@@ -2174,7 +2190,7 @@ const COLUMN_LABELS: Record<string, string> = {
   vintage: 'Vintage',
   size: 'Bottle Size',
   pack: 'Case Pack',
-  cases: 'Total Cases',
+  cases: 'Total Qty',
   available: 'Available',
   reserved: 'Reserved',
   importPrice: 'Import $/btl',
@@ -3199,11 +3215,15 @@ const StockExplorerPage = () => {
                   <IconPackage size={13} />
                 </div>
                 <div className="text-lg font-bold leading-tight">
-                  {overview.summary.totalCases.toLocaleString()}
+                  {(
+                    overview.summary.fullCases ?? overview.summary.totalCases
+                  ).toLocaleString()}
                 </div>
                 <div className="text-text-muted text-[11px]">Cases</div>
                 <div className="text-text-muted text-[10px]">
-                  {overview.summary.uniqueProducts} products
+                  {(overview.summary.singleBottles ?? 0) > 0
+                    ? `+${overview.summary.singleBottles?.toLocaleString()} single btl`
+                    : `${overview.summary.uniqueProducts} products`}
                 </div>
               </div>
 
@@ -3823,7 +3843,7 @@ const StockExplorerPage = () => {
                         onClick={() => handleSort('totalCases')}
                       >
                         <span className="flex items-center justify-end gap-1">
-                          {isInboundView ? 'Expected' : 'Cases'}{' '}
+                          {isInboundView ? 'Expected' : QTY_HEADING}{' '}
                           {renderSortIcon('totalCases')}
                         </span>
                       </th>

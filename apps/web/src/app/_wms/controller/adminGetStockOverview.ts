@@ -87,6 +87,9 @@ const adminGetStockOverview = wmsOperatorProcedure
       db
         .select({
           totalCases: sql<number>`COALESCE(SUM(${wmsStock.quantityCases}), 0)::int`,
+          /* A single-bottle row's "cases" are bottles, so they are counted apart */
+          fullCases: sql<number>`COALESCE(SUM(${wmsStock.quantityCases}) FILTER (WHERE ${wmsStock.caseConfig} IS DISTINCT FROM 1), 0)::int`,
+          singleBottles: sql<number>`COALESCE(SUM(${wmsStock.quantityCases}) FILTER (WHERE ${wmsStock.caseConfig} = 1), 0)::int`,
           totalBottles: sql<number>`COALESCE(SUM(${wmsStock.quantityCases} * ${wmsStock.caseConfig} + COALESCE(${wmsStock.openBottles}, 0)), 0)::int`,
           totalAvailable: sql<number>`COALESCE(SUM(${wmsStock.availableCases}), 0)::int`,
           totalReserved: sql<number>`COALESCE(SUM(${wmsStock.reservedCases}), 0)::int`,
@@ -268,6 +271,8 @@ const adminGetStockOverview = wmsOperatorProcedure
     return {
       summary: {
         totalCases: stockStats?.totalCases ?? 0,
+        fullCases: stockStats?.fullCases ?? 0,
+        singleBottles: stockStats?.singleBottles ?? 0,
         totalBottles: stockStats?.totalBottles ?? 0,
         availableCases: stockStats?.totalAvailable ?? 0,
         reservedCases: stockStats?.totalReserved ?? 0,
