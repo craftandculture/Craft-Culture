@@ -37,6 +37,7 @@ import LogisticsDocumentUpload from '@/app/_logistics/components/DocumentUpload'
 import LogUpdateSheet from '@/app/_logistics/components/LogUpdateSheet';
 import EditableField from '@/app/_logistics/components/shipment/EditableField';
 import InlineConfirm from '@/app/_logistics/components/shipment/InlineConfirm';
+import ShipmentOwners from '@/app/_logistics/components/shipment/ShipmentOwners';
 import SplitPackDialog from '@/app/_logistics/components/shipment/SplitPackDialog';
 import ShipmentReconciliation from '@/app/_logistics/components/ShipmentReconciliation';
 import ShipmentStatusBadge from '@/app/_logistics/components/ShipmentStatusBadge';
@@ -2380,6 +2381,27 @@ const ShipmentDetailPage = () => {
                         </div>
                       );
                     })()}
+
+                    {/* One invoice, several owners: each line names its own */}
+                    <ShipmentOwners
+                      shipmentId={shipmentId}
+                      shipmentPartner={
+                        shipment.partnerId
+                          ? { id: shipment.partnerId, name: shipment.partner?.businessName ?? 'Shipment owner' }
+                          : null
+                      }
+                      items={(shipment.items ?? []).map((item) => ({
+                        id: item.id,
+                        productName: item.productName,
+                        vintage: item.vintage ?? null,
+                        cases: item.cases,
+                        overrideOwnerId: item.overrideOwnerId ?? null,
+                        overrideOwnerName: item.overrideOwnerName ?? null,
+                        notForSale: item.notForSale ?? null,
+                      }))}
+                      partners={partnersList ?? []}
+                      onSaved={() => void refetch()}
+                    />
 
                     {/*
                       Shown for every shipment, not only the foreign ones.

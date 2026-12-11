@@ -5,6 +5,7 @@ import adminAddExportDocument from './controller/adminAddExportDocument';
 import adminAddGroupCostLine from './controller/adminAddGroupCostLine';
 import adminAddItem from './controller/adminAddItem';
 import adminAddShipmentCostLine from './controller/adminAddShipmentCostLine';
+import adminAssignItemsOwner from './controller/adminAssignItemsOwner';
 import adminAssignQuoteRequest from './controller/adminAssignQuoteRequest';
 import adminAutoAssignHsCodes from './controller/adminAutoAssignHsCodes';
 import adminAutoMatchLwins from './controller/adminAutoMatchLwins';
@@ -129,6 +130,7 @@ const adminRouter = createTRPCRouter({
   clearShipmentItems: adminClearShipmentItems,
   setShipmentFx: adminSetShipmentFx,
   updateItem: adminUpdateItem,
+  assignItemsOwner: adminAssignItemsOwner,
   removeItem: adminRemoveItem,
   splitItemPack: adminSplitItemPack,
   reorderItems: adminReorderItems,
