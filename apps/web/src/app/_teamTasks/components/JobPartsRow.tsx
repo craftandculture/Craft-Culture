@@ -1,5 +1,8 @@
 'use client';
 
+import { useState } from 'react';
+
+import DueChip from './DueChip';
 import DueMenu from './DueMenu';
 import GiveToMenu from './GiveToMenu';
 import TaskRow from './TaskRow';
@@ -23,9 +26,12 @@ interface JobPartsRowProps {
  * One job on a person's list, once, with their parts listed inside it
  *
  * A job with one part for this person is the plain row. With several, the
- * title shows once and each part is its own line to tick and date.
+ * title shows once and each part is its own line to tick and date. Parts
+ * sharing one date show it once in the heading, their own date and hand-over
+ * appearing on hover; a long job shows its first few and opens on request.
  */
 const JobPartsRow = ({ task, rows, board, actions, showMeta }: JobPartsRowProps) => {
+  const [expanded, setExpanded] = useState(false);
   const only = rows.length === 1 ? rows[0] : undefined;
   if (only) {
     return <TaskRow task={task} part={only.part} state={only.state} board={board} actions={actions} showMeta={showMeta} />;
@@ -39,9 +45,19 @@ const JobPartsRow = ({ task, rows, board, actions, showMeta }: JobPartsRowProps)
     showMeta && area,
     `${rows.length} parts for you`,
     task.parts.length > rows.length && `${done} of ${task.parts.length} done across the team`,
-    task.linkLabel,
+    // Ops-check jobs link to a list labelled with their own title
+    task.linkLabel !== task.title && task.linkLabel,
     task.repeat && `Repeats ${task.repeat}`,
   ].filter(Boolean);
+
+  // One date for every part: say it once, in the heading
+  const first = rows[0]!;
+  const shared =
+    rows.every((r) => r.part.due === first.part.due && r.state === first.state) && first.state !== 'blocked'
+      ? first
+      : undefined;
+  const LIMIT = 5;
+  const shown = expanded ? rows : rows.slice(0, LIMIT);
 
   return (
     <div className={`px-4 py-3 ${hold === 'hold' ? 'opacity-60' : ''}`}>
@@ -66,25 +82,51 @@ const JobPartsRow = ({ task, rows, board, actions, showMeta }: JobPartsRowProps)
         )}
         <p className="mt-0.5 text-[11px] text-text-muted">{meta.join(' · ')}</p>
       </button>
-      <ul className="mt-2 space-y-1.5">
-        {rows.map(({ part, state }) => (
-          <li key={part.id} className="flex items-start gap-2.5">
+      {shared && !onHold && (shared.part.due || task.urgent) && (
+        <div className="mt-1.5">
+          <DueChip due={shared.part.due} state={shared.state} showUndated={task.urgent} />
+        </div>
+      )}
+      <ul className="mt-2 divide-y divide-border-muted/60">
+        {shown.map(({ part, state }) => (
+          <li key={part.id} className="group relative flex items-start gap-2.5 py-1.5">
             <TickBox
               label={`Mark "${part.what}" done`}
               checked={false}
               disabled={state === 'blocked' || onHold || actions.busy}
               onChange={() => actions.onTick(part.id, true)}
             />
-            <p className={`min-w-0 flex-1 text-sm ${state === 'blocked' ? 'text-text-muted' : 'text-text-secondary'}`}>
-              {partLabel(task.title, part.what) ?? part.what}
-            </p>
-            {!onHold && state !== 'blocked' && (
-              <DueMenu partId={part.id} due={part.due} state={state} today={actions.today} urgent={task.urgent} />
-            )}
-            {!onHold && <GiveToMenu partId={part.id} ownerId={part.ownerId} board={board} />}
+            <div className="min-w-0 flex-1">
+              <p className={`text-sm leading-snug ${state === 'blocked' ? 'text-text-muted' : 'text-text-primary'}`}>
+                {partLabel(task.title, part.what) ?? part.what}
+              </p>
+              {!onHold && (
+                <div
+                  className={
+                    shared
+                      ? 'absolute right-0 top-1 hidden items-center gap-1 rounded-lg bg-surface-primary p-0.5 shadow-sm ring-1 ring-border-muted group-hover:flex focus-within:flex'
+                      : 'mt-1 flex items-center gap-1.5'
+                  }
+                >
+                  {state !== 'blocked' && (
+                    <DueMenu partId={part.id} due={part.due} state={state} today={actions.today} urgent={task.urgent} align={shared ? 'right' : 'left'} />
+                  )}
+                  <GiveToMenu partId={part.id} ownerId={part.ownerId} board={board} />
+                </div>
+              )}
+            </div>
           </li>
         ))}
       </ul>
+      {rows.length > LIMIT && (
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          className="mt-1 text-xs font-medium text-text-muted hover:text-text-primary"
+        >
+          {expanded ? 'Show fewer' : `Show all ${rows.length}`}
+        </button>
+      )}
     </div>
   );
 };
