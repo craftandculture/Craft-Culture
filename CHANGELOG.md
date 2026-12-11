@@ -1,3 +1,9 @@
+## [2.1.241](https://github.com/craftandculture/Craft-Culture/compare/v2.1.240...v2.1.241) (2026-12-11)
+
+### Bug Fixes
+
+* Tell every owner on a shipment when their lines land, not only the shipment's partner ([6d4ae44](https://github.com/craftandculture/Craft-Culture/commit/6d4ae44e4335058c2583dcd6965bd26c662c2132))
+
 ## [2.1.240](https://github.com/craftandculture/Craft-Culture/compare/v2.1.239...v2.1.240) (2026-12-11)
 
 ### Bug Fixes
