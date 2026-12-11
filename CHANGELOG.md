@@ -1,3 +1,9 @@
+## [2.1.242](https://github.com/craftandculture/Craft-Culture/compare/v2.1.241...v2.1.242) (2026-12-11)
+
+### Features
+
+* One shipment per invoice with owners split by line ([2926563](https://github.com/craftandculture/Craft-Culture/commit/292656301c8401c1c386cdd94401ccc03e41fa0c))
+
 ## [2.1.241](https://github.com/craftandculture/Craft-Culture/compare/v2.1.240...v2.1.241) (2026-12-11)
 
 ### Bug Fixes
