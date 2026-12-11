@@ -1,3 +1,9 @@
+## [2.1.240](https://github.com/craftandculture/Craft-Culture/compare/v2.1.239...v2.1.240) (2026-12-11)
+
+### Bug Fixes
+
+* reading a supplier's Excel invoice on a shipment works again instead of failing with "schema too complex" ([d472e7a](https://github.com/craftandculture/Craft-Culture/commit/d472e7a2e1150b903c31e1794e200b39e3c3d0ab))
+
 ## [2.1.239](https://github.com/craftandculture/Craft-Culture/compare/v2.1.238...v2.1.239) (2026-12-11)
 
 ### Bug Fixes
