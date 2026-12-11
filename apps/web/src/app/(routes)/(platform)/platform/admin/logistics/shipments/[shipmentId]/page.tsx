@@ -3676,7 +3676,7 @@ const ShipmentDetailPage = () => {
                           />
                         </div>
                         <div className="space-y-1">
-                          <label className="text-xs font-medium text-text-muted">Owner (override)</label>
+                          <label className="text-xs font-medium text-text-muted">Owner</label>
                           <select
                             value={sheetForm.overrideOwnerId ?? ''}
                             onChange={(e) => {
