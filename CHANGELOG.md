@@ -1,3 +1,9 @@
+## [2.1.239](https://github.com/craftandculture/Craft-Culture/compare/v2.1.238...v2.1.239) (2026-12-11)
+
+### Bug Fixes
+
+* **tasks:** a job's parts read as a list, not a column of single words ([3d3b52a](https://github.com/craftandculture/Craft-Culture/commit/3d3b52aa7049ca46ddbc590deaa09b1743011854))
+
 ## [2.1.238](https://github.com/craftandculture/Craft-Culture/compare/v2.1.237...v2.1.238) (2026-12-10)
 
 ### Features
