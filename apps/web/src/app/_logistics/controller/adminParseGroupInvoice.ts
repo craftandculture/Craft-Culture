@@ -96,6 +96,8 @@ const adminParseGroupInvoice = adminProcedure
       if (fileType.startsWith('image/')) {
         const result = await generateObject({
           model: anthropic('claude-sonnet-4-6'),
+          // Strict output rejects this schema as too complex; a plain JSON tool does not
+          providerOptions: { anthropic: { structuredOutputMode: 'jsonTool' } },
           schema: parsedInvoiceSchema,
           system,
           messages: [
@@ -113,6 +115,8 @@ const adminParseGroupInvoice = adminProcedure
         const pdfData = await pdfParse(Buffer.from(file, 'base64'));
         const result = await generateObject({
           model: anthropic('claude-sonnet-4-6'),
+          // Strict output rejects this schema as too complex; a plain JSON tool does not
+          providerOptions: { anthropic: { structuredOutputMode: 'jsonTool' } },
           schema: parsedInvoiceSchema,
           system,
           prompt: `${prompt}\n\nINVOICE TEXT:\n${pdfData.text}`,

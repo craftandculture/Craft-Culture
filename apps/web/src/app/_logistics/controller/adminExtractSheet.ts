@@ -199,6 +199,8 @@ const adminExtractSheet = adminProcedure
 
     const { object: map } = await generateObject({
       model: anthropic('claude-sonnet-4-6'),
+      // Strict output rejects this schema as too complex; a plain JSON tool does not
+      providerOptions: { anthropic: { structuredOutputMode: 'jsonTool' } },
       schema: columnMapSchema,
       maxOutputTokens: 2048,
       system:

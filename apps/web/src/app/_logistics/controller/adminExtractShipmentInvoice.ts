@@ -141,6 +141,8 @@ const adminExtractShipmentInvoice = adminProcedure
       if ((mimeType ?? '').startsWith('image/')) {
         const result = await generateObject({
           model: anthropic('claude-sonnet-4-6'),
+          // Strict output rejects this schema as too complex; a plain JSON tool does not
+          providerOptions: { anthropic: { structuredOutputMode: 'jsonTool' } },
           schema: extractedSchema,
           system,
           messages: [
@@ -167,6 +169,8 @@ const adminExtractShipmentInvoice = adminProcedure
       if (text.trim().length >= 500) {
         const result = await generateObject({
           model: anthropic('claude-sonnet-4-6'),
+          // Strict output rejects this schema as too complex; a plain JSON tool does not
+          providerOptions: { anthropic: { structuredOutputMode: 'jsonTool' } },
           schema: extractedSchema,
           system,
           prompt: `${instruction}\n\nINVOICE:\n${text}`,
@@ -175,6 +179,8 @@ const adminExtractShipmentInvoice = adminProcedure
       }
       const result = await generateObject({
         model: anthropic('claude-sonnet-4-6'),
+        // Strict output rejects this schema as too complex; a plain JSON tool does not
+        providerOptions: { anthropic: { structuredOutputMode: 'jsonTool' } },
         schema: extractedSchema,
         system,
         messages: [
