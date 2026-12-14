@@ -24,6 +24,7 @@ import ShipmentTypeBadge from '../ShipmentTypeBadge';
 import BondPanel from './BondPanel';
 import ClientPicker, { type ClientValue } from './ClientPicker';
 import ExportInvoiceSelect from './ExportInvoiceSelect';
+import ExportJobHistory from './ExportJobHistory';
 import {
   card,
   dayLabel,
@@ -599,25 +600,14 @@ const JobView = ({ job }: { job: Job }) => {
                 ))}
               </ul>
             )}
-          </section>
-
-          {/* History */}
-          <section className={`${card} space-y-2 p-5`}>
-            <p className={sectionHeading}>History</p>
-            <ul className="space-y-1.5">
-              {job.history.map((h) => (
-                <li key={h.id} className="flex justify-between gap-3 text-sm">
-                  <span className="text-text-primary">{h.notes ?? h.action}</span>
-                  <span className="shrink-0 text-xs text-text-muted">{dayLabel(new Date(h.createdAt).toISOString())}</span>
-                </li>
-              ))}
-            </ul>
             {invoiceTotals([{ value: job.invoiceValue, currency: job.invoiceCurrency }, ...job.additionalInvoices]) ? (
-              <p className="pt-1 text-xs text-text-muted">
+              <p className="border-t border-border-muted pt-2 text-xs text-text-muted">
                 Invoice value {invoiceTotals([{ value: job.invoiceValue, currency: job.invoiceCurrency }, ...job.additionalInvoices])}
               </p>
             ) : null}
           </section>
+
+          <ExportJobHistory history={job.history} today={job.today} />
         </div>
       </div>
     </div>

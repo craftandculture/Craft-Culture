@@ -11,6 +11,7 @@ import {
   logisticsMovementBonds,
   logisticsShipmentActivityLogs,
   logisticsShipments,
+  users,
 } from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
@@ -63,11 +64,13 @@ const adminGetExportJob = adminProcedure
           notes: logisticsShipmentActivityLogs.notes,
           action: logisticsShipmentActivityLogs.action,
           createdAt: logisticsShipmentActivityLogs.createdAt,
+          userName: users.name,
         })
         .from(logisticsShipmentActivityLogs)
+        .leftJoin(users, eq(users.id, logisticsShipmentActivityLogs.userId))
         .where(eq(logisticsShipmentActivityLogs.shipmentId, shipmentId))
         .orderBy(desc(logisticsShipmentActivityLogs.createdAt))
-        .limit(30),
+        .limit(100),
       linkedIds.length > 0
         ? db
             .select({
