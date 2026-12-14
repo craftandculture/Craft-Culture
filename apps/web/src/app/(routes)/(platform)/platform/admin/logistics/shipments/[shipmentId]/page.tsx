@@ -1016,7 +1016,7 @@ const ShipmentDetailPage = () => {
                 <IconChevronRight className="size-4" />
                 <span className="text-text-primary">{shipment.shipmentNumber}</span>
               </nav>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <div className="flex items-center gap-3">
                 {isEditingName ? (
                   <form
                     className="flex items-center gap-2"
@@ -1068,7 +1068,7 @@ const ShipmentDetailPage = () => {
                       setIsEditingName(true);
                     }}
                   >
-                    <h1 className="text-xl font-semibold tracking-tight text-text-primary sm:text-2xl">
+                    <h1 className="min-w-0 text-xl font-semibold tracking-tight text-text-primary sm:text-2xl">
                       {/* Supplier references arrive in capitals; read them as a name */}
                       {displayCase(shipment.name) || shipment.shipmentNumber}
                     </h1>
@@ -1089,21 +1089,21 @@ const ShipmentDetailPage = () => {
                   </>
                 )}
                 <ShipmentTypeBadge type={shipment.type} />
-                <span>·</span>
-                <span>
+                <span className="whitespace-nowrap">
+                  <span aria-hidden>· </span>
                   {shipment.originCity || shipment.originCountry || 'Origin'} →{' '}
                   {shipment.destinationCity || shipment.destinationWarehouse || 'Destination'}
                 </span>
                 {shipment.jobNumber && shipment.jobKind === 'export' && (
-                  <>
-                    <span>·</span>
+                  <span className="whitespace-nowrap">
+                    <span aria-hidden>· </span>
                     <Link
                       href={`/platform/admin/logistics/exports/${shipmentId}`}
                       className="font-medium text-text-primary hover:underline"
                     >
                       Export job <span className="font-mono">{shipment.jobNumber}</span> →
                     </Link>
-                  </>
+                  </span>
                 )}
               </div>
             </div>
