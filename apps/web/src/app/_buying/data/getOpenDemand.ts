@@ -29,12 +29,14 @@ export interface DemandRow {
 }
 
 /**
- * Everything open that is waiting for wine we have not got
+ * Open orders waiting for wine we have not got, offered as links when a
+ * purchase line is the same wine (never shown as a list of its own: Kevin,
+ * 14 Dec 2026, most open orders are already being supplied another way)
  *
- * - Private client: PCO lines still pending stock (not reserved, not yet with
- *   the distributor) that stock on our shelves cannot cover.
+ * - Private client: PCO lines still pending stock, not supplied by the partner,
+ *   that stock on our shelves or inbound cannot cover.
  * - Pre-order: Zoho sales order lines with nothing reserved or picked, that
- *   stock on our shelves cannot cover.
+ *   stock on our shelves or inbound cannot cover.
  * - Replenish: the reorder watch's "to source" lines (nobody holds the wine).
  *
  * Each row also says how many bottles open purchases already cover, so the
@@ -66,7 +68,8 @@ const getOpenDemand = async () => {
       JOIN private_client_orders o ON o.id = i.order_id
       LEFT JOIN partners d ON d.id = o.distributor_id
       WHERE o.status NOT IN ('draft', 'cancelled', 'delivered', 'with_distributor', 'out_for_delivery', 'stock_in_transit')
-        AND i.stock_status IN ('pending', 'confirmed', 'in_transit_to_cc')
+        AND i.stock_status IN ('pending', 'confirmed')
+        AND i.source NOT IN ('partner_local', 'partner_airfreight')
         AND i.lwin IS NOT NULL
         AND NOT EXISTS (
           SELECT 1 FROM wms_stock_reservations r
@@ -91,6 +94,8 @@ const getOpenDemand = async () => {
       FROM zoho_sales_order_items i
       JOIN zoho_sales_orders o ON o.id = i.sales_order_id
       WHERE o.status IN ('synced', 'approved')
+        -- An order raised from a PCO is the same demand as the PCO, counted there
+        AND o.private_client_order_id IS NULL
         AND COALESCE(i.quantity_picked, 0) = 0
         AND COALESCE(i.lwin18, i.sku) IS NOT NULL
         AND NOT EXISTS (
@@ -122,8 +127,18 @@ const getOpenDemand = async () => {
     WHERE s.available_cases > 0 AND NOT s.not_for_sale AND COALESCE(loc.location_type::text, '') <> 'consignment'
     GROUP BY s.lwin18
   `;
+  /* Wine already on an inbound shipment is coming, so it is supply too */
+  const inbound = await client<{ lwin18: string; bottles: number }[]>`
+    SELECT si.lwin AS lwin18, SUM(COALESCE(NULLIF(si.total_bottles, 0), si.cases * GREATEST(COALESCE(si.bottles_per_case, 1), 1)))::int AS bottles
+    FROM logistics_shipment_items si
+    JOIN logistics_shipments sh ON sh.id = si.shipment_id
+    WHERE sh.type = 'inbound'
+      AND sh.status IN ('draft', 'booked', 'picked_up', 'in_transit', 'arrived_port', 'customs_clearance', 'cleared', 'at_warehouse')
+      AND si.lwin IS NOT NULL
+    GROUP BY si.lwin
+  `;
   const free = new Map<string, number>();
-  for (const row of onShelf) {
+  for (const row of [...onShelf, ...inbound]) {
     const key = wineKeyOf(row.lwin18);
     if (key) free.set(key, (free.get(key) ?? 0) + row.bottles);
   }

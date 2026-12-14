@@ -8,7 +8,6 @@ import {
   IconPlane,
   IconShoppingCart,
   IconTag,
-  IconTruckDelivery,
 } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -24,11 +23,9 @@ import statusTone from './statusTone';
 import ZohoTick from './ZohoTick';
 import type { LoadedPurchase } from '../data/loadPurchases';
 import describeAllocation from '../utils/describeAllocation';
-import purposes from '../utils/purposes';
-import type { Purpose } from '../utils/purposes';
 import wineKeyOf from '../utils/wineKeyOf';
 
-type Focus = '' | 'needs' | 'bought' | 'shipping' | 'at_coterie' | 'overdue' | 'moves' | 'tobuy';
+type Focus = '' | 'needs' | 'bought' | 'shipping' | 'at_coterie' | 'overdue' | 'moves';
 
 const card = 'rounded-xl border border-border-muted bg-surface-primary shadow-sm';
 const pill = 'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset';
@@ -66,8 +63,8 @@ const Summary = ({ purchase }: { purchase: LoadedPurchase }) => {
  * Buying: what we bought, why, and where it is (Kevin, 14 Dec 2026)
  *
  * Exception-first: counts that filter, the lines that need a decision, the
- * warehouse moves to do, then one card per purchase on the way and the
- * orders still waiting for wine nobody has bought.
+ * warehouse moves to do, then one card per purchase on the way. Open orders
+ * appear only as links on a purchase line of the same wine.
  */
 const BuyingClient = () => {
   const api = useTRPC();
@@ -100,11 +97,10 @@ const BuyingClient = () => {
     { key: 'at_coterie', label: 'At Coterie', sub: 'In UK bond', n: counts.atCoterie, icon: IconBuildingWarehouse, tone: 'border-violet-100 from-violet-50/50 dark:border-violet-900/50 dark:from-violet-500/10', value: 'text-violet-600' },
     { key: 'overdue', label: 'Overdue', sub: 'Past expected date', n: counts.overdue, icon: IconCalendarDue, tone: 'border-amber-100 from-amber-50/50 dark:border-amber-900/50 dark:from-amber-500/10', value: 'text-amber-600' },
     { key: 'moves', label: 'Landed, to action', sub: 'Warehouse moves', n: counts.toAction, icon: IconChecklist, tone: 'border-emerald-100 from-emerald-50/50 dark:border-emerald-900/50 dark:from-emerald-500/10', value: 'text-emerald-600' },
-    { key: 'tobuy', label: 'To buy', sub: 'Orders with nothing bought', n: counts.toBuy, icon: IconTruckDelivery, tone: 'border-orange-100 from-orange-50/50 dark:border-orange-900/50 dark:from-orange-500/10', value: 'text-orange-600' },
   ];
 
   const shown = live.filter((p) =>
-    !focus || focus === 'needs' || focus === 'moves' || focus === 'tobuy'
+    !focus || focus === 'needs' || focus === 'moves'
       ? true
       : focus === 'overdue'
         ? p.overdue
@@ -121,7 +117,7 @@ const BuyingClient = () => {
     <div className="space-y-5">
       <InvoiceDrop />
 
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
         {tiles.map((tile) => {
           const Icon = tile.icon;
           const active = focus === tile.key;
@@ -191,7 +187,7 @@ const BuyingClient = () => {
         </section>
       )}
 
-      {focus !== 'tobuy' && focus !== 'moves' && focus !== 'needs' && (
+      {focus !== 'moves' && focus !== 'needs' && (
         <section className="space-y-2">
           <h2 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">On the way · {shown.length}</h2>
           {shown.length === 0 && <p className={`${card} p-4 text-sm text-text-muted`}>Nothing here. Drop a supplier invoice above to start.</p>}
@@ -239,29 +235,6 @@ const BuyingClient = () => {
               )}
             </div>
           ))}
-        </section>
-      )}
-
-      {(!focus || focus === 'tobuy') && toBuy.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">To buy: waiting, nothing bought · {toBuy.length}</h2>
-          <div className={`${card} divide-y divide-border-muted`}>
-            {(focus === 'tobuy' ? toBuy : toBuy.slice(0, 12)).map((d) => (
-              <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm">
-                <span className="min-w-0">
-                  <span className={`${pill} mr-2 ${purposeTone[d.purpose] ?? ''}`}>{purposes[d.purpose as Purpose].label}</span>
-                  <span className="font-medium">{d.wine}</span>
-                  <span className="text-text-muted"> · {[d.pcoNumber ?? d.soNumber, d.clientName ?? d.distributorName].filter(Boolean).join(' · ')}</span>
-                </span>
-                <span className="tabular-nums text-text-muted">{d.bottles - d.covered} btl{d.covered ? ` (${d.covered} bought)` : ''}</span>
-              </div>
-            ))}
-            {focus !== 'tobuy' && toBuy.length > 12 && (
-              <button type="button" onClick={() => setFocus('tobuy')} className="w-full px-4 py-2 text-left text-xs font-medium underline underline-offset-2">
-                Show all {toBuy.length}
-              </button>
-            )}
-          </div>
         </section>
       )}
 
