@@ -46,6 +46,7 @@ import ShipmentTracker from '@/app/_logistics/components/ShipmentTracker';
 import ShipmentTypeBadge from '@/app/_logistics/components/ShipmentTypeBadge';
 import SignaturePad from '@/app/_logistics/components/SignaturePad';
 import buildShipmentItemsCsv from '@/app/_logistics/utils/buildShipmentItemsCsv';
+import displayCase from '@/app/_logistics/utils/displayCase';
 import findBilledBottleGaps from '@/app/_logistics/utils/findBilledBottleGaps';
 import groupSameWineOrder from '@/app/_logistics/utils/groupSameWineOrder';
 import isValidHsCode from '@/app/_logistics/utils/isValidHsCode';
@@ -990,9 +991,9 @@ const ShipmentDetailPage = () => {
     <div className="container mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-center gap-4">
-            <div>
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="flex min-w-0 flex-1 items-center gap-4">
+            <div className="min-w-0">
               {/* The house breadcrumb; the title below stays click-to-rename */}
               <nav
                 aria-label="Breadcrumb"
@@ -1015,7 +1016,7 @@ const ShipmentDetailPage = () => {
                 <IconChevronRight className="size-4" />
                 <span className="text-text-primary">{shipment.shipmentNumber}</span>
               </nav>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {isEditingName ? (
                   <form
                     className="flex items-center gap-2"
@@ -1061,14 +1062,15 @@ const ShipmentDetailPage = () => {
                   </form>
                 ) : (
                   <button
-                    className="flex items-center gap-2"
+                    className="flex min-w-0 items-center gap-2 text-left"
                     onClick={() => {
                       setEditedName(shipment.name ?? '');
                       setIsEditingName(true);
                     }}
                   >
-                    <h1 className="text-2xl font-semibold tracking-tight text-text-primary">
-                      {shipment.name || shipment.shipmentNumber}
+                    <h1 className="text-xl font-semibold tracking-tight text-text-primary sm:text-2xl">
+                      {/* Supplier references arrive in capitals; read them as a name */}
+                      {displayCase(shipment.name) || shipment.shipmentNumber}
                     </h1>
                     <Icon
                       icon={IconPencil}
@@ -1079,10 +1081,10 @@ const ShipmentDetailPage = () => {
                 )}
                 <ShipmentStatusBadge status={shipment.status} />
               </div>
-              <div className="flex items-center gap-2 text-sm text-text-muted">
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-muted">
                 {shipment.name && (
                   <>
-                    <span className="font-mono">{shipment.shipmentNumber}</span>
+                    <span className="whitespace-nowrap font-mono">{shipment.shipmentNumber}</span>
                     <span>·</span>
                   </>
                 )}
@@ -1106,7 +1108,7 @@ const ShipmentDetailPage = () => {
               </div>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
             {nextStep && (
               <Link
                 href={nextStep.href}
@@ -2013,6 +2015,9 @@ const ShipmentDetailPage = () => {
             label: field.label,
             count: items.filter((i) => !field.has(i)).length,
           })).filter((entry) => entry.count > 0);
+          // Nothing left to map, code or describe, and no shortcut on offer
+          const itemsReady =
+            mappedCount === totalItems && allHsSet && detailedCount === totalItems && twinnable.length === 0;
 
           const totalCases = items.reduce((sum, i) => sum + (i.cases ?? 0), 0);
           const totalBottles = items.reduce((sum, i) => sum + (i.totalBottles ?? 0), 0);
@@ -2148,7 +2153,26 @@ const ShipmentDetailPage = () => {
               {/* Progress Bars */}
               {totalItems > 0 && (
                 <Card>
-                  <CardContent className="px-6 py-4 space-y-3">
+                  <CardContent className="space-y-3 px-6 py-4">
+                    {/*
+                      Three full green bars said "done" in a third of the
+                      screen. Once every line is mapped, coded and described,
+                      one line says it; the bars come back when anything is
+                      missing, with the buttons that fix it.
+                    */}
+                    {itemsReady ? (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-text-primary">
+                          <Icon icon={IconCheck} size="sm" className="text-emerald-600" />
+                          Ready for customs and stock
+                        </span>
+                        <span className="text-xs text-text-muted">
+                          LWIN {mappedCount}/{totalItems} · HS codes {hsCount}/{totalItems} · Product details{' '}
+                          {detailedCount}/{totalItems}
+                        </span>
+                      </div>
+                    ) : (
+                    <>
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <Typography variant="bodyXs" className="font-medium">LWIN Mapping</Typography>
@@ -2311,6 +2335,8 @@ const ShipmentDetailPage = () => {
                         </Typography>
                       ) : null}
                     </div>
+                    </>
+                    )}
 
                     {/*
                       A supplier invoice is settled at one rate, so it converts
