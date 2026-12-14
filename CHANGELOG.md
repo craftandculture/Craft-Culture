@@ -1,3 +1,9 @@
+## [2.1.245](https://github.com/craftandculture/Craft-Culture/compare/v2.1.244...v2.1.245) (2026-12-14)
+
+### Bug Fixes
+
+* **logistics:** Invoice reading no longer fails on one odd value ([dbe3c9f](https://github.com/craftandculture/Craft-Culture/commit/dbe3c9f2506e5d67d4abe2eb49d24a4e9a43da66))
+
 ## [2.1.244](https://github.com/craftandculture/Craft-Culture/compare/v2.1.243...v2.1.244) (2026-12-14)
 
 ### Features
