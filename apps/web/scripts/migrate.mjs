@@ -3235,6 +3235,8 @@ const runMigrations = async () => {
     // One shipment can carry several Zoho invoices and several export invoices
     await client.unsafe(`ALTER TABLE "logistics_jobs" ADD COLUMN IF NOT EXISTS "additional_invoices" jsonb NOT NULL DEFAULT '[]'::jsonb`);
     await client.unsafe(`ALTER TABLE "logistics_jobs" ADD COLUMN IF NOT EXISTS "additional_export_invoice_ids" uuid[] NOT NULL DEFAULT '{}'::uuid[]`);
+    // The day each stage happened, as staff record it ({ shipped: '2026-12-11' }); clicks are logged separately
+    await client.unsafe(`ALTER TABLE "logistics_jobs" ADD COLUMN IF NOT EXISTS "stage_dates" jsonb NOT NULL DEFAULT '{}'::jsonb`);
     await client.unsafe(`
       CREATE TABLE IF NOT EXISTS "logistics_movement_bonds" (
         "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -147,6 +147,16 @@ const JobView = ({ job }: { job: Job }) => {
   const setStage = (stage: ExportStage) =>
     update.mutate({ shipmentId: job.shipmentId, stage }, { onSuccess: () => toast.success(`Moved to ${stageLabel(stage)}`) });
 
+  // A stage's day, corrected by hand; only whole, plausible dates are sent while typing
+  const setStageDate = (stage: ExportStage, value: string) => {
+    if (value === (job.stageDates[stage] ?? '')) return;
+    if (value && !(/^\d{4}-\d{2}-\d{2}$/.test(value) && Number(value.slice(0, 4)) >= 2020)) return;
+    update.mutate(
+      { shipmentId: job.shipmentId, stageDate: { stage, date: value || null } },
+      { onSuccess: () => toast.success(value ? `${stageLabel(stage)} dated ${dayLabel(value)}` : `${stageLabel(stage)} date cleared`) },
+    );
+  };
+
   const saveDetails = () => {
     if (!client.clientName.trim() || !originCity.trim() || !destinationCity.trim()) {
       toast.error('Client, origin and destination are required');
@@ -250,8 +260,9 @@ const JobView = ({ job }: { job: Job }) => {
         {EXPORT_STAGES.map((s, i) => {
           const done = i < stageIndex;
           const current = i === stageIndex;
+          const day = job.stageDates[s.key];
           return (
-            <li key={s.key}>
+            <li key={s.key} className="flex flex-col">
               <button
                 type="button"
                 onClick={() => !current && setStage(s.key)}
@@ -277,6 +288,22 @@ const JobView = ({ job }: { job: Job }) => {
                 </span>
                 <span className="truncate">{s.label}</span>
               </button>
+              {done || current ? (
+                <label className="mt-0.5 flex items-center gap-1 px-3 pb-1 text-xs text-text-muted">
+                  <span className="sr-only">{s.label} date</span>
+                  <input
+                    // Re-mount when the saved day changes, so the field shows it
+                    key={day ?? 'none'}
+                    type="date"
+                    defaultValue={day ?? ''}
+                    max={job.today}
+                    disabled={update.isPending}
+                    onChange={(e) => setStageDate(s.key, e.target.value)}
+                    className="w-full cursor-pointer rounded-md bg-transparent px-1 py-0.5 text-xs text-text-muted hover:bg-surface-secondary focus:text-text-primary focus:outline-none"
+                    title={`When ${s.label.toLowerCase()} happened; click to change`}
+                  />
+                </label>
+              ) : null}
             </li>
           );
         })}

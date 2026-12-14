@@ -15,7 +15,7 @@ import {
 import { adminProcedure } from '@/lib/trpc/procedures';
 
 import { bondStatus } from '../utils/bondStatus';
-import { exportModeOf } from '../utils/exportStages';
+import { EXPORT_STAGES, exportModeOf } from '../utils/exportStages';
 
 /**
  * One export job: its details, documents, bond and history
@@ -82,6 +82,26 @@ const adminGetExportJob = adminProcedure
         : Promise.resolve([]),
     ]);
 
+    /*
+      The day each reached stage happened. Jobs from before the dates were kept
+      fall back to the shipment's own dates, then to when the stage was last
+      clicked into, so the strip is never blank.
+    */
+    const stageIndex = EXPORT_STAGES.findIndex((s) => s.key === job.stage);
+    const stageDates: Record<string, string> = {};
+    EXPORT_STAGES.forEach((s, i) => {
+      if (i > stageIndex) return;
+      const stored = job.stageDates?.[s.key];
+      const clickedInto = history.find((h) => h.action === 'status_changed' && h.notes?.endsWith(`→ ${s.label}`));
+      const fallback =
+        (s.key === 'booking_received' && job.createdAt) ||
+        (s.key === 'shipped' && shipment.atd) ||
+        (s.key === 'docs_sent' && shipment.deliveredAt) ||
+        clickedInto?.createdAt;
+      const day = stored ?? (fallback ? dubaiToday(fallback) : null);
+      if (day) stageDates[s.key] = day;
+    });
+
     const linkedInvoices = linkedIds.flatMap((id) => linkedRows.filter((r) => r.id === id));
 
     const documents = documentRows.map((d) => ({ ...d, fromExportInvoice: false }));
@@ -104,6 +124,7 @@ const adminGetExportJob = adminProcedure
       shipmentType: shipment.type,
       jobNumber: job.jobNumber,
       stage: job.stage,
+      stageDates,
       mode: exportModeOf(shipment.transportMode, job.bondedTransfer),
       clientName: job.clientName,
       zohoCustomerId: job.zohoCustomerId,

@@ -46,6 +46,8 @@ export const updateExportJobSchema = z.object({
   mode: z.enum(EXPORT_MODE_KEYS).optional(),
   shipmentType: z.enum(['outbound', 'mainland_transfer']).optional(),
   stage: z.enum(EXPORT_STAGE_KEYS).optional(),
+  /** The day one stage happened; null clears it */
+  stageDate: z.object({ stage: z.enum(EXPORT_STAGE_KEYS), date: isoDate.nullable() }).optional(),
   carrierName: optionalText(120),
   awbNumber: optionalText(80),
   blNumber: optionalText(80),

@@ -3338,6 +3338,12 @@ export const logisticsJobs = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::uuid[]`),
+    /**
+     * The day each stage happened, YYYY-MM-DD by stage key. Set to today when
+     * the job moves on, and editable, because the team often catches the
+     * strip up after the fact.
+     */
+    stageDates: jsonb('stage_dates').$type<Record<string, string>>().notNull().default({}),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps,
   },

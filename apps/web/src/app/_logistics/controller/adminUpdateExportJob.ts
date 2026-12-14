@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 
+import dubaiToday from '@/app/_teamTasks/utils/dubaiToday';
 import db from '@/database/client';
 import {
   logisticsJobs,
@@ -15,12 +16,23 @@ import queueLogisticsSlack from '../notifications/queueLogisticsSlack';
 import { updateExportJobSchema } from '../schemas/exportJobSchemas';
 import { EXPORT_MODES, EXPORT_STAGES, stageLabel } from '../utils/exportStages';
 
+/** A stage's day as a moment: midday in Dubai, so it reads as that day anywhere */
+const dayAsMoment = (day: string) => new Date(`${day}T08:00:00Z`);
+
+const dayLabel = (day: string) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
 /**
  * Edit an export job, or move it to another stage
  *
  * A stage change also sets the shipment's status to the matching one, so the
  * shipments list and dashboard agree with the job. Switching a job to a bonded
  * transfer gives it a movement bond; switching away keeps the bond's record.
+ *
+ * Each stage keeps the day it happened. Moving on dates the new stage (and
+ * any skipped ones) today; moving back clears the dates of the stages undone.
+ * A day can be corrected with `stageDate`; the shipped and docs-sent days
+ * also set the shipment's departure and delivery dates.
  *
  * @example
  *   await trpcClient.logistics.admin.exports.update.mutate({ shipmentId, stage: 'shipped' });
@@ -50,6 +62,26 @@ const adminUpdateExportJob = adminProcedure
     const stage = input.stage ? EXPORT_STAGES.find((s) => s.key === input.stage)! : null;
     const stageChanged = stage && stage.key !== current.job.stage;
 
+    const today = dubaiToday();
+    const before = current.job.stageDates ?? {};
+    const stageDates: Record<string, string> = { ...before };
+    if (stageChanged) {
+      const target = EXPORT_STAGES.findIndex((s) => s.key === stage.key);
+      EXPORT_STAGES.forEach((s, i) => {
+        if (i > target) delete stageDates[s.key];
+        else if (!stageDates[s.key])
+          stageDates[s.key] = s.key === 'booking_received' ? dubaiToday(current.job.createdAt) : today;
+      });
+    }
+    const dateEdit = input.stageDate;
+    if (dateEdit) {
+      if (dateEdit.date) stageDates[dateEdit.stage] = dateEdit.date;
+      else delete stageDates[dateEdit.stage];
+    }
+    const datesChanged = JSON.stringify(stageDates) !== JSON.stringify(before);
+    const dayChanged = (key: string) => (stageDates[key] ?? null) !== (before[key] ?? null);
+    const editedDay = dateEdit && dayChanged(dateEdit.stage) ? dateEdit : null;
+
     await db.transaction(async (tx) => {
       await tx
         .update(logisticsJobs)
@@ -66,6 +98,7 @@ const adminUpdateExportJob = adminProcedure
           }),
           ...(mode && { bondedTransfer: mode.bonded }),
           ...(stage && { stage: stage.key }),
+          ...(datesChanged && { stageDates }),
         })
         .where(eq(logisticsJobs.shipmentId, shipmentId));
 
@@ -85,8 +118,12 @@ const adminUpdateExportJob = adminProcedure
           ...(mode && { transportMode: mode.transportMode }),
           ...(input.shipmentType && { type: input.shipmentType }),
           ...(stageChanged && { status: stage.status }),
-          ...(stageChanged && stage.key === 'shipped' && { atd: new Date() }),
-          ...(stageChanged && stage.key === 'docs_sent' && { deliveredAt: new Date() }),
+          ...(dayChanged('shipped') &&
+            stageDates.shipped && { atd: dayAsMoment(stageDates.shipped) }),
+          ...(editedDay?.stage === 'shipped' && !editedDay.date && { atd: null }),
+          ...(dayChanged('docs_sent') &&
+            stageDates.docs_sent && { deliveredAt: dayAsMoment(stageDates.docs_sent) }),
+          ...(editedDay?.stage === 'docs_sent' && !editedDay.date && { deliveredAt: null }),
           updatedAt: new Date(),
         })
         .where(eq(logisticsShipments.id, shipmentId));
@@ -109,6 +146,17 @@ const adminUpdateExportJob = adminProcedure
           previousStatus: current.status,
           newStatus: stage.status,
           notes: `${stageLabel(current.job.stage)} → ${stage.label}`,
+        });
+      }
+
+      if (editedDay) {
+        await tx.insert(logisticsShipmentActivityLogs).values({
+          shipmentId,
+          userId: user.id,
+          action: 'updated',
+          notes: editedDay.date
+            ? `${stageLabel(editedDay.stage)} dated ${dayLabel(editedDay.date)}`
+            : `${stageLabel(editedDay.stage)} date cleared`,
         });
       }
     });
