@@ -1,3 +1,9 @@
+## [2.1.253](https://github.com/craftandculture/Craft-Culture/compare/v2.1.252...v2.1.253) (2026-12-14)
+
+### Bug Fixes
+
+* **buying:** dropped invoices save: warnings and source lines go to the database as JSON text ([d91491d](https://github.com/craftandculture/Craft-Culture/commit/d91491dc359b0a95c66de721d8e609642f76a9e3))
+
 ## [2.1.252](https://github.com/craftandculture/Craft-Culture/compare/v2.1.251...v2.1.252) (2026-12-14)
 
 ### Bug Fixes
