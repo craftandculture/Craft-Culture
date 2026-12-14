@@ -1,3 +1,9 @@
+## [2.1.249](https://github.com/craftandculture/Craft-Culture/compare/v2.1.248...v2.1.249) (2026-12-14)
+
+### Bug Fixes
+
+* **logistics:** shipment page gives the name and route the full width, actions on a row beneath ([b982bb6](https://github.com/craftandculture/Craft-Culture/commit/b982bb69a0f2a0a9713c408a1bd5e0f3dccc777b))
+
 ## [2.1.248](https://github.com/craftandculture/Craft-Culture/compare/v2.1.247...v2.1.248) (2026-12-14)
 
 ### Bug Fixes
