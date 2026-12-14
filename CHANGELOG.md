@@ -1,3 +1,9 @@
+## [2.1.246](https://github.com/craftandculture/Craft-Culture/compare/v2.1.245...v2.1.246) (2026-12-14)
+
+### Features
+
+* **logistics:** live work first on the dashboard and shipments list ([c1e5747](https://github.com/craftandculture/Craft-Culture/commit/c1e57479f64bae13438c3662b44648bda36364c0))
+
 ## [2.1.245](https://github.com/craftandculture/Craft-Culture/compare/v2.1.244...v2.1.245) (2026-12-14)
 
 ### Bug Fixes
