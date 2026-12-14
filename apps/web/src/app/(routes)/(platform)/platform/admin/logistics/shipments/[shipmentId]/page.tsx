@@ -6,9 +6,10 @@ import {
   IconArrowRight,
   IconCalculator,
   IconCheck,
+  IconChevronDown,
   IconChevronRight,
-  IconCloud,
   IconCopy,
+  IconDots,
   IconDownload,
   IconFileText,
   IconGripVertical,
@@ -86,6 +87,8 @@ import SheetTitle from '@/app/_ui/components/Sheet/SheetTitle';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import CoteriePreAdvice from '@/app/_vision/components/CoteriePreAdvice';
 import OwnerBadge from '@/app/_wms/components/OwnerBadge';
+import { WINE_COLOUR_DOT } from '@/app/_wms/components/WineColourBadge';
+import { WINE_COLOUR_LABELS } from '@/app/_wms/utils/wineColour';
 import type { LogisticsShipment } from '@/database/schema';
 import useTRPC, { useTRPCClient } from '@/lib/trpc/browser';
 import fileHref from '@/utils/fileHref';
@@ -388,6 +391,17 @@ const ShipmentDetailPage = () => {
   const { data: shipment, isLoading, isError, error, refetch } = useQuery({
     ...api.logistics.admin.getOne.queryOptions({ id: shipmentId }),
   });
+  // Each wine's colour (Liv-ex, or as set by staff), for the dot beside its name
+  const itemLwin7s = [
+    ...new Set((shipment?.items ?? []).map((i) => i.lwin?.split('-')[0]).filter((v): v is string => !!v)),
+  ].slice(0, 500);
+  const { data: colourData } = useQuery({
+    ...api.wms.admin.stock.colours.queryOptions({ lwin7s: itemLwin7s }),
+    enabled: itemLwin7s.length > 0,
+  });
+  // Which shipment setting is open under its pill on the Items tab
+  const [openSetting, setOpenSetting] = useState<'sale' | 'owner' | 'currency' | null>(null);
+  const [showMoreItemActions, setShowMoreItemActions] = useState(false);
 
   const { mutate: updateStatus, isPending: isUpdatingStatus } = useMutation(
     api.logistics.admin.updateStatus.mutationOptions({
@@ -1119,7 +1133,8 @@ const ShipmentDetailPage = () => {
                 <Icon icon={IconArrowRight} size="sm" />
               </Link>
             )}
-            {shipment.status !== 'delivered' && shipment.status !== 'cancelled' && (
+            {/* Quotes are for choosing a forwarder; once booked or moving there is nothing to quote */}
+            {shipment.status === 'draft' && (
               <Link
                 href={`/platform/admin/logistics/requests/new?sourceType=shipment&sourceId=${shipmentId}`}
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-primary px-3 text-sm font-medium text-text-primary transition-colors hover:bg-fill-primary-hover"
@@ -2019,6 +2034,17 @@ const ShipmentDetailPage = () => {
           // Nothing left to map, code or describe, and no shortcut on offer
           const itemsReady =
             mappedCount === totalItems && allHsSet && detailedCount === totalItems && twinnable.length === 0;
+          // Lines short of a LWIN, an HS code or their details, each counted once
+          const linesToFix = items.filter(
+            (i) => !isCompleteLwin(i.lwin) || !isValidHsCode(i.hsCode) || missingFor(i).length > 0,
+          ).length;
+          // Lines whose own for-sale answer disagrees with the shipment's; one that agrees is not news
+          const linesDiffer = items.filter(
+            (i) => i.notForSale != null && i.notForSale !== !!shipment.notForSale,
+          ).length;
+          const lineOwners = [
+            ...new Set(items.map((i) => i.overrideOwnerName ?? shipment.partner?.businessName).filter((v): v is string => !!v)),
+          ];
 
           const totalCases = items.reduce((sum, i) => sum + (i.cases ?? 0), 0);
           const totalBottles = items.reduce((sum, i) => sum + (i.totalBottles ?? 0), 0);
@@ -2030,6 +2056,8 @@ const ShipmentDetailPage = () => {
             0,
           );
           const pricedItems = items.filter((i) => i.productCostPerBottle != null).length;
+          // What the supplier's invoice adds up to, in the currency it billed
+          const invoiceValue = items.reduce((sum, i) => sum + (i.sourceTotal ?? 0), 0);
           // The header figures are entered against the document; the lines are
           // what was actually imported. Silent disagreement between them is how
           // a mis-read invoice reaches landed cost unnoticed.
@@ -2151,28 +2179,118 @@ const ShipmentDetailPage = () => {
                 }}
               />
 
-              {/* Progress Bars */}
               {totalItems > 0 && (
+                <>
+                {/*
+                  What is on the shipment and whether it is in order, read at
+                  a glance; the settings sit in pills beneath, and the matching
+                  bars appear only while a line still needs mapping, coding or
+                  describing.
+                */}
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <div className="rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-500/10">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">On this shipment</p>
+                    <p className="text-xl font-semibold tabular-nums text-text-primary">
+                      {totalCases} {totalCases === 1 ? 'case' : 'cases'}
+                    </p>
+                    <p className="text-xs tabular-nums text-text-muted">
+                      {totalBottles.toLocaleString()} bottles · {totalItems} {totalItems === 1 ? 'line' : 'lines'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-sky-50 px-4 py-3 dark:bg-sky-500/10">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">Invoice value</p>
+                    <p className="text-xl font-semibold tabular-nums text-text-primary">
+                      {invoiceValue > 0 && billedCurrency
+                        ? `${billedCurrency} ${Math.round(invoiceValue).toLocaleString()}`
+                        : totalGoodsValue > 0
+                          ? `$${Math.round(totalGoodsValue).toLocaleString()}`
+                          : '–'}
+                    </p>
+                    <p className="text-xs tabular-nums text-text-muted">
+                      {invoiceValue > 0 && billedCurrency && billedCurrency !== 'USD' && totalGoodsValue > 0
+                        ? `$${Math.round(totalGoodsValue).toLocaleString()}${shipment.fxRateToUsd ? ` at ${shipment.fxRateToUsd.toFixed(4)}` : ''}`
+                        : pricedItems < totalItems
+                          ? `${totalItems - pricedItems} unpriced`
+                          : 'All lines priced'}
+                    </p>
+                  </div>
+                  <div
+                    className={`rounded-xl px-4 py-3 ${
+                      itemsReady ? 'bg-emerald-50 dark:bg-emerald-500/10' : 'bg-amber-50 dark:bg-amber-500/10'
+                    }`}
+                  >
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">Customs &amp; stock</p>
+                    <p
+                      className={`flex items-center gap-1.5 text-xl font-semibold ${
+                        itemsReady ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-800 dark:text-amber-300'
+                      }`}
+                    >
+                      {itemsReady ? (
+                        <>
+                          <Icon icon={IconCheck} size="sm" /> Ready
+                        </>
+                      ) : (
+                        `${linesToFix} to fix`
+                      )}
+                    </p>
+                    <p className="text-xs tabular-nums text-text-muted">
+                      {itemsReady
+                        ? `LWIN, HS codes and details on all ${totalItems}`
+                        : `LWIN ${mappedCount}/${totalItems} · HS ${hsCount}/${totalItems} · Details ${detailedCount}/${totalItems}`}
+                    </p>
+                  </div>
+                  {/* The newest Zoho sync, opening the full history, with the sync itself */}
+                  <div className="rounded-xl bg-zinc-100 px-4 py-3 dark:bg-zinc-500/10">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">Zoho</p>
+                    <p className="flex items-center gap-1.5 text-xl font-semibold text-text-primary">
+                      {lastZohoSync && (
+                        <span
+                          aria-hidden
+                          className={`size-2 rounded-full ${
+                            lastZohoSync.record.errors > 0
+                              ? 'bg-red-500'
+                              : zohoOutOfDate > 0 || lastZohoSync.record.skipped > 0
+                                ? 'bg-amber-500'
+                                : 'bg-green-600'
+                          }`}
+                        />
+                      )}
+                      {!lastZohoSync
+                        ? 'Not synced'
+                        : lastZohoSync.record.errors > 0
+                          ? `${lastZohoSync.record.errors} failed`
+                          : zohoOutOfDate > 0
+                            ? `${zohoOutOfDate} to resync`
+                            : 'Synced'}
+                    </p>
+                    <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-text-muted">
+                      {lastZohoSync && (
+                        <button
+                          type="button"
+                          onClick={() => setIsZohoHistoryOpen(true)}
+                          className="hover:text-text-primary hover:underline"
+                          title={`${zohoSyncedCount(lastZohoSync.record)} of ${lastZohoSync.record.total} lines · history (${zohoSyncs.length})`}
+                        >
+                          {format(new Date(lastZohoSync.log.createdAt), 'd MMM, HH:mm')} by {zohoWho(lastZohoSync.log)}
+                        </button>
+                      )}
+                      {lastZohoSync && <span aria-hidden>·</span>}
+                      <button
+                        type="button"
+                        onClick={() => syncToZoho({ shipmentId })}
+                        disabled={isSyncingToZoho || !items.some((i) => i.lwin) || !allHsSet}
+                        title={!allHsSet ? 'All items must have HS codes before syncing' : undefined}
+                        className="font-semibold text-text-primary underline underline-offset-2 disabled:no-underline disabled:opacity-50"
+                      >
+                        {isSyncingToZoho ? 'Syncing…' : lastZohoSync ? 'Sync again' : 'Sync to Zoho'}
+                      </button>
+                    </p>
+                  </div>
+                </div>
+
+                {!itemsReady && (
                 <Card>
                   <CardContent className="space-y-3 px-6 py-4">
-                    {/*
-                      Three full green bars said "done" in a third of the
-                      screen. Once every line is mapped, coded and described,
-                      one line says it; the bars come back when anything is
-                      missing, with the buttons that fix it.
-                    */}
-                    {itemsReady ? (
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                        <span className="inline-flex items-center gap-1.5 font-medium text-text-primary">
-                          <Icon icon={IconCheck} size="sm" className="text-emerald-600" />
-                          Ready for customs and stock
-                        </span>
-                        <span className="text-xs text-text-muted">
-                          LWIN {mappedCount}/{totalItems} · HS codes {hsCount}/{totalItems} · Product details{' '}
-                          {detailedCount}/{totalItems}
-                        </span>
-                      </div>
-                    ) : (
                     <>
                     <div>
                       <div className="flex items-center justify-between mb-1">
@@ -2337,7 +2455,73 @@ const ShipmentDetailPage = () => {
                       ) : null}
                     </div>
                     </>
-                    )}
+                  </CardContent>
+                </Card>
+                )}
+
+                {/* The shipment's settings, each opening beneath when pressed */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {(
+                    [
+                      {
+                        key: 'sale',
+                        label: shipment.notForSale ? 'Held for owner' : 'For sale',
+                        note: linesDiffer > 0 ? `${linesDiffer} ${linesDiffer === 1 ? 'line differs' : 'lines differ'}` : `all ${totalItems} lines`,
+                        warn: linesDiffer > 0,
+                      },
+                      {
+                        key: 'owner',
+                        label: lineOwners.length > 1 ? `${lineOwners.length} owners` : `Owner: ${lineOwners[0] ?? 'not set'}`,
+                        note: null,
+                        warn: lineOwners.length === 0,
+                      },
+                      {
+                        key: 'currency',
+                        label: billedCurrency
+                          ? `${billedCurrency}${billedCurrency !== 'USD' && shipment.fxRateToUsd ? ` @ ${shipment.fxRateToUsd.toFixed(4)}` : ''}`
+                          : 'No currency',
+                        note:
+                          billedCurrency && billedCurrency !== 'USD'
+                            ? shipment.fxRateToUsd
+                              ? `${shipment.fxRateSource ?? ''}${shipment.fxRateDate ? `, ${shipment.fxRateDate}` : ''}`
+                              : 'not yet in USD'
+                            : null,
+                        warn: !billedCurrency || (billedCurrency !== 'USD' && !shipment.fxRateToUsd),
+                      },
+                    ] as const
+                  ).map((pill) => {
+                    const open = openSetting === pill.key;
+                    return (
+                      <button
+                        key={pill.key}
+                        type="button"
+                        aria-expanded={open}
+                        onClick={() => setOpenSetting(open ? null : pill.key)}
+                        className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors ${
+                          open
+                            ? 'border-text-primary bg-text-primary text-surface-primary'
+                            : 'border-border-muted bg-surface-primary text-text-primary hover:border-text-primary'
+                        }`}
+                      >
+                        {pill.label}
+                        {pill.note && (
+                          <span
+                            className={
+                              open ? 'opacity-70' : pill.warn ? 'font-medium text-text-warning' : 'text-text-muted'
+                            }
+                          >
+                            · {pill.note}
+                          </span>
+                        )}
+                        <IconChevronDown size={14} className={`opacity-60 transition-transform ${open ? 'rotate-180' : ''}`} />
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {openSetting && (
+                <Card>
+                  <CardContent className="space-y-3 px-6 py-4">
 
                     {/*
                       A supplier invoice is settled at one rate, so it converts
@@ -2350,7 +2534,9 @@ const ShipmentDetailPage = () => {
                       like anything else, so nothing downstream can tell it
                       apart — it has to be said here, once, for the shipment.
                     */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-primary pt-3">
+                    {openSetting === 'sale' && (
+                    <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <Typography variant="bodyXs" colorRole="muted">
                         {shipment.notForSale
                           ? 'Held for owner — kept out of the catalogue, price lists and quotes'
@@ -2408,8 +2594,11 @@ const ShipmentDetailPage = () => {
                         </div>
                       );
                     })()}
+                    </>
+                    )}
 
                     {/* One invoice, several owners: each line names its own */}
+                    {openSetting === 'owner' && (
                     <ShipmentOwners
                       shipmentId={shipmentId}
                       shipmentPartner={
@@ -2429,6 +2618,7 @@ const ShipmentDetailPage = () => {
                       partners={partnersList ?? []}
                       onSaved={() => void refetch()}
                     />
+                    )}
 
                     {/*
                       Shown for every shipment, not only the foreign ones.
@@ -2442,8 +2632,8 @@ const ShipmentDetailPage = () => {
                       applying a rate repairs the figures rather than
                       compounding them.
                     */}
-                    {totalItems > 0 ? (
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-primary pt-3">
+                    {openSetting === 'currency' ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <Typography variant="bodyXs" colorRole="muted">
                           {billedCurrency
                             ? `Billed in ${billedCurrency}`
@@ -2531,6 +2721,8 @@ const ShipmentDetailPage = () => {
                     ) : null}
                   </CardContent>
                 </Card>
+                )}
+                </>
               )}
 
               {/* The client's wine at LCB Burton, raised as a UK move onto this shipment */}
@@ -2546,7 +2738,9 @@ const ShipmentDetailPage = () => {
                 <CardContent className="p-6">
                   <div className="flex items-center justify-between mb-4">
                     <Typography variant="headingSm">Items</Typography>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {/* Export and Clear all are occasional; they wait behind More */}
+                      {showMoreItemActions && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -2566,17 +2760,7 @@ const ShipmentDetailPage = () => {
                       >
                         <ButtonContent iconLeft={IconDownload}>Export CSV</ButtonContent>
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => syncToZoho({ shipmentId })}
-                        disabled={isSyncingToZoho || !items.some((i) => i.lwin) || !allHsSet}
-                        title={!allHsSet ? 'All items must have HS codes before syncing' : undefined}
-                      >
-                        <ButtonContent iconLeft={isSyncingToZoho ? IconLoader2 : IconCloud}>
-                          {isSyncingToZoho ? 'Syncing...' : 'Sync to Zoho'}
-                        </ButtonContent>
-                      </Button>
+                      )}
                       <Link
                         href="/platform/admin/logistics/tools/pdf-extract"
                         title="Opens the PDF tool. Choose this shipment there to import the lines it reads."
@@ -2589,13 +2773,24 @@ const ShipmentDetailPage = () => {
                         <ButtonContent iconLeft={IconPlus}>Add Item</ButtonContent>
                       </Button>
                       {/* Destructive, so last and quiet until armed */}
-                      {totalItems > 0 && <span aria-hidden className="mx-1 h-6 w-px self-center bg-border-muted" />}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-expanded={showMoreItemActions}
+                        title="Export CSV, Clear all"
+                        onClick={() => {
+                          setShowMoreItemActions((open) => !open);
+                          setConfirmClear(false);
+                        }}
+                      >
+                        {showMoreItemActions ? <Icon icon={IconX} size="sm" /> : <Icon icon={IconDots} size="sm" />}
+                      </Button>
                       {/*
                         A mis-imported document is a whole list of wrong lines.
                         Undoing that one trash icon at a time is the problem the
                         import had, not a fix for it.
                       */}
-                      {totalItems > 0 && (
+                      {showMoreItemActions && totalItems > 0 && (
                         <>
                         <Button
                           size="sm"
@@ -2645,52 +2840,6 @@ const ShipmentDetailPage = () => {
                       )}
                     </div>
                   </div>
-
-                  {/* Zoho sync status — the newest sync, opening the full history */}
-                  <button
-                    type="button"
-                    onClick={() => setIsZohoHistoryOpen(true)}
-                    disabled={!lastZohoSync}
-                    className="mb-4 flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border-muted px-3 py-2 text-left text-xs enabled:hover:bg-fill-muted/50"
-                  >
-                    {!lastZohoSync ? (
-                      <span className="text-text-muted">Not synced to Zoho yet</span>
-                    ) : (
-                      <>
-                        <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${
-                            lastZohoSync.record.errors > 0
-                              ? 'bg-red-500'
-                              : zohoOutOfDate > 0 || lastZohoSync.record.skipped > 0
-                                ? 'bg-amber-500'
-                                : 'bg-green-600'
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span className="text-text-primary">
-                          Last synced to Zoho{' '}
-                          {format(new Date(lastZohoSync.log.createdAt), 'd MMM yyyy, HH:mm')} by{' '}
-                          {zohoWho(lastZohoSync.log)}
-                        </span>
-                        <span className="text-text-muted">
-                          · {zohoSyncedCount(lastZohoSync.record)} of {lastZohoSync.record.total} lines
-                        </span>
-                        {lastZohoSync.record.errors > 0 && (
-                          <span className="font-medium text-text-danger">
-                            · {lastZohoSync.record.errors} failed
-                          </span>
-                        )}
-                        {zohoOutOfDate > 0 && (
-                          <span className="font-medium text-text-warning">
-                            · {zohoOutOfDate} {zohoOutOfDate === 1 ? 'line needs' : 'lines need'} syncing again
-                          </span>
-                        )}
-                        <span className="ml-auto text-text-muted">
-                          History ({zohoSyncs.length})
-                        </span>
-                      </>
-                    )}
-                  </button>
 
                   <Dialog open={isZohoHistoryOpen} onOpenChange={setIsZohoHistoryOpen}>
                     <DialogContent className="max-w-lg">
@@ -3067,6 +3216,16 @@ const ShipmentDetailPage = () => {
                                         className="line-clamp-2 font-medium leading-snug group-hover:text-text-primary transition-colors"
                                         title={item.productName}
                                       >
+                                        {(() => {
+                                          const colour = item.lwin ? colourData?.byLwin7[item.lwin.split('-')[0] ?? ''] : undefined;
+                                          return colour ? (
+                                            <span
+                                              aria-hidden
+                                              title={WINE_COLOUR_LABELS[colour]}
+                                              className={`mr-1.5 inline-block size-2 rounded-full align-middle ${WINE_COLOUR_DOT[colour]}`}
+                                            />
+                                          ) : null;
+                                        })()}
                                         {item.productName}
                                       </Typography>
                                     )}

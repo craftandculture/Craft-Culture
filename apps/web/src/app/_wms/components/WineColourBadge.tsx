@@ -2,7 +2,7 @@ import type { WineColour } from '../utils/wineColour';
 import { WINE_COLOUR_LABELS } from '../utils/wineColour';
 
 /** The dot for each colour: a glass of it, not a status */
-const DOT: Record<WineColour, string> = {
+export const WINE_COLOUR_DOT: Record<WineColour, string> = {
   red: 'bg-[#8e1b2e]',
   white: 'bg-[#e6d27a]',
   rose: 'bg-[#e9a0a8]',
@@ -35,7 +35,7 @@ const WineColourBadge = ({ colour, className }: WineColourBadgeProps) => {
       title={`Colour: ${WINE_COLOUR_LABELS[colour]}`}
       className={`inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-text-muted ${className ?? ''}`}
     >
-      <span className={`h-2 w-2 rounded-full ${DOT[colour]}`} />
+      <span className={`h-2 w-2 rounded-full ${WINE_COLOUR_DOT[colour]}`} />
       {WINE_COLOUR_LABELS[colour]}
     </span>
   );
