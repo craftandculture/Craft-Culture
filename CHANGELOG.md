@@ -1,3 +1,9 @@
+## [2.1.247](https://github.com/craftandculture/Craft-Culture/compare/v2.1.246...v2.1.247) (2026-12-14)
+
+### Features
+
+* **logistics:** a calmer shipment page header and items summary ([6c499c5](https://github.com/craftandculture/Craft-Culture/commit/6c499c524c09edc05fa24f0741eaf4f9d264676b))
+
 ## [2.1.246](https://github.com/craftandculture/Craft-Culture/compare/v2.1.245...v2.1.246) (2026-12-14)
 
 ### Features
