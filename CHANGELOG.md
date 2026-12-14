@@ -1,3 +1,9 @@
+## [2.1.254](https://github.com/craftandculture/Craft-Culture/compare/v2.1.253...v2.1.254) (2026-12-14)
+
+### Bug Fixes
+
+* **buying:** no To buy list; open orders only offered as links on a purchase line, never a PCO twice via its Zoho order, nor wine already inbound or supplied by the partner ([3401c87](https://github.com/craftandculture/Craft-Culture/commit/3401c87bb4b292ad8421c593403ba9d23a007592))
+
 ## [2.1.253](https://github.com/craftandculture/Craft-Culture/compare/v2.1.252...v2.1.253) (2026-12-14)
 
 ### Bug Fixes
