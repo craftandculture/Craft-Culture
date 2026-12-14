@@ -1,3 +1,9 @@
+## [2.1.243](https://github.com/craftandculture/Craft-Culture/compare/v2.1.242...v2.1.243) (2026-12-14)
+
+### Features
+
+* **logistics:** Export jobs keep an editable date for each stage ([30752aa](https://github.com/craftandculture/Craft-Culture/commit/30752aaec6754bbdad5dcf1159d1d58c86b2fae6))
+
 ## [2.1.242](https://github.com/craftandculture/Craft-Culture/compare/v2.1.241...v2.1.242) (2026-12-11)
 
 ### Features
