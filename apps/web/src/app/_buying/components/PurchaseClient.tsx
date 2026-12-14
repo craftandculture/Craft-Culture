@@ -11,6 +11,7 @@ import fileHref from '@/utils/fileHref';
 import EffectsPanel from './EffectsPanel';
 import LinePurposes from './LinePurposes';
 import statusTone from './statusTone';
+import ZohoTick from './ZohoTick';
 import type { AllocationInput } from '../schemas/allocationSchema';
 
 const card = 'rounded-xl border border-border-muted bg-surface-primary shadow-sm';
@@ -223,6 +224,7 @@ const PurchaseClient = ({ number }: { number: string }) => {
                 <span className="min-w-0 font-medium">
                   {line.productName}{line.vintage && !line.productName.includes(String(line.vintage)) ? ` ${line.vintage}` : ''}
                   <span className="ml-2 text-xs font-normal text-text-muted">{line.lwin18 ?? 'no LWIN yet'} · {line.bottleSizeMl / 10}cl</span>
+                  <ZohoTick ready={line.zohoReady} />
                 </span>
                 <span className="shrink-0 text-xs tabular-nums text-text-muted">
                   {line.bottles} btl{line.unitPrice != null ? ` · ${purchase.currency ?? ''} ${line.unitPrice.toFixed(2)}/btl` : ''} · {statusTone[line.status]?.label}

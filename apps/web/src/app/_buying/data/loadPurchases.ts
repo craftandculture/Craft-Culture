@@ -1,3 +1,4 @@
+import { readZohoSync } from '@/app/_logistics/utils/zohoSyncLog';
 import { client } from '@/database/client';
 
 export interface LoadedAllocation {
@@ -38,6 +39,12 @@ export interface LoadedLine {
   shortBottles: number;
   shippedBottles: number;
   shipments: { shipmentId: string; shipmentNumber: string; bottles: number }[];
+  /**
+   * Its Zoho item exists: the shipment line reached Zoho on the shipment's
+   * last Sync to Zoho, or the wine has been received (goods-in creates the
+   * item). Until then a sales order cannot be raised for it.
+   */
+  zohoReady: boolean;
   allocations: LoadedAllocation[];
   untagged: number;
   status: 'bought' | 'at_coterie' | 'shipping' | 'landed';
@@ -103,7 +110,7 @@ const loadPurchases = async (options: { ids?: string[]; includeCancelled?: boole
   const purchaseIds = purchases.map((p) => p.id);
 
   const [lines, allocations, shipments, moves] = await Promise.all([
-    client<Omit<LoadedLine, 'shippedBottles' | 'shipments' | 'allocations' | 'untagged' | 'status'>[]>`
+    client<Omit<LoadedLine, 'shippedBottles' | 'shipments' | 'zohoReady' | 'allocations' | 'untagged' | 'status'>[]>`
       SELECT id, purchase_id AS "purchaseId", sort_order AS "sortOrder", product_name AS "productName",
              producer, vintage, lwin18, bottle_size_ml AS "bottleSizeMl", bottles_per_case AS "bottlesPerCase",
              bottles, unit_price AS "unitPrice", line_total AS "lineTotal", coterie_bottles AS "coterieBottles",
@@ -123,9 +130,9 @@ const loadPurchases = async (options: { ids?: string[]; includeCancelled?: boole
       WHERE l.purchase_id = ANY(${purchaseIds}::uuid[])
       ORDER BY a.created_at
     `,
-    client<{ lineId: string; shipmentId: string; shipmentNumber: string; bottles: number }[]>`
+    client<{ lineId: string; shipmentId: string; shipmentNumber: string; bottles: number; itemIds: string[] }[]>`
       SELECT s.line_id AS "lineId", s.shipment_id AS "shipmentId", ls.shipment_number AS "shipmentNumber",
-             SUM(s.bottles)::int AS bottles
+             SUM(s.bottles)::int AS bottles, array_agg(s.shipment_item_id::text) AS "itemIds"
       FROM buy_line_shipments s
       JOIN buy_purchase_lines l ON l.id = s.line_id
       JOIN logistics_shipments ls ON ls.id = s.shipment_id
@@ -139,6 +146,25 @@ const loadPurchases = async (options: { ids?: string[]; includeCancelled?: boole
       GROUP BY purchase_id
     `,
   ]);
+
+  /* Shipment lines that reached Zoho on their shipment's latest Sync to Zoho */
+  const shipmentIds = [...new Set(shipments.map((s) => s.shipmentId))];
+  const syncs = shipmentIds.length
+    ? await client<{ metadata: unknown }[]>`
+        SELECT DISTINCT ON (shipment_id) metadata
+        FROM logistics_shipment_activity_logs
+        WHERE shipment_id = ANY(${shipmentIds}::uuid[]) AND action = 'zoho_sync'
+        ORDER BY shipment_id, created_at DESC
+      `
+    : [];
+  const inZoho = new Set(
+    syncs.flatMap((row) => {
+      const record = readZohoSync('zoho_sync', row.metadata);
+      return (record?.lines ?? [])
+        .filter((l) => l.status === 'created' || l.status === 'updated' || l.status === 'exists')
+        .map((l) => l.itemId);
+    }),
+  );
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -158,6 +184,8 @@ const loadPurchases = async (options: { ids?: string[]; includeCancelled?: boole
           ...line,
           shippedBottles,
           shipments: lineShipments.map(({ shipmentId, shipmentNumber, bottles }) => ({ shipmentId, shipmentNumber, bottles })),
+          zohoReady:
+            line.landedBottles > 0 || lineShipments.some((s) => (s.itemIds ?? []).some((id) => inZoho.has(id))),
           allocations: lineAllocations,
           untagged: Math.max(0, line.bottles - tagged),
           status,

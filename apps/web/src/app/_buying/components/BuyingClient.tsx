@@ -21,6 +21,7 @@ import InvoiceDrop from './InvoiceDrop';
 import LinePurposes from './LinePurposes';
 import purposeTone from './purposeTone';
 import statusTone from './statusTone';
+import ZohoTick from './ZohoTick';
 import type { LoadedPurchase } from '../data/loadPurchases';
 import describeAllocation from '../utils/describeAllocation';
 import purposes from '../utils/purposes';
@@ -229,7 +230,7 @@ const BuyingClient = () => {
                     <div key={line.id} className="space-y-1.5 py-2">
                       <div className="flex justify-between gap-3 text-sm">
                         <span className="font-medium">{line.productName}{line.vintage && !line.productName.includes(String(line.vintage)) ? ` ${line.vintage}` : ''}</span>
-                        <span className="shrink-0 tabular-nums text-text-muted">{line.landedBottles}/{line.bottles} btl · {statusTone[line.status]?.label}</span>
+                        <span className="shrink-0 tabular-nums text-text-muted">{line.landedBottles}/{line.bottles} btl · {statusTone[line.status]?.label} <ZohoTick ready={line.zohoReady} /></span>
                       </div>
                       <LinePurposes line={line} suggestions={suggestionsFor(line.lwin18, line.vintage)} distributors={distributors} />
                     </div>
