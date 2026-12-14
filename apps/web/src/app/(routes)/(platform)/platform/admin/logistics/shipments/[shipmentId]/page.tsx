@@ -991,7 +991,8 @@ const ShipmentDetailPage = () => {
     <div className="container mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        {/* Name and route get the full width; the actions sit on their own row beneath */}
+        <div className="flex flex-col gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-4">
             <div className="min-w-0">
               {/* The house breadcrumb; the title below stays click-to-rename */}
@@ -1108,7 +1109,7 @@ const ShipmentDetailPage = () => {
               </div>
             </div>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
+          <div className="flex flex-wrap items-center gap-2">
             {nextStep && (
               <Link
                 href={nextStep.href}
