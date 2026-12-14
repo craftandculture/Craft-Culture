@@ -1,3 +1,9 @@
+## [2.1.252](https://github.com/craftandculture/Craft-Culture/compare/v2.1.251...v2.1.252) (2026-12-14)
+
+### Bug Fixes
+
+* **buying:** To buy lists only orders our shelf stock cannot cover, and distributors read City Drinks and The Bottle Store ([d584351](https://github.com/craftandculture/Craft-Culture/commit/d584351314090ab84a30bc5c91e6f464d7686edc))
+
 ## [2.1.251](https://github.com/craftandculture/Craft-Culture/compare/v2.1.250...v2.1.251) (2026-12-14)
 
 ### Features
