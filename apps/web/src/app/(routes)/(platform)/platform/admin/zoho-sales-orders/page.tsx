@@ -100,6 +100,13 @@ const ZohoSalesOrdersPage = () => {
 
   const orders = data ?? [];
 
+  // Purchases buying wine for these orders (Buying), so a short order says it is covered
+  const { data: coverage } = useQuery({
+    ...api.buying.getSalesOrderCoverage.queryOptions({ soIds: orders.slice(0, 500).map((o) => o.id) }),
+    enabled: orders.length > 0,
+    retry: false,
+  });
+
   // Filter orders by status
   // 'ready' = invoiced in Zoho and synced (ready to release)
   // 'pending' = open in Zoho (awaiting invoice)
@@ -442,6 +449,15 @@ const ZohoSalesOrdersPage = () => {
                             {order.salesOrderNumber}
                           </Typography>
                           {getStatusBadge(order)}
+                          {coverage?.[order.id]?.map((c) => (
+                            <Link
+                              key={c.number}
+                              href={`/platform/admin/buying/${c.number}`}
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${c.landed ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-sky-50 text-sky-700 ring-sky-200'}`}
+                            >
+                              {c.landed ? 'Landed' : 'Covered by'} {c.number} · {c.bottles} btl
+                            </Link>
+                          ))}
                           {order.referenceNumber && (
                             <Typography variant="bodyXs" colorRole="muted">
                               Ref: {order.referenceNumber}

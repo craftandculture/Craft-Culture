@@ -79,6 +79,7 @@ const adminNav: AdminNavSection[] = [
     forOperators: false,
     links: [
       { label: 'Dashboard', href: '/platform/admin/logistics' },
+      { label: 'Buying', href: '/platform/admin/buying', staffOnly: true },
       { label: 'Shipments', href: '/platform/admin/logistics/shipments' },
       { label: 'Exports', href: '/platform/admin/logistics/exports' },
       { label: 'Export Invoices', href: '/platform/admin/logistics/export-invoices' },

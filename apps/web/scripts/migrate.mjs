@@ -5285,6 +5285,130 @@ const runMigrations = async () => {
       `;
     });
 
+    /*
+      Buying (Kevin, 14 Dec 2026): a supplier invoice becomes a purchase on
+      the day of buying, and every bottle on it says why it was bought, linked
+      to the order it serves. All new tables; nothing existing is altered, so
+      a deploy whose migration did not run reads nothing missing (tableReady).
+    */
+    await client.unsafe(`CREATE SEQUENCE IF NOT EXISTS "buy_purchase_number_seq" START 1`);
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "buy_purchases" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "number" text NOT NULL UNIQUE,
+        "supplier_name" text NOT NULL,
+        "supplier_partner_id" uuid REFERENCES "partners"("id") ON DELETE SET NULL,
+        "invoice_number" text,
+        "invoice_date" date,
+        "currency" text,
+        "invoice_total" double precision,
+        "document_url" text,
+        "document_name" text,
+        "route" text NOT NULL DEFAULT 'direct_rak',
+        "expected_at" date,
+        "why_note" text,
+        "warnings" jsonb NOT NULL DEFAULT '[]'::jsonb,
+        "zoho_bill_id" text,
+        "zoho_bill_number" text,
+        "cancelled_at" timestamp,
+        "created_by" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+        "created_at" timestamp DEFAULT now() NOT NULL,
+        "updated_at" timestamp DEFAULT now() NOT NULL
+      )
+    `);
+    await client.unsafe(
+      `CREATE UNIQUE INDEX IF NOT EXISTS "buy_purchases_invoice_uq" ON "buy_purchases"(lower("supplier_name"), lower("invoice_number")) WHERE "invoice_number" IS NOT NULL AND "cancelled_at" IS NULL`,
+    );
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "buy_purchase_lines" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "purchase_id" uuid NOT NULL REFERENCES "buy_purchases"("id") ON DELETE CASCADE,
+        "sort_order" integer NOT NULL DEFAULT 0,
+        "product_name" text NOT NULL,
+        "producer" text,
+        "vintage" integer,
+        "lwin18" text,
+        "bottle_size_ml" integer NOT NULL DEFAULT 750,
+        "bottles_per_case" integer,
+        "bottles" integer NOT NULL,
+        "unit_price" double precision,
+        "line_total" double precision,
+        "source_item" jsonb,
+        "coterie_bottles" integer NOT NULL DEFAULT 0,
+        "landed_bottles" integer NOT NULL DEFAULT 0,
+        "short_bottles" integer NOT NULL DEFAULT 0,
+        "created_at" timestamp DEFAULT now() NOT NULL
+      )
+    `);
+    await client.unsafe(
+      `CREATE INDEX IF NOT EXISTS "buy_purchase_lines_purchase_idx" ON "buy_purchase_lines"("purchase_id")`,
+    );
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "buy_allocations" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "line_id" uuid NOT NULL REFERENCES "buy_purchase_lines"("id") ON DELETE CASCADE,
+        "bottles" integer NOT NULL,
+        "purpose" text NOT NULL,
+        "distributor_id" uuid,
+        "distributor_name" text,
+        "pco_item_id" uuid,
+        "pco_id" uuid,
+        "pco_number" text,
+        "so_item_id" uuid,
+        "so_id" uuid,
+        "so_number" text,
+        "client_name" text,
+        "order_ref" text,
+        "note" text,
+        "applied_at" timestamp,
+        "applied_note" text,
+        "created_by" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+        "created_at" timestamp DEFAULT now() NOT NULL
+      )
+    `);
+    await client.unsafe(`CREATE INDEX IF NOT EXISTS "buy_allocations_line_idx" ON "buy_allocations"("line_id")`);
+    await client.unsafe(`CREATE INDEX IF NOT EXISTS "buy_allocations_pco_item_idx" ON "buy_allocations"("pco_item_id")`);
+    await client.unsafe(`CREATE INDEX IF NOT EXISTS "buy_allocations_so_item_idx" ON "buy_allocations"("so_item_id")`);
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "buy_line_shipments" (
+        "line_id" uuid NOT NULL REFERENCES "buy_purchase_lines"("id") ON DELETE CASCADE,
+        "allocation_id" uuid REFERENCES "buy_allocations"("id") ON DELETE SET NULL,
+        "shipment_id" uuid NOT NULL,
+        "shipment_item_id" uuid NOT NULL UNIQUE,
+        "bottles" integer NOT NULL,
+        "received_bottles" integer NOT NULL DEFAULT 0,
+        "created_at" timestamp DEFAULT now() NOT NULL
+      )
+    `);
+    await client.unsafe(`CREATE INDEX IF NOT EXISTS "buy_line_shipments_line_idx" ON "buy_line_shipments"("line_id")`);
+    await client.unsafe(`CREATE INDEX IF NOT EXISTS "buy_line_shipments_shipment_idx" ON "buy_line_shipments"("shipment_id")`);
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "buy_moves" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "purchase_id" uuid NOT NULL REFERENCES "buy_purchases"("id") ON DELETE CASCADE,
+        "line_id" uuid REFERENCES "buy_purchase_lines"("id") ON DELETE CASCADE,
+        "instruction" text NOT NULL,
+        "done_at" timestamp,
+        "done_by" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+        "created_at" timestamp DEFAULT now() NOT NULL
+      )
+    `);
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "buy_events" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "purchase_id" uuid NOT NULL REFERENCES "buy_purchases"("id") ON DELETE CASCADE,
+        "text" text NOT NULL,
+        "by_user" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+        "by_name" text,
+        "created_at" timestamp DEFAULT now() NOT NULL
+      )
+    `);
+    await client.unsafe(`CREATE INDEX IF NOT EXISTS "buy_events_purchase_idx" ON "buy_events"("purchase_id")`);
+    for (const table of ['buy_purchases', 'buy_purchase_lines', 'buy_allocations', 'buy_line_shipments', 'buy_moves', 'buy_events']) {
+      await client.unsafe(`ALTER TABLE "${table}" DISABLE ROW LEVEL SECURITY`);
+    }
+    console.log('✅ buying tables ready');
+
     await client.end();
     process.exit(0);
   } catch (error) {

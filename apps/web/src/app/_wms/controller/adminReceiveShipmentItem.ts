@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { and, eq, inArray, like, sql } from 'drizzle-orm';
 
+import landShipmentItems from '@/app/_buying/data/landShipmentItems';
 import notifyPartnerOfShipment from '@/app/_logistics/data/notifyPartnerOfShipment';
 import normalizeLwin18 from '@/app/_lwin/utils/normalizeLwin18';
 import advanceShipmentIntakes from '@/app/_onboarding/data/advanceShipmentIntakes';
@@ -426,6 +427,12 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
     // The first case scanned means the shipment is here, whatever its status says
     await notifyPartnerOfShipment(shipmentId, 'landed');
     await announceShipment(shipmentId, 'landed');
+    // Bought wine does what its purchase said: reserve, hold, or raise the order
+    await landShipmentItems(
+      shipmentId,
+      [{ shipmentItemId: receivedItem.shipmentItemId, cases: casesReceived, bottlesPerCase: actualBottlesPerCase }],
+      ctx.user,
+    );
 
     return {
       success: true,

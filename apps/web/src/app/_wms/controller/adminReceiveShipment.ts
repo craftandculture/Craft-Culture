@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { and, eq, sql } from 'drizzle-orm';
 
+import landShipmentItems from '@/app/_buying/data/landShipmentItems';
 import notifyPartnerOfShipment from '@/app/_logistics/data/notifyPartnerOfShipment';
 import advanceShipmentIntakes from '@/app/_onboarding/data/advanceShipmentIntakes';
 import announceShipment from '@/app/_wms/data/announceShipment';
@@ -339,6 +340,16 @@ const adminReceiveShipment = wmsOperatorProcedure
     await notifyPartnerOfShipment(shipmentId, 'received');
     // The warehouse team sees it go on the shelf
     await announceShipment(shipmentId, 'received');
+    // Bought wine does what its purchase said: reserve, hold, or raise the order
+    await landShipmentItems(
+      shipmentId,
+      items.filter((item) => !item.isAddedItem).map((item) => ({
+        shipmentItemId: item.shipmentItemId,
+        cases: item.receivedCases,
+        bottlesPerCase: item.receivedBottlesPerCase ?? shipmentItemMap.get(item.shipmentItemId)?.bottlesPerCase ?? 1,
+      })),
+      ctx.user,
+    );
 
     // 7. Sync products to Zoho (best-effort, outside transaction)
     for (const zohoItem of zohoSyncItems) {

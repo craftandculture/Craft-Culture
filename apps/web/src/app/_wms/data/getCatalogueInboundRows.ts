@@ -1,5 +1,6 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 
+import getEarmarkedShipmentItemIds from '@/app/_buying/data/getEarmarkedShipmentItemIds';
 import db from '@/database/client';
 import {
   logisticsShipmentItems,
@@ -76,7 +77,11 @@ const FIRST_GATED_SHIPMENT = 'SHP-2026-0012';
 const getCatalogueInboundRows = async (
   filters: CatalogueInboundFilters = {},
 ): Promise<CatalogueInboundRow[]> => {
+  // Bought for a client or a distributor on a purchase: not offered to anyone else
+  const earmarked = await getEarmarkedShipmentItemIds();
+
   const where = [
+    ...(earmarked.length ? [notInArray(logisticsShipmentItems.id, earmarked)] : []),
     eq(logisticsShipments.type, 'inbound'),
     /*
       Bottles, not cases, decide whether there is anything to sell.

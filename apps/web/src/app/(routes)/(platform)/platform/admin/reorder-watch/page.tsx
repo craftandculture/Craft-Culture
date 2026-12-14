@@ -2,6 +2,8 @@ import { redirect } from 'next/navigation';
 
 import AdminPageHeader from '@/app/_admin/components/AdminPageHeader';
 import getUserOrRedirect from '@/app/_auth/data/getUserOrRedirect';
+import getOnOrderByWine from '@/app/_buying/data/getOnOrderByWine';
+import wineKeyOf from '@/app/_buying/utils/wineKeyOf';
 import getOutletReorderList from '@/app/_distribution/data/getOutletReorderList';
 import type { ReorderLine } from '@/app/_distribution/data/getOutletReorderList';
 import canSendReorderLine from '@/app/_distribution/utils/canSendReorderLine';
@@ -38,7 +40,18 @@ const STATUS = {
 } as const;
 
 /** One table of reorder lines */
-const Lines = ({ lines, showSupply }: { lines: ReorderLine[]; showSupply: boolean }) => (
+type OnOrder = Awaited<ReturnType<typeof getOnOrderByWine>>;
+
+/** Bought on a purchase and not landed yet (Buying) */
+const onOrderOf = (line: ReorderLine, onOrder: OnOrder) => {
+  const rows = onOrder.get(wineKeyOf(line.lwin18) ?? '') ?? [];
+  if (!rows.length) return null;
+  return rows
+    .map((r) => `${r.bottles} on order ${r.number}${r.expectedAt ? ` ETA ${shortDate(r.expectedAt)}` : ''} (${r.forWhom})`)
+    .join(' · ');
+};
+
+const Lines = ({ lines, showSupply, onOrder }: { lines: ReorderLine[]; showSupply: boolean; onOrder: OnOrder }) => (
   <div className="overflow-x-auto rounded-xl border border-border-muted">
     <table className="w-full text-sm">
       <thead className="border-b border-border-muted text-left text-xs uppercase tracking-wide text-text-muted">
@@ -59,6 +72,9 @@ const Lines = ({ lines, showSupply }: { lines: ReorderLine[]; showSupply: boolea
                 {STATUS[line.status].label}
               </span>
               <span className="font-medium">{line.wine}</span>
+              {onOrderOf(line, onOrder) && (
+                <span className="mt-0.5 block text-[11px] font-medium text-sky-700 dark:text-sky-300">{onOrderOf(line, onOrder)}</span>
+              )}
             </td>
             <td className="whitespace-nowrap px-3 py-2 text-text-muted">{line.owner}</td>
             <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
@@ -109,6 +125,7 @@ const ReorderWatchPage = async () => {
   const lists = await Promise.all(
     outlets.map(async (outlet) => ({ outlet, ...(await getOutletReorderList(outlet.id)) })),
   );
+  const onOrder = await getOnOrderByWine().catch(() => new Map() as OnOrder);
 
   return (
     <main className="container space-y-8 py-8">
@@ -177,11 +194,11 @@ const ReorderWatchPage = async () => {
 
             <div className="space-y-2">
               <h3 className="text-sm font-semibold">To send</h3>
-              {toSend.length ? <Lines lines={toSend} showSupply /> : <p className="text-sm text-text-muted">Nothing.</p>}
+              {toSend.length ? <Lines lines={toSend} showSupply onOrder={onOrder} /> : <p className="text-sm text-text-muted">Nothing.</p>}
             </div>
             <div className="space-y-2">
               <h3 className="text-sm font-semibold">To source</h3>
-              {toSource.length ? <Lines lines={toSource} showSupply={false} /> : <p className="text-sm text-text-muted">Nothing.</p>}
+              {toSource.length ? <Lines lines={toSource} showSupply={false} onOrder={onOrder} /> : <p className="text-sm text-text-muted">Nothing.</p>}
             </div>
           </section>
         );

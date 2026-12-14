@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 
+import getInboundEarmarks from '@/app/_buying/data/getInboundEarmarks';
 import db from '@/database/client';
 import {
   logisticsShipmentItems,
@@ -239,8 +240,30 @@ const adminGetInboundStock = wmsOperatorProcedure
       }),
     );
 
+    /*
+      Bottles bought for someone (a PCO, a distributor's consignment or
+      pre-order) are shown as earmarked, so nobody sells them while inbound.
+    */
+    const earmarks = await getInboundEarmarks([
+      ...new Set(productsWithShipments.flatMap((product) => product.shipments.map((s) => s.shipmentId))),
+    ]).catch(() => []);
+
     return {
-      products: productsWithShipments,
+      products: productsWithShipments.map((product) => {
+        const ids = new Set(product.shipments.map((s) => s.shipmentId));
+        const mine = earmarks.filter(
+          (e) =>
+            ids.has(e.shipmentId) &&
+            (e.lwin && product.lwin
+              ? e.lwin.replace(/-/g, '').slice(0, 11) === product.lwin.replace(/-/g, '').slice(0, 11)
+              : e.productName === product.productName),
+        );
+        return {
+          ...product,
+          earmarks: mine.map((e) => ({ label: e.label, bottles: e.bottles })),
+          earmarkedBottles: mine.reduce((sum, e) => sum + e.bottles, 0),
+        };
+      }),
       pagination: {
         total: totalCount,
         limit,

@@ -32,6 +32,7 @@ import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigat
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import ShipmentInstructions from '@/app/_buying/components/ShipmentInstructions';
 import ShipmentUkWinePanel from '@/app/_cellar/components/admin/ShipmentUkWinePanel';
 import ActivityLog from '@/app/_logistics/components/ActivityLog';
 import LogisticsDocumentUpload from '@/app/_logistics/components/DocumentUpload';
@@ -2110,6 +2111,8 @@ const ShipmentDetailPage = () => {
 
           return (
             <div className="space-y-4">
+              {/* Bought on a purchase: what each line is for when it lands (Buying) */}
+              <ShipmentInstructions shipmentId={shipmentId} />
               {/* A generated LWIN carries the pack, vintage and bottle size in
                   its own digits, so it can be checked against the line it came
                   from. They disagree when the pack selector could not show the

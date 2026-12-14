@@ -1935,6 +1935,9 @@ interface InboundProduct {
   earliestEta: Date | null;
   latestEta: Date | null;
   category: string | null;
+  /** Bought for someone on a purchase (Buying): not free to sell */
+  earmarks?: { label: string; bottles: number }[];
+  earmarkedBottles?: number;
   shipments: {
     shipmentId: string;
     shipmentNumber: string;
@@ -2003,6 +2006,14 @@ const InboundProductRow = ({
           <span title={product.productName}>
             {product.productName}
           </span>
+          {product.earmarks && product.earmarks.length > 0 && (
+            <span
+              title={product.earmarks.map((e) => `${e.bottles} btl: ${e.label}`).join('\n')}
+              className="ml-2 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-900"
+            >
+              Earmarked {product.earmarkedBottles} btl
+            </span>
+          )}
         </td>
 
         {/* Producer */}

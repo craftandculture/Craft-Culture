@@ -23,6 +23,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import ShipmentInstructions from '@/app/_buying/components/ShipmentInstructions';
 import InlineConfirm from '@/app/_logistics/components/shipment/InlineConfirm';
 import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
@@ -1565,6 +1566,11 @@ const WMSReceiveShipmentPage = () => {
                       {currentItem.producer && currentItem.vintage && ' • '}
                       {currentItem.vintage && `${currentItem.vintage}`}
                     </Typography>
+                    {currentItem.shipmentItemId && (
+                      <div className="mt-2">
+                        <ShipmentInstructions shipmentId={shipmentId} shipmentItemId={currentItem.shipmentItemId} />
+                      </div>
+                    )}
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <span className="rounded bg-fill-secondary px-2 py-1 text-sm font-medium">
                         {currentItem.receivedBottlesPerCase}×{currentItem.receivedBottleSizeMl / 10}cl

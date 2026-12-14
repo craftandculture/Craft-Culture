@@ -25,6 +25,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import AdminPageHeader from '@/app/_admin/components/AdminPageHeader';
+import OrderCoverage from '@/app/_buying/components/OrderCoverage';
 import LwinLookup from '@/app/_lwin/components/LwinLookup';
 import isUsableLwin18 from '@/app/_lwin/utils/isUsableLwin18';
 import OrderClientCard from '@/app/_privateClientContacts/components/OrderClientCard';
@@ -851,6 +852,9 @@ const AdminPrivateOrderDetailPage = () => {
 
         {/* What blocks the next step, first: no distributor, no SKU, uncoded lines, or who it waits on */}
         <OrderAttentionPanel order={order} onJump={jumpTo} />
+
+        {/* Lines waiting for wine: which purchase covers each, and what nobody has bought yet */}
+        <OrderCoverage pcoId={order.id} />
 
         {/*
           One tracker: the paperwork chain, with the two milestones only the

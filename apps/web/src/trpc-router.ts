@@ -1,6 +1,7 @@
 import adminRouter from '@/app/_admin/router';
 import agentsRouter from '@/app/_agents/router';
 import usersRouter from '@/app/_auth/router';
+import buyingRouter from '@/app/_buying/router';
 import cellarRouter from '@/app/_cellar/router';
 import cellarSourcingRouter from '@/app/_cellarSourcing/router';
 import commissionsRouter from '@/app/_commissions/router';
@@ -40,6 +41,7 @@ import { createTRPCRouter } from './lib/trpc/trpc';
 export const appRouter = createTRPCRouter({
   admin: adminRouter,
   agents: agentsRouter,
+  buying: buyingRouter,
   commissions: commissionsRouter,
   logistics: logisticsRouter,
   lpo: lpoRouter,
