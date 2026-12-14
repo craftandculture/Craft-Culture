@@ -57,7 +57,7 @@ const suggestFromNote = teamProcedure
         model: createAnthropic({ apiKey: key })('claude-sonnet-4-6'),
         schema: answerSchema,
         system:
-          'You split a wine purchase into purposes from the buyer\'s note. Purposes: stock (general stock), consign (consignment to a distributor), replenish (refill a distributor), preorder (a distributor\'s pre-order), private_client (a named private client). "CD" means City Drinks, "TBS" means The Bottle Store. "Rest" means the bottles not yet assigned. Only use what the note says; lines the note does not mention are left out. Bottles for a line never exceed that line.',
+          'You split a wine purchase into purposes from the buyer\'s note. Purposes: stock (general stock), consign (consignment to a distributor), replenish (refill a distributor), preorder (a distributor\'s pre-order), private_client (a named private client). "CD" means City Drinks, "TBS" means The Bottle Store. Give the distributor exactly as listed. "Rest" means the bottles not yet assigned. Only use what the note says; lines the note does not mention are left out. Bottles for a line never exceed that line.',
         prompt: `Distributors: ${distributors.map((d) => d.name).join(', ') || 'none'}\n\nLines:\n${listed}\n\nNote: ${input.note}`,
       });
       answer = result.object;
@@ -69,8 +69,8 @@ const suggestFromNote = teamProcedure
     const findDistributor = (name: string | null) => {
       if (!name) return null;
       const lower = name.toLowerCase();
-      return distributors.find((d) => d.name.toLowerCase() === lower) ??
-        distributors.find((d) => d.name.toLowerCase().includes(lower) || lower.includes(d.name.toLowerCase())) ?? null;
+      return distributors.find((d) => d.name.toLowerCase() === lower || d.legalName.toLowerCase() === lower) ??
+        distributors.find((d) => [d.name, d.legalName].some((n) => n.toLowerCase().includes(lower) || lower.includes(n.toLowerCase()))) ?? null;
     };
 
     const byLine: Record<string, Array<Record<string, unknown> & { bottles: number; purpose: string }>> = {};

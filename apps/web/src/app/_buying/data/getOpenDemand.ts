@@ -32,8 +32,9 @@ export interface DemandRow {
  * Everything open that is waiting for wine we have not got
  *
  * - Private client: PCO lines still pending stock (not reserved, not yet with
- *   the distributor).
- * - Pre-order: Zoho sales order lines with nothing reserved or picked.
+ *   the distributor) that stock on our shelves cannot cover.
+ * - Pre-order: Zoho sales order lines with nothing reserved or picked, that
+ *   stock on our shelves cannot cover.
  * - Replenish: the reorder watch's "to source" lines (nobody holds the wine).
  *
  * Each row also says how many bottles open purchases already cover, so the
@@ -71,6 +72,7 @@ const getOpenDemand = async () => {
           SELECT 1 FROM wms_stock_reservations r
           WHERE r.order_item_id = i.id AND r.status IN ('active', 'picked')
         )
+      ORDER BY o.created_at
     `,
     client<
       {
@@ -95,6 +97,7 @@ const getOpenDemand = async () => {
           SELECT 1 FROM wms_stock_reservations r
           WHERE r.order_item_id = i.id AND r.status IN ('active', 'picked')
         )
+      ORDER BY o.order_date
     `,
     client<{ pcoItemId: string | null; soItemId: string | null; distributorId: string | null; lwin18: string | null; vintage: number | null; purpose: string; bottles: number }[]>`
       SELECT a.pco_item_id AS "pcoItemId", a.so_item_id AS "soItemId", a.distributor_id AS "distributorId",
@@ -106,6 +109,30 @@ const getOpenDemand = async () => {
     `,
     getDistributors(),
   ]);
+
+  /*
+    Bottles already on our shelves, free to sell, by wine. An order line we can
+    fill from these is not waiting for a purchase, it is waiting for release,
+    so it is not demand here. Shared out oldest order first.
+  */
+  const onShelf = await client<{ lwin18: string; bottles: number }[]>`
+    SELECT s.lwin18, SUM(s.available_cases * GREATEST(COALESCE(s.case_config, 1), 1))::int AS bottles
+    FROM wms_stock s
+    LEFT JOIN wms_locations loc ON loc.id = s.location_id
+    WHERE s.available_cases > 0 AND NOT s.not_for_sale AND COALESCE(loc.location_type::text, '') <> 'consignment'
+    GROUP BY s.lwin18
+  `;
+  const free = new Map<string, number>();
+  for (const row of onShelf) {
+    const key = wineKeyOf(row.lwin18);
+    if (key) free.set(key, (free.get(key) ?? 0) + row.bottles);
+  }
+  const takeFromShelf = (key: string, bottles: number) => {
+    const have = free.get(key) ?? 0;
+    const take = Math.min(have, bottles);
+    free.set(key, have - take);
+    return bottles - take;
+  };
 
   const byPco = new Map<string, number>();
   const bySo = new Map<string, number>();
@@ -125,12 +152,14 @@ const getOpenDemand = async () => {
   for (const row of pcoRows) {
     const key = wineKeyOf(row.lwin, row.vintage);
     if (!key) continue;
+    const short = takeFromShelf(key, Number(row.bottles));
+    if (short <= 0) continue;
     demand.push({
       id: `pco:${row.itemId}`,
       purpose: 'private_client',
       key,
       wine: `${row.productName}${row.vintage && !row.productName.includes(row.vintage) ? ` ${row.vintage}` : ''}`,
-      bottles: Number(row.bottles),
+      bottles: short,
       covered: byPco.get(row.itemId) ?? 0,
       pcoItemId: row.itemId,
       pcoId: row.orderId,
@@ -147,7 +176,9 @@ const getOpenDemand = async () => {
   const distributorOf = (name: string) => {
     const lower = name.toLowerCase();
     return (
-      distributors.find((d) => lower.includes(d.name.toLowerCase()) || d.name.toLowerCase().includes(lower)) ?? null
+      distributors.find((d) =>
+        [d.name, d.legalName].some((n) => lower.includes(n.toLowerCase()) || n.toLowerCase().includes(lower)),
+      ) ?? null
     );
   };
 
@@ -156,13 +187,15 @@ const getOpenDemand = async () => {
     const key = wineKeyOf(code);
     if (!key) continue;
     const pack = parseSkuPack(code)?.pack ?? 1;
+    const short = takeFromShelf(key, row.quantity * pack);
+    if (short <= 0) continue;
     const distributor = distributorOf(row.customerName);
     demand.push({
       id: `so:${row.itemId}`,
       purpose: 'preorder',
       key,
       wine: row.name,
-      bottles: row.quantity * pack,
+      bottles: short,
       covered: bySo.get(row.itemId) ?? 0,
       pcoItemId: null,
       pcoId: null,
