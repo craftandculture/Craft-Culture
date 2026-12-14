@@ -1,3 +1,9 @@
+## [2.1.248](https://github.com/craftandculture/Craft-Culture/compare/v2.1.247...v2.1.248) (2026-12-14)
+
+### Bug Fixes
+
+* **logistics:** shipment name keeps its status beside it, and the route line never starts with a stray dot ([44d4be9](https://github.com/craftandculture/Craft-Culture/commit/44d4be9fd33cb21e9f679733f2e6a9950a00cf77))
+
 ## [2.1.247](https://github.com/craftandculture/Craft-Culture/compare/v2.1.246...v2.1.247) (2026-12-14)
 
 ### Features
