@@ -1,3 +1,9 @@
+## [2.1.244](https://github.com/craftandculture/Craft-Culture/compare/v2.1.243...v2.1.244) (2026-12-14)
+
+### Features
+
+* **logistics:** Export job history reads as a timeline ([5f01265](https://github.com/craftandculture/Craft-Culture/commit/5f012655b10dd228e4965c3e3223b00f4c32ef2d))
+
 ## [2.1.243](https://github.com/craftandculture/Craft-Culture/compare/v2.1.242...v2.1.243) (2026-12-14)
 
 ### Features
