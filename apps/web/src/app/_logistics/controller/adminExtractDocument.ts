@@ -1,6 +1,6 @@
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { TRPCError } from '@trpc/server';
-import { generateObject } from 'ai';
+import { generateObject, jsonSchema } from 'ai';
 import pdfParse from 'pdf-parse';
 import { z } from 'zod';
 
@@ -8,6 +8,7 @@ import { adminProcedure } from '@/lib/trpc/procedures';
 import logger from '@/utils/logger';
 
 import extractDocumentSchema from '../schemas/extractDocumentSchema';
+import readExtractedDocument from '../utils/readExtractedDocument';
 
 /**
  * Schema for extracted logistics document data
@@ -148,6 +149,21 @@ const extractedLogisticsDataSchema = z.object({
 */
 const jsonToolOutput = { anthropic: { structuredOutputMode: 'jsonTool' as const } };
 
+/*
+  The model is shown the schema but not held to it: one value out of shape
+  (a vintage of "NV", "1.852,50" as text, a null) failed the whole document.
+  readExtractedDocument checks the answer afterwards, field by field.
+*/
+const { $schema: _draft, ...extractionJsonSchema } = z.toJSONSchema(extractedLogisticsDataSchema, { io: 'input' });
+const modelSchema = jsonSchema<unknown>(extractionJsonSchema as Parameters<typeof jsonSchema>[0]);
+
+const readModelAnswer = (raw: unknown) => {
+  const { data, dropped } = readExtractedDocument(raw, extractedLogisticsDataSchema);
+  if (dropped.length > 0) logger.warn('[LogisticsDocumentExtraction] Fields left empty:', { dropped });
+  if (!data) throw new Error('The answer could not be read as an extraction');
+  return data;
+};
+
 /**
  * Get the appropriate system prompt based on document type
  */
@@ -225,7 +241,33 @@ CRITICAL RULE: The "Qty" column shows NUMBER OF CASES!
 - Do NOT put "6" in cases just because the Size says "6x75cl"
 - The "6" in "6x75cl" goes into bottlesPerCase, NOT cases
 
-Extract EVERY line item. Copy product names exactly as written.`;
+Extract EVERY line item. Copy product names exactly as written.
+
+SUPPLIER LAYOUTS THAT BREAK THE TABLE ABOVE:
+
+1. QUANTITY IN BOTTLES (e.g. RareWine Trading). Columns "Quantity | Unit of Measure | Unit Price | VAT Identifier | Amount",
+   where Unit of Measure is a bottle size such as "750ml" or "1500ml", and the pack is printed under the wine name
+   as "OC 6", "OWC 12", "OWC 1" (OC = original carton, OWC = original wooden case).
+   - Quantity is BOTTLES here: put it in bottles and leave cases EMPTY. "240 750ml" with "OC 6" is 240 bottles, not 240 cases.
+   - bottlesPerCase is the number after OC/OWC; bottleSize is the Unit of Measure.
+   - unitPrice is per bottle (unitPriceBasis "bottle").
+   - Lines under the name such as "Export", "Recondition", "Banded", "US Label", "Polish Backlabel" are notes, not products.
+
+2. DISCOUNT COLUMN. A small figure between the unit price and the VAT code (e.g. "5" under no heading, or "Rabat %") is a
+   discount percentage. Record unitPrice as printed and total as the printed line Amount (already after discount).
+   Never recompute total from quantity × price.
+
+3. NUMBERS. Write every number as a plain JSON number. European invoices print 1.852,50 (= 1852.50) and 12,5 (= 12.5).
+
+4. NON-VINTAGE. "NV" means no vintage: leave vintage empty, keep "NV" in productName.
+
+5. DANISH HEADINGS. Beskrivelse = Description, Antal = Quantity, Enhed = Unit of Measure, Enhedspris = Unit Price,
+   Moms-id = VAT Identifier, Beløb = Amount, Varekode = Commodity Code, Oprindelsesland = Country of Origin,
+   I alt = Total, Shippingfaktura = Shipping Invoice.
+
+6. SEVERAL INVOICES IN ONE FILE. Extract EVERY line of EVERY invoice in the file, in order. Put all the invoice numbers in
+   documentNumber joined with " + " (e.g. "375201 + 377701"), and totalAmount as the sum of the invoices' printed totals.
+   The sender's address, bank details and payment terms repeat on every page: ignore them.`;
 };
 
 const getSystemPrompt = (documentType: string) => {
@@ -413,14 +455,14 @@ const adminExtractDocument = adminProcedure.input(extractDocumentSchema).mutatio
 
       const result = await generateObject({
         model: anthropic('claude-sonnet-4-6'),
-        schema: extractedLogisticsDataSchema,
+        schema: modelSchema,
         providerOptions: jsonToolOutput,
         system: systemPrompt,
         maxOutputTokens: 64000,
         messages,
       });
 
-      extractedData = result.object;
+      extractedData = readModelAnswer(result.object);
     } else if (fileType === 'application/pdf') {
       // Try to extract text from PDF using pdf-parse first (works for digital PDFs)
       const pdfBuffer = Buffer.from(file, 'base64');
@@ -444,7 +486,7 @@ const adminExtractDocument = adminProcedure.input(extractDocumentSchema).mutatio
       if (pdfText && pdfText.trim().length >= 500) {
         const result = await generateObject({
           model: anthropic('claude-sonnet-4-6'),
-          schema: extractedLogisticsDataSchema,
+          schema: modelSchema,
           providerOptions: jsonToolOutput,
           system: systemPrompt,
           maxOutputTokens: 64000,
@@ -455,7 +497,7 @@ ${pdfText}
 --- END DOCUMENT ---`,
         });
 
-        extractedData = result.object;
+        extractedData = readModelAnswer(result.object);
       } else {
         // For scanned PDFs or PDFs with minimal text, use Claude's vision capability
         // Claude can process PDFs directly as images
@@ -482,14 +524,14 @@ ${pdfText}
 
         const result = await generateObject({
           model: anthropic('claude-sonnet-4-6'),
-          schema: extractedLogisticsDataSchema,
+          schema: modelSchema,
           providerOptions: jsonToolOutput,
           system: systemPrompt,
           maxOutputTokens: 64000,
           messages,
         });
 
-        extractedData = result.object;
+        extractedData = readModelAnswer(result.object);
       }
     } else {
       throw new TRPCError({
