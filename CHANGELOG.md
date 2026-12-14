@@ -1,3 +1,9 @@
+## [2.1.250](https://github.com/craftandculture/Craft-Culture/compare/v2.1.249...v2.1.250) (2026-12-14)
+
+### Features
+
+* **logistics:** shipment items open on figures, not settings ([945351f](https://github.com/craftandculture/Craft-Culture/commit/945351f6dd027f577190c96df556f5dcc83c1625))
+
 ## [2.1.249](https://github.com/craftandculture/Craft-Culture/compare/v2.1.248...v2.1.249) (2026-12-14)
 
 ### Bug Fixes
