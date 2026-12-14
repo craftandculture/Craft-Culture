@@ -67,7 +67,7 @@ const createPurchase = teamProcedure.input(createPurchaseSchema).mutation(async 
         ${number}, ${input.supplierName}, ${input.invoiceNumber ?? null}, ${input.invoiceDate ?? null},
         ${input.currency?.toUpperCase() ?? null}, ${input.invoiceTotal ?? null}, ${input.documentUrl ?? null},
         ${input.documentName ?? null}, ${input.route}, ${input.expectedAt ?? null}, ${input.whyNote ?? null},
-        ${tx.json(input.warnings)}, ${ctx.user.id}
+        ${JSON.stringify(input.warnings)}::jsonb, ${ctx.user.id}
       )
       RETURNING id
     `;
@@ -83,7 +83,7 @@ const createPurchase = teamProcedure.input(createPurchaseSchema).mutation(async 
           ${row.id}, ${index}, ${line.productName}, ${line.producer ?? null}, ${line.vintage ?? null},
           ${line.lwin18}, ${line.bottleSizeMl}, ${line.bottlesPerCase ?? null}, ${line.bottles},
           ${line.unitPrice ?? null}, ${line.lineTotal ?? null},
-          ${line.sourceItem ? tx.json(line.sourceItem as Parameters<typeof tx.json>[0]) : null}
+          ${line.sourceItem ? JSON.stringify(line.sourceItem) : null}::jsonb
         )
       `;
     }
