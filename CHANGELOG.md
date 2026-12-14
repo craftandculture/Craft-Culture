@@ -1,3 +1,10 @@
+## [2.1.251](https://github.com/craftandculture/Craft-Culture/compare/v2.1.250...v2.1.251) (2026-12-14)
+
+### Features
+
+* **buying:** each purchase line says whether its Zoho code exists yet, so no sales order is raised before the shipment's Sync to Zoho or goods-in creates it ([74de428](https://github.com/craftandculture/Craft-Culture/commit/74de42816dd13fe463f20f0c754adfc2f22065bc))
+* **buying:** every supplier invoice becomes a purchase that says why each bottle was bought, linked to the order it serves ([6723b78](https://github.com/craftandculture/Craft-Culture/commit/6723b78a8b7700166ee3d5111be7ba23082d4112))
+
 ## [2.1.250](https://github.com/craftandculture/Craft-Culture/compare/v2.1.249...v2.1.250) (2026-12-14)
 
 ### Features
