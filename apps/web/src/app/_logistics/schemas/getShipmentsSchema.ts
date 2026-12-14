@@ -26,6 +26,8 @@ const getShipmentsSchema = z.object({
   status: z.enum(SHIPMENT_STATUS_KEYS).optional(),
   /** A group of statuses, as the list's tiles show them */
   stage: z.enum(Object.keys(SHIPMENT_STAGE_GROUPS) as [ShipmentStageGroup, ...ShipmentStageGroup[]]).optional(),
+  /** Several groups at once, e.g. active plus delivered; ignored when `stage` is given */
+  stages: z.array(z.enum(Object.keys(SHIPMENT_STAGE_GROUPS) as [ShipmentStageGroup, ...ShipmentStageGroup[]])).optional(),
   type: z.enum(['inbound', 'outbound', 're_export', 'mainland_transfer']).optional(),
   transportMode: z.enum(['sea_fcl', 'sea_lcl', 'air', 'road']).optional(),
   partnerId: z.string().uuid().optional(),
@@ -35,8 +37,12 @@ const getShipmentsSchema = z.object({
   due: z.enum(SHIPMENT_DUE_KEYS).optional(),
   /** Only shipments on their way with no news for 48 hours */
   noNews: z.boolean().optional(),
-  /** newest = most recently opened first; eta = soonest arrival first, undated last */
-  sort: z.enum(['newest', 'eta']).default('newest'),
+  /**
+   * newest = most recently opened first; eta = soonest arrival first, undated
+   * last; priority = in the list's groups (late or quiet, this week, on the
+   * way, warehouse, drafts, delivered, cancelled), soonest first within each
+   */
+  sort: z.enum(['newest', 'eta', 'priority']).default('newest'),
 });
 
 export default getShipmentsSchema;

@@ -17,14 +17,19 @@ import ShipmentTypeBadge from './ShipmentTypeBadge';
  * to claim, or "Missed" once the deadline has passed. Reasons with nothing in them are
  * hidden, and when there is nothing at all the card says so in one line.
  */
-const NeedsAttentionCard = () => {
+export interface NeedsAttentionCardProps {
+  /** Reasons to leave out because the screen already shows them, e.g. as tiles */
+  hide?: string[];
+}
+
+const NeedsAttentionCard = ({ hide = [] }: NeedsAttentionCardProps) => {
   const api = useTRPC();
   const { data: groups, isLoading } = useQuery(api.logistics.admin.getAttention.queryOptions());
   const [open, setOpen] = useState<string | null>(null);
 
   if (isLoading || !groups) return null;
 
-  const active = groups.filter((g) => g.shipments.length > 0);
+  const active = groups.filter((g) => g.shipments.length > 0 && !hide.includes(g.key));
   const total = active.reduce((n, g) => n + g.shipments.length, 0);
 
   if (active.length === 0) {

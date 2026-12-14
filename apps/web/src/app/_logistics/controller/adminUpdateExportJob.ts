@@ -118,12 +118,18 @@ const adminUpdateExportJob = adminProcedure
           ...(mode && { transportMode: mode.transportMode }),
           ...(input.shipmentType && { type: input.shipmentType }),
           ...(stageChanged && { status: stage.status }),
-          ...(dayChanged('shipped') &&
-            stageDates.shipped && { atd: dayAsMoment(stageDates.shipped) }),
-          ...(editedDay?.stage === 'shipped' && !editedDay.date && { atd: null }),
-          ...(dayChanged('docs_sent') &&
-            stageDates.docs_sent && { deliveredAt: dayAsMoment(stageDates.docs_sent) }),
-          ...(editedDay?.stage === 'docs_sent' && !editedDay.date && { deliveredAt: null }),
+          /*
+            The shipped and docs-sent days are the shipment's departure and
+            delivery. Moving the job back clears those days, so it clears the
+            shipment's dates too; before, they stayed and a booked job read
+            as departed and delivered (EXP-CNC/26/0041, 14 Dec).
+          */
+          ...(dayChanged('shipped') && {
+            atd: stageDates.shipped ? dayAsMoment(stageDates.shipped) : null,
+          }),
+          ...(dayChanged('docs_sent') && {
+            deliveredAt: stageDates.docs_sent ? dayAsMoment(stageDates.docs_sent) : null,
+          }),
           updatedAt: new Date(),
         })
         .where(eq(logisticsShipments.id, shipmentId));

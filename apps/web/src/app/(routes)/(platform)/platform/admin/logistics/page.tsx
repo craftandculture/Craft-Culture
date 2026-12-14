@@ -5,10 +5,8 @@ import {
   IconAnchor,
   IconArrowRight,
   IconBook,
-  IconChartBar,
-  IconClipboardList,
+  IconBox,
   IconCloudDownload,
-  IconFileInvoice,
   IconFileText,
   IconListSearch,
   IconPlane,
@@ -24,6 +22,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 import BondsOutstandingCard from '@/app/_logistics/components/exports/BondsOutstandingCard';
+import FinishedSwitches from '@/app/_logistics/components/FinishedSwitches';
 import NeedsAttentionCard from '@/app/_logistics/components/NeedsAttentionCard';
 import ShipmentDueTiles from '@/app/_logistics/components/ShipmentDueTiles';
 import ShipmentPartyMark from '@/app/_logistics/components/ShipmentPartyMark';
@@ -31,6 +30,7 @@ import ShipmentRoute from '@/app/_logistics/components/ShipmentRoute';
 import ShipmentStatusBadge from '@/app/_logistics/components/ShipmentStatusBadge';
 import ShipmentTypeBadge, { type ShipmentType, shipmentTypeConfig } from '@/app/_logistics/components/ShipmentTypeBadge';
 import TeamBoardStrip from '@/app/_logistics/components/TeamBoardStrip';
+import useShowFinished from '@/app/_logistics/hooks/useShowFinished';
 import displayCase from '@/app/_logistics/utils/displayCase';
 import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
@@ -63,6 +63,7 @@ const formatCurrency = (amount: number) => {
 const LogisticsDashboardPage = () => {
   const [typeFilter, setTypeFilter] = useState<ShipmentType | 'all'>('all');
   const [stageTab, setStageTab] = useState<'shipments' | 'quotes'>('shipments');
+  const [show, setShow] = useShowFinished('logistics.dashboard');
   const api = useTRPC();
   const queryClient = useQueryClient();
 
@@ -106,9 +107,18 @@ const LogisticsDashboardPage = () => {
   const quoteJobs = allRecent.filter((s) => s.isQuote);
   const shipmentJobs = allRecent.filter((s) => !s.isQuote);
   const recent = stageTab === 'quotes' ? quoteJobs : shipmentJobs;
-  // Still on their way first; finished ones sink below, newest first within each
-  const finished = (s: { status: string }) => ['delivered', 'dispatched', 'cancelled'].includes(s.status);
-  const visible = recent
+  // Live work only; delivered and cancelled (last 7 days) come back with their switches, below the live ones
+  const isDelivered = (s: { status: string }) => ['delivered', 'dispatched'].includes(s.status);
+  const isCancelled = (s: { status: string }) => s.status === 'cancelled';
+  const finished = (s: { status: string }) => isDelivered(s) || isCancelled(s);
+  const finishedCounts = {
+    delivered: recent.filter(isDelivered).length,
+    cancelled: recent.filter(isCancelled).length,
+  };
+  const shown = recent.filter(
+    (s) => (!isDelivered(s) || show.delivered) && (!isCancelled(s) || show.cancelled),
+  );
+  const visible = shown
     .filter((s) => typeFilter === 'all' || s.type === typeFilter)
     .sort((a, b) => Number(finished(a)) - Number(finished(b)));
 
@@ -141,11 +151,8 @@ const LogisticsDashboardPage = () => {
   ];
 
   const links = [
-    { label: 'All shipments', href: '/platform/admin/logistics/shipments', icon: IconShip },
-    { label: 'Export jobs', href: '/platform/admin/logistics/exports', icon: IconTruckDelivery },
-    { label: 'Freight Quotes', href: '/platform/admin/logistics/quotes', icon: IconFileInvoice },
-    { label: 'Export Invoices', href: '/platform/admin/logistics/export-invoices', icon: IconClipboardList },
-    { label: 'Reports', href: '/platform/admin/logistics/reports', icon: IconChartBar },
+    // The sub-nav already offers Shipments, Exports, Export Invoices, Freight Quotes and Reports
+    { label: 'Groups', href: '/platform/admin/logistics/groups', icon: IconBox },
     { label: 'PDF tool', href: '/platform/admin/logistics/tools/pdf-extract', icon: IconFileText },
     { label: 'LWIN checker', href: '/platform/admin/wine-labs/lwin-sheet', icon: IconListSearch },
   ];
@@ -194,23 +201,24 @@ const LogisticsDashboardPage = () => {
           </p>
         ) : null}
 
-        {/* The team's board at a glance: kept current, gone quiet, landing soon, who holds what */}
-        <TeamBoardStrip />
-
         {/* What is late, due this week or gone quiet; each opens the list filtered */}
         <ShipmentDueTiles counts={metrics?.dueCounts} />
+
+        {/* How well the board is kept, and who holds which next actions */}
+        <TeamBoardStrip />
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
           {/* Main column: what needs acting on, then live work */}
           <div className="min-w-0 space-y-5">
-            <NeedsAttentionCard />
+            {/* Late and no-news are the tiles above; listing them again here only repeated the count */}
+            <NeedsAttentionCard hide={['overdue', 'no_news']} />
 
             <section className="overflow-hidden rounded-xl border border-border-muted bg-surface-primary">
               <div className="flex items-center justify-between gap-3 border-b border-border-muted px-4">
                 <div className="flex gap-4" role="tablist" aria-label="Live work">
                   {(
                     [
-                      { key: 'shipments', label: 'Shipments', count: shipmentJobs.length },
+                      { key: 'shipments', label: 'Shipments', count: shipmentJobs.filter((s) => !finished(s)).length },
                       { key: 'quotes', label: 'Quotes', count: quoteJobs.length },
                     ] as const
                   ).map((tab) => {
@@ -248,14 +256,17 @@ const LogisticsDashboardPage = () => {
                   {stageTab === 'quotes' ? 'All quotes' : 'All shipments'} <IconArrowRight size={14} />
                 </Link>
               </div>
-              <p className="px-4 pt-3 text-xs text-text-muted">
-                {stageTab === 'quotes'
-                  ? 'Jobs still waiting on a freight quote to be accepted'
-                  : 'Live, and finished in the last 7 days'}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 text-xs text-text-muted">
+                <span>
+                  {stageTab === 'quotes' ? 'Jobs still waiting on a freight quote to be accepted' : 'Live work'}
+                </span>
+                {stageTab === 'shipments' && (
+                  <FinishedSwitches show={show} onChange={setShow} counts={finishedCounts} />
+                )}
+              </div>
               <div className="-mx-px flex gap-1.5 overflow-x-auto px-4 py-3">
                 {(['all', 'inbound', 'outbound', 'mainland_transfer', 're_export'] as const).map((t) => {
-                  const count = recent.filter((s) => t === 'all' || s.type === t).length;
+                  const count = shown.filter((s) => t === 'all' || s.type === t).length;
                   if (t !== 'all' && t !== 'inbound' && count === 0) return null;
                   const active = typeFilter === t;
                   return (
@@ -282,8 +293,8 @@ const LogisticsDashboardPage = () => {
                   {stageTab === 'quotes'
                     ? 'No jobs waiting on a quote.'
                     : typeFilter === 'inbound'
-                      ? 'No imports in the last 7 days. Older ones are under All shipments.'
-                      : 'No live shipments. Finished ones are under All shipments.'}
+                      ? 'No live imports. Turn on Delivered, or open All shipments, for finished ones.'
+                      : 'No live shipments. Turn on Delivered, or open All shipments, for finished ones.'}
                 </p>
               ) : (
                 <ul className="divide-y divide-text-muted/25 border-t border-text-muted/25">
@@ -295,7 +306,10 @@ const LogisticsDashboardPage = () => {
                       new Date(shipment.eta) < new Date() &&
                       !['at_warehouse', 'partially_received', 'dispatched', 'delivered', 'cancelled'].includes(shipment.status);
                     return (
-                      <li key={shipment.id} className={late ? 'bg-red-50/40 dark:bg-red-500/5' : undefined}>
+                      <li
+                        key={shipment.id}
+                        className={late ? 'bg-red-50/40 dark:bg-red-500/5' : finished(shipment) ? 'opacity-60' : undefined}
+                      >
                         <Link
                           href={`/platform/admin/logistics/shipments/${shipment.id}`}
                           className="flex flex-col gap-2.5 px-4 py-3 transition-colors hover:bg-surface-secondary"
@@ -352,7 +366,7 @@ const LogisticsDashboardPage = () => {
             </section>
 
             <section className="overflow-hidden rounded-xl border border-border-muted bg-surface-primary">
-              <p className="px-4 pb-2 pt-4 text-sm font-semibold text-text-primary">Go to</p>
+              <p className="px-4 pb-2 pt-4 text-sm font-semibold text-text-primary">Tools</p>
               <ul className="grid grid-cols-2 gap-1 p-2 pt-0">
                 {links.map((l) => (
                   <li key={l.label}>

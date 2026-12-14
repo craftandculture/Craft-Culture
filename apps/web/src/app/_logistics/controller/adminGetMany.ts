@@ -16,6 +16,7 @@ import { lastNewsSql, noNewsWhere } from '../utils/noNews';
 import NOT_ARRIVED_STATUSES from '../utils/notArrivedStatuses';
 import { shipmentDueCountsSelect, shipmentDueWhere } from '../utils/shipmentDue';
 import { partyLogoSql, partyNameSql } from '../utils/shipmentPartySql';
+import shipmentPrioritySql from '../utils/shipmentPrioritySql';
 
 /** The person who owns the next action, apart from the shipment's creator */
 const actionOwner = alias(users, 'action_owner');
@@ -35,7 +36,7 @@ const notArrived = inArray(logisticsShipments.status, [...NOT_ARRIVED_STATUSES])
  *   });
  */
 const adminGetMany = adminProcedure.input(getShipmentsSchema).query(async ({ input, ctx }) => {
-  const { limit, cursor, search, status, stage, due, type, transportMode, partnerId, sort, owner, noNews } = input;
+  const { limit, cursor, search, status, stage, stages, due, type, transportMode, partnerId, sort, owner, noNews } = input;
 
   // Every filter but the status ones; the tile counts are taken over these, so
   // each tile says how many it would show when pressed
@@ -93,7 +94,11 @@ const adminGetMany = adminProcedure.input(getShipmentsSchema).query(async ({ inp
   const statusConditions = [
     ...conditions,
     ...(status ? [eq(logisticsShipments.status, status)] : []),
-    ...(stage ? [inArray(logisticsShipments.status, [...SHIPMENT_STAGE_GROUPS[stage]])] : []),
+    ...(stage
+      ? [inArray(logisticsShipments.status, [...SHIPMENT_STAGE_GROUPS[stage]])]
+      : stages?.length
+        ? [inArray(logisticsShipments.status, stages.flatMap((key) => [...SHIPMENT_STAGE_GROUPS[key]]))]
+        : []),
     ...(due ? [shipmentDueWhere(due)!] : []),
   ];
   const whereClause = statusConditions.length > 0 ? and(...statusConditions) : undefined;
@@ -136,6 +141,7 @@ const adminGetMany = adminProcedure.input(getShipmentsSchema).query(async ({ inp
   const totalCount = Number(countResult?.count ?? 0);
 
   // Get shipments with pagination
+  const priority = shipmentPrioritySql();
   const shipmentsList = await db
     .select({
       shipment: logisticsShipments,
@@ -171,6 +177,7 @@ const adminGetMany = adminProcedure.input(getShipmentsSchema).query(async ({ inp
       jobKind: logisticsJobs.kind,
       partyName: partyNameSql,
       partyLogoUrl: partyLogoSql,
+      priorityGroup: priority.group,
     })
     .from(logisticsShipments)
     .leftJoin(partners, eq(logisticsShipments.partnerId, partners.id))
@@ -186,7 +193,16 @@ const adminGetMany = adminProcedure.input(getShipmentsSchema).query(async ({ inp
         top and undated last; then the ones already in, latest first. Sorting
         everything by ETA put last winter's deliveries above this week's.
       */
-      ...(sort === 'eta'
+      ...(sort === 'priority'
+        ? [
+            asc(priority.rank),
+            // Finished ones latest first; live ones by their next date, undated last
+            sql`CASE WHEN ${logisticsShipments.status} IN ('delivered', 'dispatched', 'cancelled')
+              THEN COALESCE(${logisticsShipments.deliveredAt}, ${logisticsShipments.updatedAt}) END DESC NULLS LAST`,
+            sql`COALESCE(${logisticsShipments.ata}, ${logisticsShipments.eta}, ${logisticsShipments.etd}) ASC NULLS LAST`,
+            desc(logisticsShipments.createdAt),
+          ]
+        : sort === 'eta'
         ? [
             sql`CASE WHEN ${notArrived} THEN 0 ELSE 1 END`,
             sql`CASE WHEN ${notArrived} THEN ${logisticsShipments.eta} END ASC NULLS LAST`,
@@ -209,6 +225,7 @@ const adminGetMany = adminProcedure.input(getShipmentsSchema).query(async ({ inp
     jobKind: row.jobKind,
     partyName: row.partyName,
     partyLogoUrl: row.partyLogoUrl,
+    priorityGroup: row.priorityGroup,
   }));
 
   const nextCursor = cursor + limit < totalCount ? cursor + limit : null;

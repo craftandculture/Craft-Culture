@@ -27,12 +27,12 @@ const TeamBoardStrip = () => {
   return (
     <section
       aria-label="Board at a glance"
-      className="grid grid-cols-2 overflow-hidden rounded-xl border border-border-muted bg-surface-quiet lg:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.6fr)]"
+      className="grid overflow-hidden rounded-xl border border-border-muted bg-surface-quiet sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]"
     >
-      <Link href={`${SHIPMENTS}?news=none`} className={`${cell} border-b border-r border-border-muted lg:border-b-0`}>
+      <Link href={`${SHIPMENTS}?news=none`} className={`${cell} border-b border-border-muted sm:border-b-0 sm:border-r`}>
         <span className={label}>Board health</span>
         <span
-          className={`text-2xl font-semibold tabular-nums ${
+          className={`text-xl font-semibold tabular-nums ${
             healthy == null
               ? 'text-text-muted'
               : healthy >= 0.8
@@ -45,28 +45,6 @@ const TeamBoardStrip = () => {
           {health ? `${health.updated} of ${health.active}` : '–'}
         </span>
         <span className="text-xs text-text-muted">have news from the last 24 hours</span>
-      </Link>
-
-      <Link href={`${SHIPMENTS}?news=none`} className={`${cell} border-b border-border-muted lg:border-b-0 lg:border-r`}>
-        <span className={label}>No news 48h</span>
-        <span
-          className={`text-2xl font-semibold tabular-nums ${
-            data?.noNews ? 'text-red-700 dark:text-red-400' : 'text-text-primary'
-          }`}
-        >
-          {data ? data.noNews : '–'}
-        </span>
-        <span className="text-xs text-text-muted">on their way and gone quiet</span>
-      </Link>
-
-      <Link href={`${SHIPMENTS}?sort=eta`} className={`${cell} border-r border-border-muted`}>
-        <span className={label}>Next 7 days</span>
-        <span className="text-2xl font-semibold tabular-nums text-text-primary">
-          {data ? `${data.arriving.count} arriving` : '–'}
-        </span>
-        <span className="text-xs text-text-muted">
-          {data ? `${data.arriving.confirmed} ETA${data.arriving.confirmed === 1 ? '' : 's'} confirmed` : ' '}
-        </span>
       </Link>
 
       <div className="flex min-w-0 flex-col gap-2 px-4 py-3">

@@ -17,18 +17,21 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Suspense, useRef, useState } from 'react';
+import { Fragment, Suspense, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import FinishedSwitches from '@/app/_logistics/components/FinishedSwitches';
 import LogUpdateSheet, { type LogUpdateSheetShipment } from '@/app/_logistics/components/LogUpdateSheet';
 import ShipmentDueTiles, { type ShipmentDueTileKey } from '@/app/_logistics/components/ShipmentDueTiles';
 import ShipmentPartyMark from '@/app/_logistics/components/ShipmentPartyMark';
-import ShipmentRoute from '@/app/_logistics/components/ShipmentRoute';
 import ShipmentStatusBadge from '@/app/_logistics/components/ShipmentStatusBadge';
 import ShipmentTypeBadge, { type ShipmentType, shipmentTypeConfig } from '@/app/_logistics/components/ShipmentTypeBadge';
+import useShowFinished from '@/app/_logistics/hooks/useShowFinished';
 import type { ShipmentStageGroup } from '@/app/_logistics/schemas/getShipmentsSchema';
 import displayCase from '@/app/_logistics/utils/displayCase';
 import { SHIPMENT_DUE_KEYS, type ShipmentDue } from '@/app/_logistics/utils/shipmentDueKeys';
+import { SHIPMENT_PRIORITY_GROUPS, type ShipmentPriorityGroup } from '@/app/_logistics/utils/shipmentPriorityGroups';
+import shipmentRouteStops from '@/app/_logistics/utils/shipmentRouteStops';
 import Button from '@/app/_ui/components/Button/Button';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import type { logisticsTransportMode } from '@/database/schema';
@@ -79,7 +82,9 @@ const isLate = (s: { status: string; eta: Date | null; ata: Date | null }) =>
 /**
  * Shipments list
  *
- * Tiles filter by where shipments are, pills by type, and the search covers
+ * Opens on live work in priority groups (late or quiet first, then this
+ * week, on the way, warehouse, drafts folded); delivered and cancelled come
+ * back with a switch each, remembered per browser. Tiles filter by timing, pills by type, and the search covers
  * numbers, references, partner, supplier and wine. Filters live in the URL so
  * Back and shared links keep them. Export jobs and mainland transfers open on
  * their export job, where the team works them.
@@ -92,7 +97,9 @@ const ShipmentsList = () => {
 
   const stage = (params.get('stage') as ShipmentStageGroup | null) ?? undefined;
   const type = (params.get('type') as ShipmentType | null) ?? undefined;
-  const sort = params.get('sort') === 'eta' ? 'eta' : 'newest';
+  // Priority unless another order was picked: live work in the order it needs doing
+  const sortParam = params.get('sort');
+  const sort = sortParam === 'eta' ? 'eta' : sortParam === 'newest' ? 'newest' : 'priority';
   const page = Math.max(0, Number(params.get('page') ?? 0) || 0);
   const search = params.get('q') ?? '';
   const owner = params.get('owner') ?? undefined;
@@ -103,6 +110,17 @@ const ShipmentsList = () => {
 
   const [typed, setTyped] = useState(search);
   const [updating, setUpdating] = useState<LogUpdateSheetShipment | null>(null);
+  const [show, setShow] = useShowFinished('logistics.shipments');
+  const [draftsOpen, setDraftsOpen] = useState(false);
+  /*
+    Live work only unless a switch brings finished jobs back. A Status pick
+    overrides the switches, and a search looks through everything, so an old
+    job is always one search away.
+  */
+  const stages =
+    stage || search
+      ? undefined
+      : (['active', ...(show.delivered ? ['done'] : []), ...(show.cancelled ? ['cancelled'] : [])] as ShipmentStageGroup[]);
 
   const setParam = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(params.toString());
@@ -134,6 +152,7 @@ const ShipmentsList = () => {
       cursor: page * PAGE_SIZE,
       search: search || undefined,
       stage,
+      stages,
       due,
       type,
       sort,
@@ -245,7 +264,13 @@ const ShipmentsList = () => {
                 );
               })}
             </div>
-            <div className="flex items-center gap-2 text-xs text-text-muted">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+              {!stage && !search && (
+                <>
+                  <FinishedSwitches show={show} onChange={setShow} counts={{ delivered: counts?.done, cancelled: counts?.cancelled }} />
+                  <span className="mx-0.5 h-5 w-px bg-border-muted" aria-hidden />
+                </>
+              )}
               <span>{isLoading ? 'Loading…' : `${totalCount} shipment${totalCount === 1 ? '' : 's'}`}</span>
               <span>·</span>
               <label htmlFor="stage">Status</label>
@@ -255,7 +280,7 @@ const ShipmentsList = () => {
                 onChange={(e) => setParam({ stage: e.target.value || null })}
                 className="h-8 rounded-lg border border-border-muted bg-surface-primary px-2 text-xs text-text-primary"
               >
-                <option value="">All</option>
+                <option value="">{search ? 'All' : 'Live'}</option>
                 {STAGES.map((st) => (
                   <option key={st.key} value={st.key}>
                     {st.label} ({counts ? counts[st.key] : '–'})
@@ -266,9 +291,10 @@ const ShipmentsList = () => {
               <select
                 id="sort"
                 value={sort}
-                onChange={(e) => setParam({ sort: e.target.value === 'eta' ? 'eta' : null })}
+                onChange={(e) => setParam({ sort: e.target.value === 'priority' ? null : e.target.value })}
                 className="h-8 rounded-lg border border-border-muted bg-surface-primary px-2 text-xs text-text-primary"
               >
+                <option value="priority">Priority</option>
                 <option value="newest">Newest first</option>
                 <option value="eta">Arriving soonest</option>
               </select>
@@ -286,14 +312,24 @@ const ShipmentsList = () => {
             <p className="px-4 py-12 text-center text-sm text-text-muted">
               {owner
                 ? `Nothing is waiting on ${mine ? 'you' : 'them'}.`
-                : search || stage || type || noNews || due ? 'No shipments match. Clear a filter or change the search.' : 'No shipments yet.'}
+                : search || stage || type || noNews || due
+                  ? 'No shipments match. Clear a filter or change the search.'
+                  : 'No live shipments. Turn on Delivered, or search, to find finished ones.'}
             </p>
           ) : (
             <ul className={`divide-y divide-text-muted/25 transition-opacity ${isFetching ? 'opacity-60' : ''}`}>
-              {shipments.map((shipment) => {
+              {shipments.map((shipment, i) => {
+                const group = shipment.priorityGroup as ShipmentPriorityGroup;
+                const heading =
+                  sort === 'priority' && (i === 0 || shipments[i - 1]?.priorityGroup !== group)
+                    ? SHIPMENT_PRIORITY_GROUPS.find((g) => g.key === group)
+                    : null;
+                const inGroup = heading ? shipments.filter((s) => s.priorityGroup === group).length : 0;
+                // Drafts sit folded at the bottom of the priority view until opened
+                const folded = sort === 'priority' && group === 'draft' && !draftsOpen;
+                const finished = group === 'done' || group === 'cancelled';
                 const ModeIcon = transportModeIcons[shipment.transportMode] ?? IconShip;
-                const origin = shipment.originCity ?? shipment.originCountry ?? 'Origin';
-                const destination = shipment.destinationCity ?? shipment.destinationWarehouse ?? 'Destination';
+                const [origin, departure, arrival, end] = shipmentRouteStops(shipment);
                 // Only export jobs have the exports screen; an import job opens as a shipment
                 const href = shipment.jobKind === 'export'
                   ? `/platform/admin/logistics/exports/${shipment.id}`
@@ -301,77 +337,98 @@ const ShipmentsList = () => {
                 const news = AWAITING.has(shipment.status)
                   ? freshness(shipment.lastUpdateAt ?? shipment.createdAt)
                   : null;
+                const late = shipment.status !== 'cancelled' && isLate(shipment);
+                const title = displayCase(shipment.name ?? shipment.partyName) ?? `${origin?.place} → ${arrival?.place}`;
+                const party = shipment.name ? displayCase(shipment.partyName) : null;
                 return (
-                  <li key={shipment.id} className={shipment.status !== 'cancelled' && isLate(shipment) ? 'bg-red-50/40 dark:bg-red-500/5' : undefined}>
-                    <div className="grid gap-3 px-4 py-3.5 lg:grid-cols-[15rem_minmax(0,1fr)_8.5rem] lg:items-center lg:gap-6 sm:px-5">
-                      <Link href={href} className="flex min-w-0 flex-col gap-1.5 hover:opacity-80">
-                        <span className="flex items-center gap-2">
-                          <ShipmentPartyMark type={shipment.type} logoUrl={shipment.partyLogoUrl} name={shipment.partyName} icon={ModeIcon} />
-                          <span className="font-mono text-sm font-medium text-text-primary">
-                            {shipment.jobNumber ?? shipment.shipmentNumber}
-                          </span>
-                        </span>
-                        <span className="truncate text-sm font-semibold text-text-primary">
-                          {displayCase(shipment.name ?? shipment.partyName) ?? `${origin} → ${destination}`}
-                        </span>
-                        <span className="truncate text-xs text-text-muted">
-                          {[
-                            shipment.name ? displayCase(shipment.partyName) : null,
-                            shipment.hillebrandReference ?? shipment.awbNumber ?? shipment.containerNumber,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ') || shipmentTypeConfig[shipment.type as ShipmentType]?.label}
-                        </span>
-                        <span className="flex flex-wrap items-center gap-1.5">
-                          <ShipmentStatusBadge status={shipment.status} />
-                          {shipment.type !== 'inbound' && <ShipmentTypeBadge type={shipment.type} />}
-                        </span>
-                      </Link>
-                      <Link href={href} className="min-w-0">
-                        <ShipmentRoute shipment={shipment} />
-                      </Link>
-                      <div className="flex items-center justify-between gap-3 lg:flex-col lg:items-end">
-                        <span className="text-right">
-                          {shipment.totalCases > 0 ? (
-                            <>
-                              <span className="block text-sm font-semibold tabular-nums text-text-primary">
-                                {shipment.totalCases} {shipment.totalCases === 1 ? 'case' : 'cases'}
-                              </span>
-                              <span className="block text-xs tabular-nums text-text-muted">{shipment.totalBottles} bottles</span>
-                            </>
-                          ) : (
-                            <span className="block text-xs text-text-muted">No cases yet</span>
-                          )}
-                        </span>
+                  <Fragment key={shipment.id}>
+                    {heading && (
+                      <li className="bg-surface-secondary/60">
                         <button
                           type="button"
-                          onClick={() => setUpdating(shipment)}
-                          className="h-9 shrink-0 rounded-lg bg-text-primary px-4 text-xs font-semibold text-surface-primary shadow-sm transition-opacity hover:opacity-85"
+                          disabled={group !== 'draft'}
+                          onClick={() => setDraftsOpen((open) => !open)}
+                          className="flex w-full items-baseline gap-2 px-4 py-2 text-left sm:px-5"
                         >
-                          Update
-                        </button>
-                      </div>
-                    </div>
-                    {(shipment.nextAction || news) && (
-                      <p className="-mt-1 flex flex-wrap items-center gap-x-1.5 px-4 pb-3 text-xs sm:px-5">
-                        {news && (
-                          <span className={`inline-flex items-center gap-1 ${news.stale ? 'font-semibold text-red-700 dark:text-red-400' : 'text-text-muted'}`}>
-                            <span className={`size-1.5 rounded-full ${news.tone}`} aria-hidden />
-                            {news.stale ? `No news ${news.label.replace(' ago', '')}` : `News ${news.label}`}
+                          <span
+                            className={`text-xs font-semibold uppercase tracking-wide ${group === 'now' ? 'text-red-700 dark:text-red-400' : 'text-text-primary'}`}
+                          >
+                            {heading.label}
                           </span>
-                        )}
-                        {shipment.nextAction && (
-                          <>
-                            {news && <span className="text-text-muted">·</span>}
-                            <span className="min-w-0 truncate text-text-primary">Next: {shipment.nextAction}</span>
-                            {shipment.actionOwnerName && (
-                              <span className="text-text-muted">({shipment.actionOwnerName.split(' ')[0]})</span>
-                            )}
-                          </>
-                        )}
-                      </p>
+                          <span className="rounded-full bg-surface-primary px-1.5 text-xs tabular-nums text-text-muted ring-1 ring-border-muted">
+                            {inGroup}
+                          </span>
+                          <span className="truncate text-xs text-text-muted">{heading.hint}</span>
+                          {group === 'draft' && (
+                            <span className="ml-auto shrink-0 text-xs font-medium text-text-muted">{draftsOpen ? 'Hide' : 'Show'}</span>
+                          )}
+                        </button>
+                      </li>
                     )}
-                  </li>
+                    {!folded && (
+                      <li className={late ? 'bg-red-50/40 dark:bg-red-500/5' : finished ? 'opacity-60' : undefined}>
+                        <div className="grid gap-x-5 gap-y-2 px-4 py-2.5 sm:px-5 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_minmax(0,15rem)_4.5rem_auto] lg:items-center">
+                          <Link href={href} className="flex min-w-0 items-center gap-2.5 hover:opacity-80">
+                            <ShipmentPartyMark type={shipment.type} logoUrl={shipment.partyLogoUrl} name={shipment.partyName} icon={ModeIcon} />
+                            <span className="min-w-0">
+                              <span className="flex min-w-0 items-baseline gap-2">
+                                <span className="shrink-0 font-mono text-xs text-text-muted">{shipment.jobNumber ?? shipment.shipmentNumber}</span>
+                                <span className="truncate text-sm font-semibold text-text-primary">{title}</span>
+                              </span>
+                              <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                                <ShipmentStatusBadge status={shipment.status} />
+                                {shipment.type !== 'inbound' && <ShipmentTypeBadge type={shipment.type} />}
+                                {party && <span className="truncate text-xs text-text-muted">{party}</span>}
+                              </span>
+                            </span>
+                          </Link>
+                          <Link href={href} className="min-w-0 hover:opacity-80">
+                            <span className="block truncate text-sm font-medium text-text-primary">
+                              {origin?.place} <span className="text-text-muted">→</span> {end?.place ?? arrival?.place}
+                            </span>
+                            <span className="block truncate text-xs text-text-muted">
+                              {[departure?.place, departure?.date, arrival?.date, end?.date].filter(Boolean).join(' · ')}
+                            </span>
+                          </Link>
+                          <div className="min-w-0 text-xs">
+                            {shipment.nextAction && (
+                              <span className="block truncate text-text-primary" title={shipment.nextAction}>
+                                Next: {shipment.nextAction}
+                                {shipment.actionOwnerName && (
+                                  <span className="text-text-muted"> ({shipment.actionOwnerName.split(' ')[0]})</span>
+                                )}
+                              </span>
+                            )}
+                            {news && (
+                              <span className={`inline-flex items-center gap-1 ${news.stale ? 'font-semibold text-red-700 dark:text-red-400' : 'text-text-muted'}`}>
+                                <span className={`size-1.5 rounded-full ${news.tone}`} aria-hidden />
+                                {news.stale ? `No news ${news.label.replace(' ago', '')}` : `News ${news.label}`}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-right text-xs tabular-nums text-text-muted lg:text-right">
+                            {shipment.totalCases > 0 ? (
+                              <>
+                                <span className="block text-sm font-semibold text-text-primary">
+                                  {shipment.totalCases} {shipment.totalCases === 1 ? 'case' : 'cases'}
+                                </span>
+                                {shipment.totalBottles} btl
+                              </>
+                            ) : (
+                              'No cases yet'
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setUpdating(shipment)}
+                            className="h-8 shrink-0 justify-self-end rounded-lg border border-border-muted bg-surface-primary px-3 text-xs font-semibold text-text-primary transition-colors hover:border-text-primary"
+                          >
+                            Update
+                          </button>
+                        </div>
+                      </li>
+                    )}
+                  </Fragment>
                 );
               })}
             </ul>
