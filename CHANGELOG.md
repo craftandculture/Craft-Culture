@@ -1,3 +1,9 @@
+## [2.1.260](https://github.com/craftandculture/Craft-Culture/compare/v2.1.259...v2.1.260) (2026-12-15)
+
+### Bug Fixes
+
+* a cellar release order holds the member's own wine, even though it is kept back from sale ([f39ce2a](https://github.com/craftandculture/Craft-Culture/commit/f39ce2ae038c6387c950743400b19f4330499b9c))
+
 ## [2.1.259](https://github.com/craftandculture/Craft-Culture/compare/v2.1.258...v2.1.259) (2026-12-15)
 
 ### Features
