@@ -1,3 +1,9 @@
+## [2.1.255](https://github.com/craftandculture/Craft-Culture/compare/v2.1.254...v2.1.255) (2026-12-15)
+
+### Features
+
+* **logistics:** colour each shipment owner and mark held lines ([cd3280a](https://github.com/craftandculture/Craft-Culture/commit/cd3280abb9f0a5d8dc8cbf2339db7ca65e08687e))
+
 ## [2.1.254](https://github.com/craftandculture/Craft-Culture/compare/v2.1.253...v2.1.254) (2026-12-14)
 
 ### Bug Fixes
