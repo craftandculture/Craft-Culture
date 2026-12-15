@@ -1,5 +1,6 @@
 import { and, eq, inArray } from 'drizzle-orm';
 
+import getReleaseOwnerForZohoOrder from '@/app/_cellar/data/getReleaseOwnerForZohoOrder';
 import { type HoldShort, holdLines } from '@/app/_wms/utils/holdStockForSalesOrder';
 import releaseLineHolds from '@/app/_wms/utils/releaseLineHolds';
 import releaseStockReservations from '@/app/_wms/utils/releaseStockReservations';
@@ -76,7 +77,14 @@ const syncLines = async (db: Db, hold: { id: string; salesOrderNumber: string },
 
   const lines = await db.select().from(zohoDraftHoldLines).where(eq(zohoDraftHoldLines.holdId, hold.id));
 
-  return holdLines({ db, orderType: 'zoho_draft', orderId: hold.id, orderNumber: hold.salesOrderNumber, lines });
+  // A member's cellar release holds their own wine, held back from sale for them
+  const releaseOwnerId = await getReleaseOwnerForZohoOrder({
+    db,
+    zohoSalesOrderId: remote.salesorder_id,
+    referenceNumber: remote.reference_number,
+  });
+
+  return holdLines({ db, orderType: 'zoho_draft', orderId: hold.id, orderNumber: hold.salesOrderNumber, lines, releaseOwnerId });
 };
 
 /**

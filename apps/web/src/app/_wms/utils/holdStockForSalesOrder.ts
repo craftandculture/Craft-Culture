@@ -1,5 +1,6 @@
 import { and, eq, gt, inArray, isNull, like, ne, or, sql } from 'drizzle-orm';
 
+import getReleaseOwnerForZohoOrder from '@/app/_cellar/data/getReleaseOwnerForZohoOrder';
 import { wmsStock, wmsStockReservations, zohoSalesOrderItems, zohoSalesOrders } from '@/database/schema';
 
 import inOurWarehouse from './inOurWarehouse';
@@ -47,6 +48,7 @@ export const holdLines = async ({
   orderNumber,
   lines,
   ownerId,
+  releaseOwnerId,
 }: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any;
@@ -56,6 +58,11 @@ export const holdLines = async ({
   lines: HoldLine[];
   /** The owner the order names (CONSIGNMENT_*): only their rows are held */
   ownerId?: string | null;
+  /**
+   * The member whose cellar release this is: only their rows are held, and
+   * their wine held back from sale is theirs to take
+   */
+  releaseOwnerId?: string | null;
 }) => {
   if (!lines.length) return { held: 0, short: [] as HoldShort[] };
 
@@ -112,7 +119,14 @@ export const holdLines = async ({
         and(
           like(wmsStock.lwin18, pattern),
           gt(wmsStock.availableCases, 0),
-          eq(wmsStock.notForSale, false),
+          /*
+            A release is the member's own wine, which is held back from sale
+            for them: skipping not-for-sale rows left Ahmed's release orders
+            with nothing to hold (Dec 2026).
+          */
+          ...(releaseOwnerId
+            ? [eq(wmsStock.ownerId, releaseOwnerId)]
+            : [eq(wmsStock.notForSale, false)]),
           inOurWarehouse(),
           // Short on the named owner's wine is short, not a reason to take someone else's
           ...(ownerId ? [eq(wmsStock.ownerId, ownerId)] : []),
@@ -336,10 +350,20 @@ const holdStockForSalesOrder = async ({
 
   if (!lines.length) return { held: 0, short: [] as HoldShort[] };
 
-  const [order]: { referenceNumber: string | null }[] = await db
-    .select({ referenceNumber: zohoSalesOrders.referenceNumber })
+  const [order]: { referenceNumber: string | null; zohoSalesOrderId: string | null }[] = await db
+    .select({ referenceNumber: zohoSalesOrders.referenceNumber, zohoSalesOrderId: zohoSalesOrders.zohoSalesOrderId })
     .from(zohoSalesOrders)
     .where(eq(zohoSalesOrders.id, orderId));
+
+  const releaseOwnerId = await getReleaseOwnerForZohoOrder({
+    db,
+    zohoSalesOrderId: order?.zohoSalesOrderId,
+    referenceNumber: order?.referenceNumber,
+  });
+  if (releaseOwnerId) {
+    return holdLines({ db, orderType: 'zoho', orderId, orderNumber, lines, releaseOwnerId });
+  }
+
   const owner = await getOrderStockOwner({ db, referenceNumber: order?.referenceNumber });
 
   if (owner) {
