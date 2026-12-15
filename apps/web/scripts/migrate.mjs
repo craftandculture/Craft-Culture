@@ -5409,6 +5409,21 @@ const runMigrations = async () => {
     }
     console.log('✅ buying tables ready');
 
+    /*
+      Reserved for orders (Kevin, 15 Dec 2026): a line bought for a PCO must
+      never be listed, yet "held for owner" also refused to reserve or pick it,
+      so it could not be packed. pick_only rides on top of not_for_sale: every
+      listing keeps excluding it, and only the order paths let it through.
+      Added a deploy ahead of any code that reads it.
+    */
+    await client.unsafe(
+      `ALTER TABLE "wms_stock" ADD COLUMN IF NOT EXISTS "pick_only" boolean NOT NULL DEFAULT false`,
+    );
+    await client.unsafe(
+      `ALTER TABLE "logistics_shipment_items" ADD COLUMN IF NOT EXISTS "pick_only" boolean NOT NULL DEFAULT false`,
+    );
+    console.log('✅ pick-only stock ready');
+
     await client.end();
     process.exit(0);
   } catch (error) {
