@@ -1007,7 +1007,12 @@ const ShipmentDetailPage = () => {
   ];
 
   return (
-    <div className="container mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+    // The items table uses the whole screen: invoices run to 200+ lines and ten columns
+    <div
+      className={`mx-auto w-full px-4 py-6 sm:px-6 sm:py-8 ${
+        activeTab === 'items' ? 'max-w-[120rem] xl:px-10' : 'container max-w-5xl'
+      }`}
+    >
       <div className="space-y-6">
         {/* Header */}
         {/* Name and route get the full width; the actions sit on their own row beneath */}
@@ -3201,7 +3206,7 @@ const ShipmentDetailPage = () => {
                                 }`}
                               >
                                 {/* Product — click to edit; the grip moves the line */}
-                                <td className="relative min-w-[20rem] max-w-[30rem] py-1.5 pl-6 pr-4">
+                                <td className="relative min-w-[18rem] max-w-[38rem] py-1.5 pl-6 pr-4">
                                   {inGroup && (prevSame || nextSame) && (
                                     <span
                                       aria-hidden
