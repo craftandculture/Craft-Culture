@@ -25,7 +25,13 @@ const SELLING_STATUSES = ['offered', 'listed', 'placed', 'partially_sold'] as co
  * @returns isHeld(row), and the owner's name for the message to the picker
  */
 const getCollectorStockHolds = async (
-  rows: { id?: string; ownerId: string | null; lwin18: string; notForSale: boolean | null }[],
+  rows: {
+    id?: string;
+    ownerId: string | null;
+    lwin18: string;
+    notForSale: boolean | null;
+    pickOnly?: boolean | null;
+  }[],
 ) => {
   const ownerIds = [
     ...new Set(
@@ -68,7 +74,10 @@ const getCollectorStockHolds = async (
     ownerId: string | null;
     lwin18: string;
     notForSale: boolean | null;
-  }) => !!row.notForSale && !(row.id && offeredRows.has(row.id));
+    pickOnly?: boolean | null;
+  }) =>
+    // Reserved for orders: never listed, but an order may pick it
+    !!row.notForSale && !row.pickOnly && !(row.id && offeredRows.has(row.id));
 
   const ownerNameOf = (ownerId: string | null) =>
     (ownerId && ownerNames.get(ownerId)) ?? 'its owner';

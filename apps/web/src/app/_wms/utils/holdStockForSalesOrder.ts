@@ -126,7 +126,13 @@ export const holdLines = async ({
           */
           ...(releaseOwnerId
             ? [eq(wmsStock.ownerId, releaseOwnerId)]
-            : [eq(wmsStock.notForSale, false)]),
+            : ownerId
+              ? /*
+                  An order naming the owner may hold what they reserved for
+                  orders; an unnamed trade order never takes it silently.
+                */
+                [or(eq(wmsStock.notForSale, false), eq(wmsStock.pickOnly, true))]
+              : [eq(wmsStock.notForSale, false)]),
           inOurWarehouse(),
           // Short on the named owner's wine is short, not a reason to take someone else's
           ...(ownerId ? [eq(wmsStock.ownerId, ownerId)] : []),

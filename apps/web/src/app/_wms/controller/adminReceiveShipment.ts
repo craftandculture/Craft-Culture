@@ -211,6 +211,10 @@ const adminReceiveShipment = wmsOperatorProcedure
               eq(wmsStock.ownerId, resolvedOwnerId),
               // Held wine never merges into a listed row
               eq(wmsStock.notForSale, shipmentItem.notForSale ?? shipment.notForSale),
+              eq(
+                wmsStock.pickOnly,
+                !!(shipmentItem.notForSale ?? shipment.notForSale) && !!shipmentItem.pickOnly,
+              ),
             ),
           )
           .limit(1)
@@ -259,6 +263,8 @@ const adminReceiveShipment = wmsOperatorProcedure
               salesArrangement: 'consignment',
               // The line decides, falling back to the shipment.
               notForSale: shipmentItem.notForSale ?? shipment.notForSale,
+              // Reserved for orders only means anything on held wine
+              pickOnly: !!(shipmentItem.notForSale ?? shipment.notForSale) && !!shipmentItem.pickOnly,
               expiryDate: receivedItem.expiryDate,
               isPerishable: !!receivedItem.expiryDate,
               category: getCategoryFromHsCode(hsCode),

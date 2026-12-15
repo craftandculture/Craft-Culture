@@ -35,6 +35,8 @@ const adminAssignItemsOwner = adminProcedure
       ownerId: z.string().uuid().nullable(),
       /** Omitted leaves each line's availability as it is; null follows the shipment */
       notForSale: z.boolean().nullable().optional(),
+      /** Reserved for orders: never listed, but an order may pick it */
+      pickOnly: z.boolean().optional(),
     }),
   )
   .mutation(async ({ input }) => {
@@ -84,11 +86,14 @@ const adminAssignItemsOwner = adminProcedure
         overrideOwnerId,
         overrideOwnerName: ownerName,
         ...(input.notForSale !== undefined && { notForSale: input.notForSale }),
+        ...(input.pickOnly !== undefined && { pickOnly: input.pickOnly }),
         updatedAt: new Date(),
       })
       .where(and(eq(logisticsShipmentItems.shipmentId, shipment.id), inArray(logisticsShipmentItems.id, input.itemIds)));
 
-    if (input.notForSale !== undefined) await syncReceivedAvailability([shipment.id]);
+    if (input.notForSale !== undefined || input.pickOnly !== undefined) {
+      await syncReceivedAvailability([shipment.id]);
+    }
 
     return { updated: items.length, ownerName };
   });

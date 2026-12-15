@@ -38,6 +38,23 @@ const syncReceivedAvailability = async (shipmentIds: string[]) => {
         ),
         ${wmsStock.notForSale}
       )`,
+      /*
+        Reserved for orders: a line marked pick-only whose own answer, or its
+        shipment's, is held. Anything else is plainly held or for sale.
+      */
+      pickOnly: sql`COALESCE(
+        (
+          SELECT BOOL_OR(
+            ${logisticsShipmentItems.pickOnly}
+            AND COALESCE(${logisticsShipmentItems.notForSale}, ${logisticsShipments.notForSale})
+          )
+          FROM ${logisticsShipmentItems}
+          JOIN ${logisticsShipments} ON ${logisticsShipments.id} = ${logisticsShipmentItems.shipmentId}
+          WHERE ${logisticsShipmentItems.shipmentId} = ${wmsStock.shipmentId}
+            AND ${logisticsShipmentItems.lwin} = ${wmsStock.lwin18}
+        ),
+        false
+      )`,
       updatedAt: new Date(),
     })
     /*

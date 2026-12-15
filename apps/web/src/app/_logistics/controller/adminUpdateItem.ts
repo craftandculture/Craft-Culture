@@ -50,6 +50,8 @@ const updateItemSchema = z.object({
   overrideOwnerName: z.string().nullable().optional(),
   /** Null inherits the shipment's setting rather than forcing a choice */
   notForSale: z.boolean().nullable().optional(),
+  /** Reserved for orders: never listed, but an order may pick it */
+  pickOnly: z.boolean().optional(),
 });
 
 /**
@@ -82,7 +84,7 @@ const adminUpdateItem = adminProcedure.input(updateItemSchema).mutation(async ({
   const fieldMap = [
     'productName', 'lwin', 'supplierSku', 'hsCode', 'countryOfOrigin',
     'producer', 'vintage', 'region', 'bottlesPerCase', 'bottleSizeMl', 'cases', 'productCostPerBottle',
-    'overrideOwnerId', 'overrideOwnerName', 'notForSale',
+    'overrideOwnerId', 'overrideOwnerName', 'notForSale', 'pickOnly',
   ] as const;
 
   for (const key of fieldMap) {
@@ -273,7 +275,7 @@ const adminUpdateItem = adminProcedure.input(updateItemSchema).mutation(async ({
   }
 
   // A line's answer reaches stock already received under it, not only the next
-  if (updateFields.notForSale !== undefined) {
+  if (updateFields.notForSale !== undefined || updateFields.pickOnly !== undefined) {
     await syncReceivedAvailability([existingItem.shipmentId]);
   }
 

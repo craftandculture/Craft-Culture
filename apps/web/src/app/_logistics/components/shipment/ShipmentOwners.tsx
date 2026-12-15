@@ -26,6 +26,8 @@ export interface ShipmentOwnersItem {
   overrideOwnerId: string | null;
   overrideOwnerName: string | null;
   notForSale: boolean | null;
+  /** Reserved for orders: never listed, but an order may pick it */
+  pickOnly?: boolean;
 }
 
 export interface ShipmentOwnersProps {
@@ -42,7 +44,7 @@ export interface ShipmentOwnersProps {
   onSaved: () => void;
 }
 
-type Availability = 'keep' | 'default' | 'sale' | 'held';
+type Availability = 'keep' | 'default' | 'sale' | 'held' | 'reserved';
 
 const selectClass =
   'w-full rounded-lg border border-border-primary bg-fill-primary px-3 py-2 text-sm focus:border-text-primary focus:outline-none focus:ring-2 focus:ring-text-primary/20';
@@ -229,6 +231,7 @@ const ShipmentOwners = ({
                 >
                   <option value="keep">Leave as it is</option>
                   <option value="held">Held for owner, never listed</option>
+                  <option value="reserved">Reserved for orders, never listed but can be picked</option>
                   <option value="sale">For sale</option>
                   <option value="default">Follow the shipment</option>
                 </select>
@@ -295,7 +298,9 @@ const ShipmentOwners = ({
                       </span>
                       <span className="mt-1 flex flex-wrap items-center gap-1.5">
                         <OwnerChip name={ownerLabel(item)} tone={tones.get(keyOf(item))} size="sm" />
-                        {isHeld(item) && <HeldChip size="sm" />}
+                        {isHeld(item) && (
+                          <HeldChip size="sm" {...(item.pickOnly && { label: 'Reserved for orders' })} />
+                        )}
                         <span className="text-xs tabular-nums text-text-muted">{item.cases} cs</span>
                       </span>
                     </span>
@@ -319,7 +324,9 @@ const ShipmentOwners = ({
                   itemIds: [...picked],
                   ownerId: ownerId || null,
                   ...(availability !== 'keep' && {
-                    notForSale: availability === 'default' ? null : availability === 'held',
+                    notForSale:
+                      availability === 'default' ? null : availability === 'held' || availability === 'reserved',
+                    pickOnly: availability === 'reserved',
                   }),
                 })
               }

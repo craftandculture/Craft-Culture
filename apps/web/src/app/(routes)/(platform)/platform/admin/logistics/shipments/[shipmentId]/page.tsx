@@ -386,6 +386,7 @@ const ShipmentDetailPage = () => {
     overrideOwnerId: '' as string | null, overrideOwnerName: '' as string | null,
     /** null inherits the shipment */
     notForSale: null as boolean | null,
+    pickOnly: false,
   });
 
   const [isLoggingUpdate, setIsLoggingUpdate] = useState(false);
@@ -2106,6 +2107,7 @@ const ShipmentDetailPage = () => {
               overrideOwnerId: item.overrideOwnerId ?? null,
               overrideOwnerName: item.overrideOwnerName ?? null,
               notForSale: item.notForSale ?? null,
+              pickOnly: !!item.pickOnly,
             });
           };
 
@@ -2127,6 +2129,7 @@ const ShipmentDetailPage = () => {
               overrideOwnerId: sheetForm.overrideOwnerId || null,
               overrideOwnerName: sheetForm.overrideOwnerName || null,
               notForSale: sheetForm.notForSale,
+              pickOnly: sheetForm.notForSale === true && sheetForm.pickOnly,
             });
           };
 
@@ -2638,6 +2641,7 @@ const ShipmentDetailPage = () => {
                         overrideOwnerId: item.overrideOwnerId ?? null,
                         overrideOwnerName: item.overrideOwnerName ?? null,
                         notForSale: item.notForSale ?? null,
+                        pickOnly: !!item.pickOnly,
                       }))}
                       partners={partnersList ?? []}
                       shipmentHeld={!!shipment.notForSale}
@@ -3261,7 +3265,8 @@ const ShipmentDetailPage = () => {
                                       const key = ownerKeyOf(item, shipment.partnerId);
                                       const held = item.notForSale ?? !!shipment.notForSale;
                                       const showOwner = multiOwner || !!key;
-                                      const showHeld = held && (showOwner || item.notForSale != null);
+                                      const showHeld =
+                                        held && (showOwner || item.notForSale != null || !!item.pickOnly);
                                       const zohoNote = zohoLineNote(item);
                                       const zohoShort =
                                         zohoNote === 'Added since the last Zoho sync'
@@ -3292,7 +3297,12 @@ const ShipmentDetailPage = () => {
                                               size="sm"
                                             />
                                           )}
-                                          {showHeld && <HeldChip size="sm" />}
+                                          {showHeld && (
+                                            <HeldChip
+                                              size="sm"
+                                              {...(item.pickOnly && { label: 'Reserved for orders' })}
+                                            />
+                                          )}
                                           {metadata && !prevSame && (
                                             <span className="min-w-0 truncate text-text-muted" title={metadata}>
                                               {metadata}
@@ -3978,7 +3988,9 @@ const ShipmentDetailPage = () => {
                               sheetForm.notForSale === null
                                 ? ''
                                 : sheetForm.notForSale
-                                  ? 'held'
+                                  ? sheetForm.pickOnly
+                                    ? 'reserved'
+                                    : 'held'
                                   : 'sale'
                             }
                             onChange={(event) =>
@@ -3987,7 +3999,8 @@ const ShipmentDetailPage = () => {
                                 notForSale:
                                   event.target.value === ''
                                     ? null
-                                    : event.target.value === 'held',
+                                    : event.target.value !== 'sale',
+                                pickOnly: event.target.value === 'reserved',
                               }))
                             }
                             className="w-full rounded-lg border border-border-primary bg-fill-primary px-3 py-2 text-sm focus:border-text-primary focus:outline-none focus:ring-2 focus:ring-text-primary/20"
@@ -3999,6 +4012,9 @@ const ShipmentDetailPage = () => {
                             </option>
                             <option value="sale">For sale</option>
                             <option value="held">Held for owner — never listed</option>
+                            <option value="reserved">
+                              Reserved for orders — never listed, can be picked
+                            </option>
                           </select>
                         </div>
                       </div>

@@ -284,6 +284,7 @@ const adminReleaseToPick = wmsOperatorProcedure
         caseConfig: number | null;
         ownerId: string;
         notForSale: boolean;
+        pickOnly: boolean;
       }[] = [];
 
       const stockSelect = {
@@ -297,6 +298,7 @@ const adminReleaseToPick = wmsOperatorProcedure
         caseConfig: wmsStock.caseConfig,
         ownerId: wmsStock.ownerId,
         notForSale: wmsStock.notForSale,
+        pickOnly: wmsStock.pickOnly,
       };
 
       // Strategy 1: Match by LWIN18, PACK-AGNOSTIC — the ordered pack and the
@@ -386,6 +388,7 @@ const adminReleaseToPick = wmsOperatorProcedure
               caseConfig: wmsStock.caseConfig,
               ownerId: wmsStock.ownerId,
               notForSale: wmsStock.notForSale,
+              pickOnly: wmsStock.pickOnly,
             })
             .from(wmsStock)
             .innerJoin(wmsLocations, eq(wmsLocations.id, wmsStock.locationId))

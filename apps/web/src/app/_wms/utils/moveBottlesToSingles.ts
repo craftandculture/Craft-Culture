@@ -87,6 +87,7 @@ const moveBottlesToSingles = async ({
         eq(wmsStock.ownerId, source.ownerId),
         // A held case's bottles never join a listed singles row
         eq(wmsStock.notForSale, source.notForSale),
+        eq(wmsStock.pickOnly, source.pickOnly),
         source.lotNumber === null
           ? isNull(wmsStock.lotNumber)
           : eq(wmsStock.lotNumber, source.lotNumber),
@@ -152,6 +153,7 @@ const moveBottlesToSingles = async ({
       salesArrangement: source.salesArrangement,
       // Repacking wine does not make it ours to sell.
       notForSale: source.notForSale,
+      pickOnly: source.pickOnly,
       consignmentCommissionPercent: source.consignmentCommissionPercent,
       category: source.category,
       expiryDate: source.expiryDate,

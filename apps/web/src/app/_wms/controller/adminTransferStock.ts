@@ -131,6 +131,7 @@ const adminTransferStock = wmsOperatorProcedure
             eq(wmsStock.ownerId, sourceStock.ownerId),
             // Held wine never merges into a listed row, nor the other way
             eq(wmsStock.notForSale, sourceStock.notForSale),
+            eq(wmsStock.pickOnly, sourceStock.pickOnly),
             sourceStock.lotNumber === null
               ? isNull(wmsStock.lotNumber)
               : eq(wmsStock.lotNumber, sourceStock.lotNumber),
@@ -177,6 +178,7 @@ const adminTransferStock = wmsOperatorProcedure
             salesArrangement: sourceStock.salesArrangement,
             // Moving wine to another bay does not make it ours to sell.
             notForSale: sourceStock.notForSale,
+            pickOnly: sourceStock.pickOnly,
             consignmentCommissionPercent: sourceStock.consignmentCommissionPercent,
             category: sourceStock.category,
             expiryDate: sourceStock.expiryDate,

@@ -34,8 +34,8 @@ const adminReserveStock = wmsOperatorProcedure
       });
     }
 
-    // Held wine is its owner's, not for an order
-    if (stock.notForSale) {
+    // Held wine is its owner's, not for an order; reserved-for-orders wine is
+    if (stock.notForSale && !stock.pickOnly) {
       throw new TRPCError({
         code: 'BAD_REQUEST',
         message: `${stock.productName} is held for ${stock.ownerName} and not for sale. It cannot be reserved for an order.`,

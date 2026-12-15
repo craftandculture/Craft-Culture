@@ -60,6 +60,7 @@ const findOrCreateStock = async (
     shipmentId: string | null;
     salesArrangement: string | null;
     notForSale: boolean;
+    pickOnly: boolean;
     consignmentCommissionPercent: number | null;
     category: string | null;
     expiryDate: Date | null;
@@ -77,6 +78,7 @@ const findOrCreateStock = async (
         eq(wmsStock.ownerId, sourceStock.ownerId),
         // Held wine never merges into a listed row
         eq(wmsStock.notForSale, sourceStock.notForSale),
+        eq(wmsStock.pickOnly, sourceStock.pickOnly),
         sourceStock.lotNumber === null
           ? isNull(wmsStock.lotNumber)
           : eq(wmsStock.lotNumber, sourceStock.lotNumber),
@@ -119,6 +121,7 @@ const findOrCreateStock = async (
       salesArrangement: sourceStock.salesArrangement,
       // Repacking wine does not make it ours to sell.
       notForSale: sourceStock.notForSale,
+      pickOnly: sourceStock.pickOnly,
       consignmentCommissionPercent: sourceStock.consignmentCommissionPercent,
       category: sourceStock.category,
       expiryDate: sourceStock.expiryDate,

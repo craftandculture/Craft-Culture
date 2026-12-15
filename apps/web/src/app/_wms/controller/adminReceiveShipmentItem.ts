@@ -171,6 +171,8 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
     /* Captured for the arrival notice, which is sent once the item is booked in. */
     const receivedOwnerId = shipmentItem.overrideOwnerId ?? partner.id;
     const notForSale = (line?.notForSale ?? null) ?? shipment.notForSale;
+    // Reserved for orders only means anything on held wine
+    const pickOnly = notForSale && !!line?.pickOnly;
     const idempotencyKey = input.idempotencyKey ?? null;
 
     /*
@@ -233,6 +235,7 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
               eq(wmsStock.locationId, itemLocationId),
               eq(wmsStock.ownerId, receivedOwnerId),
               eq(wmsStock.notForSale, notForSale),
+              eq(wmsStock.pickOnly, pickOnly),
             ),
           )
           .orderBy(sql`(${wmsStock.shipmentId} IS NOT DISTINCT FROM ${shipmentId}) DESC`)
@@ -285,6 +288,7 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
                 goods we bought to sell.
               */
               notForSale,
+              pickOnly,
               expiryDate: receivedItem.expiryDate,
               isPerishable: !!receivedItem.expiryDate,
               category: getCategoryFromHsCode(hsCode),

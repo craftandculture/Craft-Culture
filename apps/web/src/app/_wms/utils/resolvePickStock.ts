@@ -54,6 +54,7 @@ interface StockRow {
   storageMethod?: string | null;
   ownerId: string | null;
   notForSale: boolean | null;
+  pickOnly: boolean;
 }
 
 /**
@@ -136,6 +137,7 @@ const resolvePickStock = async ({
     lwin18: wmsStock.lwin18,
     ownerId: wmsStock.ownerId,
     notForSale: wmsStock.notForSale,
+    pickOnly: wmsStock.pickOnly,
     storageMethod: sql<string | null>`(
       SELECT storage_method::text FROM wms_locations
        WHERE wms_locations.id = ${wmsStock.locationId}
@@ -169,8 +171,11 @@ const resolvePickStock = async ({
       24 cases on the shelf could send the picker up to a pallet at A-04-03.
     */
     const onPallet = (s: StockRow) => (s.storageMethod === 'pallet' ? 1 : 0);
+    // Wine reserved for orders is taken last, so free stock goes first
+    const reserved = (s: StockRow) => (s.pickOnly ? 1 : 0);
     const pool = [...(exact.length > 0 ? exact : inStock)].sort(
       (a, b) =>
+        reserved(a) - reserved(b) ||
         onPallet(a) - onPallet(b) ||
         (b.availableCases ?? 0) - (a.availableCases ?? 0),
     );

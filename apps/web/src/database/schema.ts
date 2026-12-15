@@ -3478,6 +3478,14 @@ export const logisticsShipmentItems = pgTable(
      * differ, rather than ticking a box 165 times.
      */
     notForSale: boolean('not_for_sale'),
+    /**
+     * Reserved for orders: never listed, but an order may pick it.
+     *
+     * Only meaningful while the line is not for sale. A line bought for a
+     * private client order must stay off every list, yet "held for owner"
+     * also refused to hold or pick it, so it could not be packed.
+     */
+    pickOnly: boolean('pick_only').notNull().default(false),
 
     // Landed cost allocation (calculated from shipment costs)
     freightAllocated: doublePrecision('freight_allocated'),
@@ -4756,6 +4764,11 @@ export const wmsStock = pgTable(
      * lines, and reservation, so it cannot be sold by accident either.
      */
     notForSale: boolean('not_for_sale').notNull().default(false),
+    /**
+     * Reserved for orders: still never listed (notForSale stays true), but
+     * the order paths may hold and pick it. See logisticsShipmentItems.
+     */
+    pickOnly: boolean('pick_only').notNull().default(false),
     consignmentCommissionPercent: doublePrecision('consignment_commission_percent'),
     expiryDate: timestamp('expiry_date', { mode: 'date' }),
     isPerishable: boolean('is_perishable').default(false),
