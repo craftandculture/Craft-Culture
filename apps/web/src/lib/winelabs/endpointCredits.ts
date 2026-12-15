@@ -8,6 +8,8 @@ const endpointCredits = {
   price_stats: 10,
   'exchange/orderbook': 15,
   'exchange/trades': 15,
+  // Merchant offers by country (Markets bucket, 1 credit a call per Wine Labs, counted high)
+  listings: 10,
 } as const;
 
 export type WinelabsEndpoint = keyof typeof endpointCredits;

@@ -1,6 +1,7 @@
 import getLondonInBond from '@/app/_winelabs/controller/getLondonInBond';
 import inBondByVenue from '@/app/_winelabs/controller/inBondByVenue';
 import priceSheetLines from '@/app/_winelabs/controller/priceSheetLines';
+import probeWinelabs from '@/app/_winelabs/controller/probeWinelabs';
 import refreshLondonInBond from '@/app/_winelabs/controller/refreshLondonInBond';
 import { createTRPCRouter } from '@/lib/trpc/trpc';
 
@@ -223,6 +224,8 @@ const stockPricingRouter = createTRPCRouter({
   priceSheetLines,
   // The same market split by venue and country: London vs Europe (spends credits)
   inBondByVenue,
+  // Raw Wine Labs answer for any filters, to find what a market filter takes (admin, spends credits)
+  probeWinelabs,
   autoPopulate: adminAutoPopulateImportPrice,
   getProducts: adminGetPricingProducts,
   getBands: adminGetPricingBands,
