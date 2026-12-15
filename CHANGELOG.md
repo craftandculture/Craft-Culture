@@ -1,3 +1,9 @@
+## [2.1.261](https://github.com/craftandculture/Craft-Culture/compare/v2.1.260...v2.1.261) (2026-12-15)
+
+### Features
+
+* reserve shipment lines for orders, never listed but pickable ([1aeac07](https://github.com/craftandculture/Craft-Culture/commit/1aeac079cafed0b8b28709602584b69a453218a1))
+
 ## [2.1.260](https://github.com/craftandculture/Craft-Culture/compare/v2.1.259...v2.1.260) (2026-12-15)
 
 ### Bug Fixes
