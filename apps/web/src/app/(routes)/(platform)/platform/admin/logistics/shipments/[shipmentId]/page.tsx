@@ -38,7 +38,9 @@ import ActivityLog from '@/app/_logistics/components/ActivityLog';
 import LogisticsDocumentUpload from '@/app/_logistics/components/DocumentUpload';
 import LogUpdateSheet from '@/app/_logistics/components/LogUpdateSheet';
 import EditableField from '@/app/_logistics/components/shipment/EditableField';
+import HeldChip from '@/app/_logistics/components/shipment/HeldChip';
 import InlineConfirm from '@/app/_logistics/components/shipment/InlineConfirm';
+import OwnerChip from '@/app/_logistics/components/shipment/OwnerChip';
 import ShipmentOwners from '@/app/_logistics/components/shipment/ShipmentOwners';
 import SplitPackDialog from '@/app/_logistics/components/shipment/SplitPackDialog';
 import ShipmentReconciliation from '@/app/_logistics/components/ShipmentReconciliation';
@@ -53,6 +55,7 @@ import findBilledBottleGaps from '@/app/_logistics/utils/findBilledBottleGaps';
 import groupSameWineOrder from '@/app/_logistics/utils/groupSameWineOrder';
 import isValidHsCode from '@/app/_logistics/utils/isValidHsCode';
 import needsDepartureDate from '@/app/_logistics/utils/needsDepartureDate';
+import { buildOwnerTones, cleanOwnerName, ownerKeyOf } from '@/app/_logistics/utils/ownerTones';
 import { SHIPMENT_STATUSES } from '@/app/_logistics/utils/shipmentStatuses';
 import wineGroupKey from '@/app/_logistics/utils/wineGroupKey';
 import {
@@ -87,7 +90,6 @@ import SheetDescription from '@/app/_ui/components/Sheet/SheetDescription';
 import SheetTitle from '@/app/_ui/components/Sheet/SheetTitle';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import CoteriePreAdvice from '@/app/_vision/components/CoteriePreAdvice';
-import OwnerBadge from '@/app/_wms/components/OwnerBadge';
 import { WINE_COLOUR_DOT } from '@/app/_wms/components/WineColourBadge';
 import { WINE_COLOUR_LABELS } from '@/app/_wms/utils/wineColour';
 import type { LogisticsShipment } from '@/database/schema';
@@ -373,6 +375,8 @@ const ShipmentDetailPage = () => {
     dir: 'asc',
   });
   const [itemFilter, setItemFilter] = useState('');
+  /** Items table narrowed to one owner's lines ('' = the shipment's owner), or null for all */
+  const [ownerFilter, setOwnerFilter] = useState<string | null>(null);
   const [editingPackItemId, setEditingPackItemId] = useState<string | null>(null);
   const [editPack, setEditPack] = useState({ bottlesPerCase: '', bottleSizeMl: '' });
   const [sheetForm, setSheetForm] = useState({
@@ -1969,6 +1973,10 @@ const ShipmentDetailPage = () => {
             packsByWine.set(key, [...(packsByWine.get(key) ?? []), i]);
           }
 
+          /** One colour per owner, shared with the owners panel */
+          const ownerTones = buildOwnerTones(items, shipment.partnerId);
+          const multiOwner = ownerTones.size > 1;
+
           /** Narrowed to one gap when its count is clicked, else everything */
           const needle = itemFilter.trim().toLowerCase();
           const shownItems = (detailGap
@@ -1977,6 +1985,7 @@ const ShipmentDetailPage = () => {
               ? items.filter((i) => gapByItem.has(i.id))
               : items
           )
+            .filter((i) => ownerFilter === null || ownerKeyOf(i, shipment.partnerId) === ownerFilter)
             .filter(
               (i) =>
                 !needle ||
@@ -2044,7 +2053,14 @@ const ShipmentDetailPage = () => {
             (i) => i.notForSale != null && i.notForSale !== !!shipment.notForSale,
           ).length;
           const lineOwners = [
-            ...new Set(items.map((i) => i.overrideOwnerName ?? shipment.partner?.businessName).filter((v): v is string => !!v)),
+            ...new Set(
+              items
+                .map((i) =>
+                  ownerKeyOf(i, shipment.partnerId) ? i.overrideOwnerName : shipment.partner?.businessName,
+                )
+                .filter((v): v is string => !!v)
+                .map(cleanOwnerName),
+            ),
           ];
 
           const totalCases = items.reduce((sum, i) => sum + (i.cases ?? 0), 0);
@@ -2619,6 +2635,9 @@ const ShipmentDetailPage = () => {
                         notForSale: item.notForSale ?? null,
                       }))}
                       partners={partnersList ?? []}
+                      shipmentHeld={!!shipment.notForSale}
+                      activeOwnerKey={ownerFilter}
+                      onOwnerFilter={setOwnerFilter}
                       onSaved={() => void refetch()}
                     />
                     )}
@@ -3253,11 +3272,29 @@ const ShipmentDetailPage = () => {
                                         {zohoLineNote(item)}
                                       </Typography>
                                     )}
-                                    {item.overrideOwnerName && (
-                                      <div className="mt-1">
-                                        <OwnerBadge ownerName={item.overrideOwnerName} size="sm" />
-                                      </div>
-                                    )}
+                                    {/* Whose line, and whether it is held back from sale */}
+                                    {(() => {
+                                      const key = ownerKeyOf(item, shipment.partnerId);
+                                      const held = item.notForSale ?? !!shipment.notForSale;
+                                      const showOwner = multiOwner || !!key;
+                                      if (!showOwner && !(held && item.notForSale != null)) return null;
+                                      return (
+                                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                                          {showOwner && (
+                                            <OwnerChip
+                                              name={
+                                                key
+                                                  ? (item.overrideOwnerName ?? 'Other owner')
+                                                  : (shipment.partner?.businessName ?? 'Shipment owner')
+                                              }
+                                              tone={ownerTones.get(key)}
+                                              size="sm"
+                                            />
+                                          )}
+                                          {held && <HeldChip size="sm" />}
+                                        </div>
+                                      );
+                                    })()}
                                   </button>
                                   {(() => {
                                     const packs = packsByWine.get(wineGroupKey(item)) ?? [];

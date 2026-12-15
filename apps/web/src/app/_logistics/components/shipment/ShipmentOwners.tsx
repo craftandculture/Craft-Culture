@@ -4,6 +4,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
+import { buildOwnerTones, cleanOwnerName, isMergedPartnerName, ownerKeyOf } from '@/app/_logistics/utils/ownerTones';
 import Button from '@/app/_ui/components/Button/Button';
 import Dialog from '@/app/_ui/components/Dialog/Dialog';
 import DialogBody from '@/app/_ui/components/Dialog/DialogBody';
@@ -13,6 +14,9 @@ import DialogFooter from '@/app/_ui/components/Dialog/DialogFooter';
 import DialogHeader from '@/app/_ui/components/Dialog/DialogHeader';
 import DialogTitle from '@/app/_ui/components/Dialog/DialogTitle';
 import useTRPC from '@/lib/trpc/browser';
+
+import HeldChip from './HeldChip';
+import OwnerChip from './OwnerChip';
 
 export interface ShipmentOwnersItem {
   id: string;
@@ -30,6 +34,11 @@ export interface ShipmentOwnersProps {
   shipmentPartner: { id: string; name: string } | null;
   items: ShipmentOwnersItem[];
   partners: { id: string; name: string }[];
+  /** The shipment's own for-sale answer, which a line with none follows */
+  shipmentHeld: boolean;
+  /** The owner the items table is narrowed to ('' = shipment owner), or null for all */
+  activeOwnerKey?: string | null;
+  onOwnerFilter?: (key: string | null) => void;
   onSaved: () => void;
 }
 
@@ -46,13 +55,29 @@ const selectClass =
  * shipment per owner split one Cult Wines invoice across jobs). Receiving,
  * the partner portal and the landed emails follow each line's owner.
  */
-const ShipmentOwners = ({ shipmentId, shipmentPartner, items, partners, onSaved }: ShipmentOwnersProps) => {
+const ShipmentOwners = ({
+  shipmentId,
+  shipmentPartner,
+  items,
+  partners,
+  shipmentHeld,
+  activeOwnerKey = null,
+  onOwnerFilter,
+  onSaved,
+}: ShipmentOwnersProps) => {
   const api = useTRPC();
   const [open, setOpen] = useState(false);
   const [ownerId, setOwnerId] = useState('');
   const [availability, setAvailability] = useState<Availability>('keep');
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  /** Dialog narrowed to one owner's lines ('' = shipment owner), or null for all */
+  const [dialogOwner, setDialogOwner] = useState<string | null>(null);
+
+  const partnerId = shipmentPartner?.id ?? null;
+  const tones = useMemo(() => buildOwnerTones(items, partnerId), [items, partnerId]);
+  const keyOf = (item: ShipmentOwnersItem) => ownerKeyOf(item, partnerId);
+  const isHeld = (item: ShipmentOwnersItem) => item.notForSale ?? shipmentHeld;
 
   const defaultName = shipmentPartner?.name ?? 'Shipment owner';
 
@@ -60,28 +85,31 @@ const ShipmentOwners = ({ shipmentId, shipmentPartner, items, partners, onSaved 
   const owners = useMemo(() => {
     const byOwner = new Map<string, { name: string; lines: number; cases: number; held: number }>();
     for (const item of items) {
-      const key = item.overrideOwnerId ?? '';
+      const key = ownerKeyOf(item, partnerId);
       const entry = byOwner.get(key) ?? {
-        name: item.overrideOwnerId ? (item.overrideOwnerName ?? 'Other owner') : defaultName,
+        name: key ? (item.overrideOwnerName ?? 'Other owner') : defaultName,
         lines: 0,
         cases: 0,
         held: 0,
       };
       entry.lines += 1;
       entry.cases += item.cases;
-      if (item.notForSale) entry.held += 1;
+      if (item.notForSale ?? shipmentHeld) entry.held += 1;
       byOwner.set(key, entry);
     }
     return [...byOwner.entries()].sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : 0));
-  }, [items, defaultName]);
+  }, [items, defaultName, partnerId, shipmentHeld]);
 
   const ownerLabel = (item: ShipmentOwnersItem) =>
-    item.overrideOwnerId ? (item.overrideOwnerName ?? 'Other owner') : defaultName;
+    keyOf(item) ? (item.overrideOwnerName ?? 'Other owner') : defaultName;
 
   const term = search.trim().toLowerCase();
-  const visible = term
-    ? items.filter((item) => `${item.productName} ${item.vintage ?? ''} ${ownerLabel(item)}`.toLowerCase().includes(term))
-    : items;
+  const visible = items
+    .filter((item) => dialogOwner === null || keyOf(item) === dialogOwner)
+    .filter(
+      (item) =>
+        !term || `${item.productName} ${item.vintage ?? ''} ${ownerLabel(item)}`.toLowerCase().includes(term),
+    );
 
   const allVisiblePicked = visible.length > 0 && visible.every((item) => picked.has(item.id));
 
@@ -104,6 +132,7 @@ const ShipmentOwners = ({ shipmentId, shipmentPartner, items, partners, onSaved 
     setAvailability('keep');
     setSearch('');
     setPicked(new Set());
+    setDialogOwner(null);
     setOpen(true);
   };
 
@@ -128,23 +157,43 @@ const ShipmentOwners = ({ shipmentId, shipmentPartner, items, partners, onSaved 
   if (items.length === 0) return null;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-primary pt-3">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
-        <span>{owners.length > 1 ? `${owners.length} owners on this invoice:` : 'Owner:'}</span>
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-primary pt-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className="text-xs text-text-muted">
+          {owners.length > 1 ? `${owners.length} owners on this invoice` : 'Owner'}
+        </span>
         {owners.map(([key, owner]) => (
-          <span key={key || 'shipment'} className="inline-flex items-center gap-1.5">
-            <span className={`size-1.5 rounded-full ${key ? 'bg-text-primary' : 'bg-text-muted'}`} />
-            <span className="font-medium text-text-primary">{owner.name}</span>
-            <span className="tabular-nums">
-              {owner.lines} line{owner.lines === 1 ? '' : 's'} · {owner.cases} cs
-              {owner.held > 0 && ` · ${owner.held} held`}
-            </span>
+          <span key={key || 'shipment'} className="inline-flex items-center gap-1">
+            <OwnerChip
+              name={owner.name}
+              tone={tones.get(key)}
+              detail={`${owner.lines} line${owner.lines === 1 ? '' : 's'} · ${owner.cases} cs`}
+              active={activeOwnerKey === key}
+              onClick={
+                onOwnerFilter && owners.length > 1
+                  ? () => onOwnerFilter(activeOwnerKey === key ? null : key)
+                  : undefined
+              }
+              title={owners.length > 1 ? 'Show only this owner\'s lines' : undefined}
+            />
+            {owner.held > 0 && (
+              <HeldChip size="sm" label={owner.held === owner.lines ? 'All held' : `${owner.held} held`} />
+            )}
           </span>
         ))}
+        {activeOwnerKey !== null && onOwnerFilter && (
+          <button
+            type="button"
+            onClick={() => onOwnerFilter(null)}
+            className="text-xs text-text-muted underline hover:text-text-primary"
+          >
+            Show all lines
+          </button>
+        )}
       </div>
-      <button type="button" onClick={start} className="text-xs text-text-primary hover:underline">
+      <Button size="sm" variant="outline" onClick={start}>
         Assign lines to an owner
-      </button>
+      </Button>
 
       <Dialog open={open} onOpenChange={(next) => !next && setOpen(false)}>
         <DialogContent className="w-[40rem] max-w-full">
@@ -161,9 +210,9 @@ const ShipmentOwners = ({ shipmentId, shipmentPartner, items, partners, onSaved 
               <label className="space-y-1">
                 <span className="text-xs font-medium text-text-muted">Owner</span>
                 <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className={selectClass}>
-                  <option value="">{defaultName} (shipment)</option>
+                  <option value="">{cleanOwnerName(defaultName)} (shipment owner)</option>
                   {partners
-                    .filter((p) => p.id !== shipmentPartner?.id)
+                    .filter((p) => p.id !== shipmentPartner?.id && !isMergedPartnerName(p.name))
                     .map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -185,6 +234,33 @@ const ShipmentOwners = ({ shipmentId, shipmentPartner, items, partners, onSaved 
                 </select>
               </label>
             </div>
+
+            {owners.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs text-text-muted">Show</span>
+                <button
+                  type="button"
+                  onClick={() => setDialogOwner(null)}
+                  className={`rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${
+                    dialogOwner === null
+                      ? 'bg-text-primary text-fill-primary ring-text-primary'
+                      : 'text-text-primary ring-border-primary hover:bg-fill-secondary'
+                  }`}
+                >
+                  All {items.length}
+                </button>
+                {owners.map(([key, owner]) => (
+                  <OwnerChip
+                    key={key || 'shipment'}
+                    name={owner.name}
+                    tone={tones.get(key)}
+                    detail={owner.lines}
+                    active={dialogOwner === key}
+                    onClick={() => setDialogOwner(dialogOwner === key ? null : key)}
+                  />
+                ))}
+              </div>
+            )}
 
             <div className="flex items-center gap-2">
               <input
@@ -217,9 +293,10 @@ const ShipmentOwners = ({ shipmentId, shipmentPartner, items, partners, onSaved 
                         {item.productName}
                         {item.vintage ? ` ${item.vintage}` : ''}
                       </span>
-                      <span className="block text-xs text-text-muted">
-                        {item.cases} cs · {ownerLabel(item)}
-                        {item.notForSale ? ' · held' : ''}
+                      <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <OwnerChip name={ownerLabel(item)} tone={tones.get(keyOf(item))} size="sm" />
+                        {isHeld(item) && <HeldChip size="sm" />}
+                        <span className="text-xs tabular-nums text-text-muted">{item.cases} cs</span>
                       </span>
                     </span>
                   </label>
