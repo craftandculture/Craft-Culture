@@ -1,3 +1,9 @@
+## [2.1.256](https://github.com/craftandculture/Craft-Culture/compare/v2.1.255...v2.1.256) (2026-12-15)
+
+### Features
+
+* **logistics:** compact shipment item rows ([cb514f7](https://github.com/craftandculture/Craft-Culture/commit/cb514f7c1e6f339d50c7a52b8b4adadf9ff8a9b6))
+
 ## [2.1.255](https://github.com/craftandculture/Craft-Culture/compare/v2.1.254...v2.1.255) (2026-12-15)
 
 ### Features
