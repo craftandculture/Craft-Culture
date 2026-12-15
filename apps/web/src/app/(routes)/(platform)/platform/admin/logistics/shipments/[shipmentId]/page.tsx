@@ -3093,36 +3093,36 @@ const ShipmentDetailPage = () => {
                       <table className="w-full text-sm">
                         <thead className="sticky top-0 z-10 bg-surface-primary shadow-[inset_0_-1px_0_0_var(--color-border-muted)]">
                           <tr className="text-left text-xs uppercase tracking-wide text-text-muted">
-                            <th className="py-3 pl-6 pr-4">
+                            <th className="py-2 pl-6 pr-4">
                               <button type="button" onClick={() => sortBy('product')} className={headerButton}>
                                 Product{arrow('product')}
                               </button>
                             </th>
-                            <th className="py-3 pr-4">
+                            <th className="py-2 pr-4">
                               <button type="button" onClick={() => sortBy('lwin')} className={headerButton}>
                                 LWIN / SKU{arrow('lwin')}
                               </button>
                             </th>
-                            <th className="py-3 pr-4">HS</th>
-                            <th className="py-3 pr-4 text-center">Pack</th>
-                            <th className="py-3 pr-4 text-right">
+                            <th className="py-2 pr-4">HS</th>
+                            <th className="py-2 pr-4 text-center">Pack</th>
+                            <th className="py-2 pr-4 text-right">
                               <button type="button" onClick={() => sortBy('cases')} className={headerButton}>
                                 Cases{arrow('cases')}
                               </button>
                             </th>
-                            <th className="py-3 pr-4 text-right">
+                            <th className="py-2 pr-4 text-right">
                               <button type="button" onClick={() => sortBy('bottles')} className={headerButton}>
                                 Bottles{arrow('bottles')}
                               </button>
                             </th>
-                            <th className="py-3 pr-4 text-right">
+                            <th className="py-2 pr-4 text-right">
                               <button type="button" onClick={() => sortBy('cost')} className={headerButton}>
                                 Cost/Btl{arrow('cost')}
                               </button>
                             </th>
-                            {hasLanded && <th className="py-3 pr-4 text-right">Landed/Btl</th>}
-                            {hasMargin && <th className="py-3 pr-4 text-right">Margin</th>}
-                            <th className="py-3 pr-6"></th>
+                            {hasLanded && <th className="py-2 pr-4 text-right">Landed/Btl</th>}
+                            {hasMargin && <th className="py-2 pr-4 text-right">Margin</th>}
+                            <th className="py-2 pr-6"></th>
                           </tr>
                         </thead>
                         <tbody>
@@ -3201,7 +3201,7 @@ const ShipmentDetailPage = () => {
                                 }`}
                               >
                                 {/* Product — click to edit; the grip moves the line */}
-                                <td className="relative py-3 pl-6 pr-4">
+                                <td className="relative min-w-[20rem] max-w-[30rem] py-1.5 pl-6 pr-4">
                                   {inGroup && (prevSame || nextSame) && (
                                     <span
                                       aria-hidden
@@ -3221,7 +3221,7 @@ const ShipmentDetailPage = () => {
                                   )}
                                   <button
                                     onClick={() => openSheet(item)}
-                                    className="text-left group"
+                                    className="group block w-full min-w-0 text-left"
                                   >
                                     {prevSame ? (
                                       <Typography
@@ -3235,7 +3235,7 @@ const ShipmentDetailPage = () => {
                                     ) : (
                                       <Typography
                                         variant="bodySm"
-                                        className="line-clamp-2 font-medium leading-snug group-hover:text-text-primary transition-colors"
+                                        className="truncate font-medium leading-snug group-hover:text-text-primary transition-colors"
                                         title={item.productName}
                                       >
                                         {(() => {
@@ -3251,35 +3251,31 @@ const ShipmentDetailPage = () => {
                                         {item.productName}
                                       </Typography>
                                     )}
-                                    {inGroup && !prevSame && (
-                                      <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-fill-secondary px-2 py-0.5 text-[11px] font-medium text-text-primary">
-                                        {winePacks.length} pack sizes · {groupBottles} btl
-                                      </span>
-                                    )}
-                                    {metadata && !prevSame && (
-                                      <Typography variant="bodyXs" colorRole="muted" className="mt-0.5">
-                                        {metadata}
-                                      </Typography>
-                                    )}
-                                    {/* The gap named against the wine that has it */}
-                                    {missing.length > 0 && (
-                                      <Typography variant="bodyXs" className="text-text-warning mt-0.5">
-                                        No {missing.join(', ')}
-                                      </Typography>
-                                    )}
-                                    {zohoLineNote(item) && (
-                                      <Typography variant="bodyXs" className="text-text-warning mt-0.5">
-                                        {zohoLineNote(item)}
-                                      </Typography>
-                                    )}
-                                    {/* Whose line, and whether it is held back from sale */}
+                                    {/* Everything about the line on one row, so a 200-line invoice stays scannable */}
                                     {(() => {
                                       const key = ownerKeyOf(item, shipment.partnerId);
                                       const held = item.notForSale ?? !!shipment.notForSale;
                                       const showOwner = multiOwner || !!key;
-                                      if (!showOwner && !(held && item.notForSale != null)) return null;
+                                      const showHeld = held && (showOwner || item.notForSale != null);
+                                      const zohoNote = zohoLineNote(item);
+                                      const zohoShort =
+                                        zohoNote === 'Added since the last Zoho sync'
+                                          ? 'New since Zoho sync'
+                                          : zohoNote === 'LWIN changed since the last Zoho sync'
+                                            ? 'LWIN changed since sync'
+                                            : zohoNote
+                                              ? 'Zoho sync failed'
+                                              : null;
+                                      const hasAny =
+                                        (inGroup && !prevSame) ||
+                                        (!!metadata && !prevSame) ||
+                                        showOwner ||
+                                        showHeld ||
+                                        missing.length > 0 ||
+                                        !!zohoShort;
+                                      if (!hasAny) return null;
                                       return (
-                                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                                        <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-tight">
                                           {showOwner && (
                                             <OwnerChip
                                               name={
@@ -3291,7 +3287,25 @@ const ShipmentDetailPage = () => {
                                               size="sm"
                                             />
                                           )}
-                                          {held && <HeldChip size="sm" />}
+                                          {showHeld && <HeldChip size="sm" />}
+                                          {metadata && !prevSame && (
+                                            <span className="min-w-0 truncate text-text-muted" title={metadata}>
+                                              {metadata}
+                                            </span>
+                                          )}
+                                          {inGroup && !prevSame && (
+                                            <span className="whitespace-nowrap font-medium text-text-primary">
+                                              {winePacks.length} pack sizes · {groupBottles} btl
+                                            </span>
+                                          )}
+                                          {missing.length > 0 && (
+                                            <span className="whitespace-nowrap text-text-warning">No {missing.join(', ')}</span>
+                                          )}
+                                          {zohoShort && (
+                                            <span className="whitespace-nowrap text-text-warning" title={zohoNote ?? undefined}>
+                                              {zohoShort}
+                                            </span>
+                                          )}
                                         </div>
                                       );
                                     })()}
@@ -3312,7 +3326,7 @@ const ShipmentDetailPage = () => {
                                     }
 
                                     return (
-                                      <div className="mt-1 flex flex-col gap-0.5">
+                                      <div className="mt-0.5 flex flex-col gap-0.5">
                                         {others.length > 0 && !prevSame && !nextSame && (
                                           <Typography variant="bodyXs" colorRole="muted">
                                             Also{' '}
@@ -3337,7 +3351,7 @@ const ShipmentDetailPage = () => {
                                 </td>
 
                                 {/* LWIN / SKU */}
-                                <td className="py-3 pr-4">
+                                <td className="py-1.5 pr-4">
                                   {/* A partial or junk code must not carry the
                                       tick: it is read as a wine identified,
                                       and the line is then received and picked
@@ -3429,7 +3443,7 @@ const ShipmentDetailPage = () => {
                                 </td>
 
                                 {/* HS Code */}
-                                <td className="py-3 pr-4">
+                                <td className="py-1.5 pr-4">
                                   {item.hsCode ? (
                                     <button
                                       onClick={() => openSheet(item)}
@@ -3449,7 +3463,7 @@ const ShipmentDetailPage = () => {
                                 </td>
 
                                 {/* Pack */}
-                                <td className="py-3 pr-4 text-center">
+                                <td className="py-1.5 pr-4 text-center">
                                   {editingPackItemId === item.id ? (
                                     <div className="flex items-center gap-1 justify-center">
                                       <input
@@ -3495,7 +3509,7 @@ const ShipmentDetailPage = () => {
                                           bottleSizeMl: String(item.bottleSizeMl || 750),
                                         });
                                       }}
-                                      className="inline-flex items-center rounded-md border border-border-muted bg-fill-secondary/50 px-2 py-0.5 text-xs font-medium transition-colors hover:border-text-primary hover:bg-text-primary/5"
+                                      className="inline-flex items-center whitespace-nowrap rounded-md border border-border-muted bg-fill-secondary/50 px-2 py-0.5 text-xs font-medium transition-colors hover:border-text-primary hover:bg-text-primary/5"
                                       title="Click to edit pack size"
                                     >
                                       {item.bottlesPerCase || 12} &times; {(item.bottleSizeMl || 750) / 10}cl
@@ -3504,19 +3518,19 @@ const ShipmentDetailPage = () => {
                                 </td>
 
                                 {/* Cases */}
-                                <td className="py-3 pr-4 text-right tabular-nums">
+                                <td className="py-1.5 pr-4 text-right tabular-nums">
                                   <button onClick={() => openSheet(item)} className="hover:text-text-primary transition-colors">
                                     {item.cases}
                                   </button>
                                 </td>
 
                                 {/* Bottles */}
-                                <td className="py-3 pr-4 text-right tabular-nums">
+                                <td className="py-1.5 pr-4 text-right tabular-nums">
                                   {item.totalBottles ?? '-'}
                                 </td>
 
                                 {/* Cost/Btl */}
-                                <td className="py-3 pr-4 text-right tabular-nums">
+                                <td className="py-1.5 pr-4 text-right tabular-nums">
                                   <button onClick={() => openSheet(item)} className="hover:text-text-primary transition-colors">
                                     {item.productCostPerBottle
                                       ? `$${item.productCostPerBottle.toFixed(2)}`
@@ -3526,7 +3540,7 @@ const ShipmentDetailPage = () => {
 
                                 {/* Landed/Btl — shown once anything is costed */}
                                 {hasLanded && (
-                                  <td className="py-3 pr-4 text-right tabular-nums">
+                                  <td className="py-1.5 pr-4 text-right tabular-nums">
                                     {item.landedCostPerBottle
                                       ? `$${item.landedCostPerBottle.toFixed(2)}`
                                       : '-'}
@@ -3535,7 +3549,7 @@ const ShipmentDetailPage = () => {
 
                                 {/* Margin — shown once anything has one */}
                                 {hasMargin && (
-                                <td className="py-3 pr-4 text-right tabular-nums">
+                                <td className="py-1.5 pr-4 text-right tabular-nums">
                                   {item.marginPercent !== null && item.marginPercent !== undefined ? (
                                     <span
                                       className={
@@ -3551,7 +3565,7 @@ const ShipmentDetailPage = () => {
                                 )}
 
                                 {/* Delete */}
-                                <td className="py-3 pr-6">
+                                <td className="py-1.5 pr-6">
                                   {pendingRemoveItemId === item.id ? (
                                     <InlineConfirm
                                       message="Remove?"
@@ -3570,7 +3584,7 @@ const ShipmentDetailPage = () => {
                                         onClick={() => setSplitItemId(item.id)}
                                         aria-label={`Duplicate ${item.productName}`}
                                         title="Duplicate line, then change the pack (e.g. the 1 × 3 of 7x6 + 1x3)"
-                                        className="rounded-md p-1.5 text-text-muted transition-colors hover:bg-fill-secondary hover:text-text-primary"
+                                        className="rounded-md p-1 text-text-muted transition-colors hover:bg-fill-secondary hover:text-text-primary"
                                       >
                                         <Icon icon={IconCopy} size="sm" />
                                       </button>
@@ -3580,7 +3594,7 @@ const ShipmentDetailPage = () => {
                                         onClick={() => setPendingRemoveItemId(item.id)}
                                         aria-label={`Remove ${item.productName}`}
                                         title="Remove line"
-                                        className="rounded-md p-1.5 text-text-muted/60 transition-colors hover:bg-fill-danger/10 hover:text-text-danger"
+                                        className="rounded-md p-1 text-text-muted/60 transition-colors hover:bg-fill-danger/10 hover:text-text-danger"
                                       >
                                         <Icon icon={IconTrash} size="sm" />
                                       </button>
