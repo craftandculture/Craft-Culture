@@ -1,3 +1,9 @@
+## [2.1.259](https://github.com/craftandculture/Craft-Culture/compare/v2.1.258...v2.1.259) (2026-12-15)
+
+### Features
+
+* European merchants' in-bond offers by country from Wine Labs ([9186c4d](https://github.com/craftandculture/Craft-Culture/commit/9186c4dcbc745858cc7100e57f347623aeb2f079))
+
 ## [2.1.258](https://github.com/craftandculture/Craft-Culture/compare/v2.1.257...v2.1.258) (2026-12-15)
 
 ### Features
