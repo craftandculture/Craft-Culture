@@ -1,3 +1,9 @@
+## [2.1.258](https://github.com/craftandculture/Craft-Culture/compare/v2.1.257...v2.1.258) (2026-12-15)
+
+### Features
+
+* In-bond market by venue and country, so London and Europe prices can be compared ([b9eb4d2](https://github.com/craftandculture/Craft-Culture/commit/b9eb4d298ec49e8a04e34d12c269e3fe76363be6))
+
 ## [2.1.257](https://github.com/craftandculture/Craft-Culture/compare/v2.1.256...v2.1.257) (2026-12-15)
 
 ### Features
