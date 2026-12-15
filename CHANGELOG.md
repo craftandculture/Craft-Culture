@@ -1,3 +1,9 @@
+## [2.1.257](https://github.com/craftandculture/Craft-Culture/compare/v2.1.256...v2.1.257) (2026-12-15)
+
+### Features
+
+* **logistics:** shipment items use the full screen width ([a0b68bf](https://github.com/craftandculture/Craft-Culture/commit/a0b68bf3e8cbaf596b3c50f90df1ad4f5f22a7f7))
+
 ## [2.1.256](https://github.com/craftandculture/Craft-Culture/compare/v2.1.255...v2.1.256) (2026-12-15)
 
 ### Features
