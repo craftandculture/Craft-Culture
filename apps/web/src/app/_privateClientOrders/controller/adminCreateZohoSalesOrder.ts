@@ -8,7 +8,11 @@ import { privateClientOrders } from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
 import { isZohoConfigured } from '@/lib/zoho/client';
 import { createWineItem, searchItems, updateItem } from '@/lib/zoho/items';
-import { addSalesOrderComment, createSalesOrder } from '@/lib/zoho/salesOrders';
+import {
+  addSalesOrderComment,
+  createSalesOrder,
+  listSalesOrders,
+} from '@/lib/zoho/salesOrders';
 import logger from '@/utils/logger';
 
 import planZohoSalesOrder, {
@@ -141,7 +145,76 @@ const adminCreateZohoSalesOrder = adminProcedure
         );
     };
 
+    const customerId = plan.customer.contactId;
+
+    /** Write the Zoho order onto the PCO, which also releases the claim */
+    const linkOrder = async (salesOrderId: string, salesOrderNumber: string | null) => {
+      await db
+        .update(privateClientOrders)
+        .set({
+          zohoSalesOrderId: salesOrderId,
+          zohoSalesOrderNumber: salesOrderNumber,
+          zohoSalesOrderCreatedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(privateClientOrders.id, input.orderId));
+    };
+
+    /** Set once Zoho has the order: from then on the claim is never handed back */
+    let raised: { id: string; number: string | null } | null = null;
+
     try {
+      /*
+        One PCO, one sales order. A raise whose reply Zoho lost (a timeout
+        after it had committed), or whose final write here failed, handed the
+        claim back and the next press raised a second draft. Zoho is asked
+        first, by the PCO number it carries as its reference, as the LPO flow
+        does, and an order already there is linked rather than duplicated.
+      */
+      const orderNumber = plan.order.orderNumber;
+      const { salesOrders: existingOrders } = await listSalesOrders({
+        referenceNumber: orderNumber,
+      });
+      const matches = (existingOrders ?? []).filter(
+        (order) =>
+          order.status !== 'void' &&
+          (order.reference_number ?? '').trim().toLowerCase() ===
+            orderNumber.toLowerCase(),
+      );
+      const existing = matches.find((order) => order.customer_id === customerId);
+
+      if (existing) {
+        await linkOrder(existing.salesorder_id, existing.salesorder_number ?? null);
+
+        logger.info('[PCO] Existing Zoho sales order linked, none raised', {
+          orderNumber,
+          salesOrderId: existing.salesorder_id,
+        });
+
+        return {
+          salesOrderId: existing.salesorder_id,
+          salesOrderNumber: existing.salesorder_number ?? null,
+          linkedExisting: true,
+          lineCount: plan.lines.length,
+          itemsCreated: [] as string[],
+          unpriced: plan.unpriced,
+          orderTotal: Math.round(plan.orderTotal * 100) / 100,
+          belowTrade: plan.belowTrade,
+        };
+      }
+
+      const elsewhere = matches[0];
+
+      if (elsewhere) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message:
+            `Zoho already has sales order ${elsewhere.salesorder_number} for ${orderNumber}, ` +
+            `under ${elsewhere.customer_name} rather than this order's distributor. ` +
+            'Check which is right, and void it in Zoho if it is wrong. Nothing has been created.',
+        });
+      }
+
       const lineItems = [];
       const created: string[] = [];
 
@@ -265,6 +338,8 @@ const adminCreateZohoSalesOrder = adminProcedure
         });
       }
 
+      raised = { id: order.salesorder_id, number: order.salesorder_number ?? null };
+
       try {
         await addSalesOrderComment(
           order.salesorder_id,
@@ -285,15 +360,7 @@ const adminCreateZohoSalesOrder = adminProcedure
         });
       }
 
-      await db
-        .update(privateClientOrders)
-        .set({
-          zohoSalesOrderId: order.salesorder_id,
-          zohoSalesOrderNumber: order.salesorder_number ?? null,
-          zohoSalesOrderCreatedAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(eq(privateClientOrders.id, input.orderId));
+      await linkOrder(order.salesorder_id, order.salesorder_number ?? null);
 
       logger.info('[PCO] Draft sales order created', {
         orderNumber: plan.order.orderNumber,
@@ -306,6 +373,7 @@ const adminCreateZohoSalesOrder = adminProcedure
       return {
         salesOrderId: order.salesorder_id,
         salesOrderNumber: order.salesorder_number ?? null,
+        linkedExisting: false,
         lineCount: lineItems.length,
         itemsCreated: created,
         unpriced: plan.unpriced,
@@ -313,8 +381,34 @@ const adminCreateZohoSalesOrder = adminProcedure
         belowTrade: plan.belowTrade,
       };
     } catch (error) {
-      await unclaim();
-      throw error;
+      if (!raised) {
+        await unclaim();
+        throw error;
+      }
+
+      /*
+        Zoho has the order, so handing the claim back would invite a second
+        one. Try the write once more; if it still fails the claim stays, and
+        once it goes stale the next press finds this order in Zoho and links it.
+      */
+      const [retry] = await Promise.allSettled([
+        linkOrder(raised.id, raised.number),
+      ]);
+
+      logger.error('[PCO] Sales order raised in Zoho but not saved first time', {
+        orderId: input.orderId,
+        salesOrderId: raised.id,
+        savedOnRetry: retry?.status === 'fulfilled',
+        error: error instanceof Error ? error.message : String(error),
+      });
+
+      throw new TRPCError({
+        code: 'INTERNAL_SERVER_ERROR',
+        message:
+          retry?.status === 'fulfilled'
+            ? `Sales order ${raised.number ?? raised.id} was raised in Zoho and is linked, but something after it failed. Refresh and check the order.`
+            : `Sales order ${raised.number ?? raised.id} was raised in Zoho but could not be saved here. Do not raise another: press again in ten minutes and it will be linked.`,
+      });
     }
   });
 

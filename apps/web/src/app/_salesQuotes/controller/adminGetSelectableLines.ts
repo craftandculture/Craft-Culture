@@ -21,7 +21,12 @@ const adminGetSelectableLines = adminProcedure
     const rows =
       stock === 'inbound'
         ? await getCatalogueInboundRows({ search, category })
-        : await getCatalogueRows({ search, category, ownerId });
+        : await getCatalogueRows({
+            search,
+            category,
+            ownerId,
+            includeUnpriced: true,
+          });
 
     return rows
       .filter((row) => row.availableBottles > 0)

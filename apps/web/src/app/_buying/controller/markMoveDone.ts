@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { client } from '@/database/client';
-import { teamProcedure } from '@/lib/trpc/procedures';
+import { adminProcedure } from '@/lib/trpc/procedures';
 
 import recordBuyEvent from '../data/recordBuyEvent';
 import assertBuyingReady from '../utils/assertBuyingReady';
@@ -9,7 +9,7 @@ import assertBuyingReady from '../utils/assertBuyingReady';
 /**
  * Tick off a warehouse move a purpose change opened
  */
-const markMoveDone = teamProcedure
+const markMoveDone = adminProcedure
   .input(z.object({ moveId: z.string().uuid() }))
   .mutation(async ({ input, ctx }) => {
     await assertBuyingReady();

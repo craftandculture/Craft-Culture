@@ -3,7 +3,7 @@ import { TRPCError } from '@trpc/server';
 import getHeldWineNames from '@/app/_logistics/data/getHeldWineNames';
 import toValidLwin from '@/app/_logistics/utils/toValidLwin';
 import { client } from '@/database/client';
-import { teamProcedure } from '@/lib/trpc/procedures';
+import { adminProcedure } from '@/lib/trpc/procedures';
 import logger from '@/utils/logger';
 
 import matchLineLwin from '../data/matchLineLwin';
@@ -21,7 +21,7 @@ import assertBuyingReady from '../utils/assertBuyingReady';
  *
  * @returns The new purchase's id and number
  */
-const createPurchase = teamProcedure.input(createPurchaseSchema).mutation(async ({ input, ctx }) => {
+const createPurchase = adminProcedure.input(createPurchaseSchema).mutation(async ({ input, ctx }) => {
   await assertBuyingReady();
 
   if (input.invoiceNumber) {

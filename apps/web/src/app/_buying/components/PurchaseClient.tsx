@@ -123,10 +123,14 @@ const PurchaseClient = ({ number }: { number: string }) => {
         </div>
         <div className="flex flex-wrap gap-2">
           {purchase.documentUrl && <a href={fileHref(purchase.documentUrl)} target="_blank" rel="noreferrer" className={button2}>View invoice</a>}
-          {purchase.zohoBillId ? (
+          {purchase.zohoBillId === 'pending' && !purchase.zohoBillStale ? (
+            <span className={`${pill} bg-amber-50 text-amber-700 ring-amber-200`}>Zoho bill being created</span>
+          ) : purchase.zohoBillId && purchase.zohoBillId !== 'pending' ? (
             <span className={`${pill} bg-emerald-50 text-emerald-700 ring-emerald-200`}>Zoho bill {purchase.zohoBillNumber}</span>
           ) : (
-            <button type="button" disabled={busy} onClick={() => void previewBill()} className={button2}>Create Zoho bill</button>
+            <button type="button" disabled={busy} onClick={() => void previewBill()} className={button2}>
+              {purchase.zohoBillStale ? 'Retry Zoho bill' : 'Create Zoho bill'}
+            </button>
           )}
           {purchase.status === 'bought' && (
             <button type="button" onClick={() => setPanel({ kind: 'cancel' })} className={button2}>Cancel purchase</button>

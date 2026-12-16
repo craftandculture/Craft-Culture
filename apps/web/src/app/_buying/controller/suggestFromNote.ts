@@ -3,7 +3,7 @@ import { TRPCError } from '@trpc/server';
 import { generateObject } from 'ai';
 import { z } from 'zod';
 
-import { teamProcedure } from '@/lib/trpc/procedures';
+import { adminProcedure } from '@/lib/trpc/procedures';
 import logger from '@/utils/logger';
 
 import getDistributors from '../data/getDistributors';
@@ -32,7 +32,7 @@ const answerSchema = z.object({
  * order it most likely means (the client's PCO for that wine, the
  * distributor's pre-order), for a person to accept or correct.
  */
-const suggestFromNote = teamProcedure
+const suggestFromNote = adminProcedure
   .input(z.object({ purchaseId: z.string().uuid(), note: z.string().min(3).max(2000) }))
   .mutation(async ({ input }) => {
     await assertBuyingReady();

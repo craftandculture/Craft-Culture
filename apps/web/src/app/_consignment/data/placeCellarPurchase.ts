@@ -54,6 +54,20 @@ const placeCellarPurchase = async ({
   priced,
   notes,
 }: PlaceCellarPurchaseParams) => {
+  /*
+    Never hold a member's wine at no price. An unpriced wine reads as $0 and
+    a reservation at $0 holds a seller's parcel for nothing (audit 15 Dec 2026).
+  */
+  const unpriced = priced.find(
+    (line) => !(Number.isFinite(line.pricePerBottleUsd) && line.pricePerBottleUsd > 0),
+  );
+  if (unpriced) {
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message: `${unpriced.product} is not available to reserve at the moment. Please contact us and we will confirm a price.`,
+    });
+  }
+
   const now = new Date();
 
   const placeOrder = async (purchaseNumber: string) =>

@@ -5,7 +5,7 @@ import generateShipmentNumber from '@/app/_logistics/utils/generateShipmentNumbe
 import priceShipmentInUsd from '@/app/_logistics/utils/priceShipmentInUsd';
 import db, { client } from '@/database/client';
 import { logisticsShipmentActivityLogs, logisticsShipmentItems, logisticsShipments } from '@/database/schema';
-import { teamProcedure } from '@/lib/trpc/procedures';
+import { adminProcedure } from '@/lib/trpc/procedures';
 import logger from '@/utils/logger';
 
 import advancePcoItem from '../data/advancePcoItem';
@@ -28,7 +28,7 @@ import type { Purpose } from '../utils/purposes';
  *
  * Without `confirm` nothing is written and the effects are returned.
  */
-const addToShipment = teamProcedure
+const addToShipment = adminProcedure
   .input(
     z.object({
       purchaseId: z.string().uuid(),

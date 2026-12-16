@@ -84,6 +84,23 @@ const ZohoSalesOrderButton = ({
     onSuccess: (result) => {
       setPreview(null);
 
+      if (result.linkedExisting) {
+        toast.success(
+          `Sales order ${result.salesOrderNumber ?? ''} was already in Zoho`.replace('  ', ' '),
+          {
+            description:
+              'It carries this order number, so it has been linked and no second order was raised.',
+            duration: 10000,
+          },
+        );
+
+        void queryClient.invalidateQueries({
+          queryKey: api.privateClientOrders.adminGetOne.queryKey({ id: orderId }),
+        });
+
+        return;
+      }
+
       toast.success(
         `Draft sales order ${result.salesOrderNumber ?? ''} created in Zoho`.trim(),
         {
@@ -116,8 +133,8 @@ const ZohoSalesOrderButton = ({
     onSuccess: (result) => {
       toast.success(`${result.unlinked} unlinked from this order`, {
         description:
-          'It still exists in Zoho — delete or void it there if you meant to ' +
-          'replace it, or the next press will raise a second one alongside it.',
+          'It still exists in Zoho. Void it there if you meant to replace it: ' +
+          'while it stands, the next press links it again rather than raising a new one.',
         duration: 15000,
       });
 

@@ -2,7 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
 import { client } from '@/database/client';
-import { teamProcedure } from '@/lib/trpc/procedures';
+import { adminProcedure } from '@/lib/trpc/procedures';
 
 import recordBuyEvent from '../data/recordBuyEvent';
 import assertBuyingReady from '../utils/assertBuyingReady';
@@ -13,7 +13,7 @@ import assertBuyingReady from '../utils/assertBuyingReady';
  * Plan only: nothing here touches stock, orders or Zoho, so it saves straight
  * away. Cancelling is refused once anything is on a shipment.
  */
-const updatePurchase = teamProcedure
+const updatePurchase = adminProcedure
   .input(
     z.object({
       purchaseId: z.string().uuid(),

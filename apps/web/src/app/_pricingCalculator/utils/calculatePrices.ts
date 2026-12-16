@@ -92,7 +92,11 @@ const calculatePrices = (
 
     // D2C Calculation
     // Step 4: Add Sales Advisor Margin to UAE In-Bond
-    const adjustedInBondUsd = inBondCaseUsd * (1 + variables.salesAdvisorMarginPercent / 100);
+    // A margin, not a mark-up: price ÷ (1 - margin%), as the C&C margin above.
+    // A 10% margin on $100 is $111.11, not $110.
+    const advisorDivisor = 1 - variables.salesAdvisorMarginPercent / 100;
+    const adjustedInBondUsd =
+      advisorDivisor > 0 ? inBondCaseUsd / advisorDivisor : inBondCaseUsd;
 
     // Step 5: Add Import Duty
     const withDutyUsd = adjustedInBondUsd * (1 + variables.importDutyPercent / 100);

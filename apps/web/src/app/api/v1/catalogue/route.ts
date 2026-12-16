@@ -144,6 +144,9 @@ export const GET = async (request: NextRequest) => {
     for (const row of inbound) {
       const held = merged.get(row.lwin18);
 
+      // A wine coming in with no price is not offered: a zero reads as a price
+      if (!held && !(row.ibPerBottle > 0)) continue;
+
       if (held) {
         held.inTransitBottles += row.availableBottles;
         // The soonest arrival is the one a pre-order is promised against.

@@ -1,6 +1,6 @@
 import tableReady from '@/app/_distribution/utils/tableReady';
 import { client } from '@/database/client';
-import { teamProcedure } from '@/lib/trpc/procedures';
+import { adminProcedure } from '@/lib/trpc/procedures';
 
 import getDistributors from '../data/getDistributors';
 import getOpenDemand from '../data/getOpenDemand';
@@ -12,7 +12,7 @@ import loadPurchases from '../data/loadPurchases';
  *
  * Landed purchases older than 30 days drop off; they stay reachable by link.
  */
-const getBoard = teamProcedure.query(async () => {
+const getBoard = adminProcedure.query(async () => {
   if (!(await tableReady('buy_events'))) {
     return { ready: false as const };
   }

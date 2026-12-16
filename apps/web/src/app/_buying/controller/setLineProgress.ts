@@ -2,7 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
 import { client } from '@/database/client';
-import { teamProcedure } from '@/lib/trpc/procedures';
+import { adminProcedure } from '@/lib/trpc/procedures';
 
 import recordBuyEvent from '../data/recordBuyEvent';
 import assertBuyingReady from '../utils/assertBuyingReady';
@@ -12,7 +12,7 @@ import assertBuyingReady from '../utils/assertBuyingReady';
  * received at Coterie (until their feed arrives), or bottles the supplier
  * never sent (short).
  */
-const setLineProgress = teamProcedure
+const setLineProgress = adminProcedure
   .input(
     z.object({
       lineId: z.string().uuid(),

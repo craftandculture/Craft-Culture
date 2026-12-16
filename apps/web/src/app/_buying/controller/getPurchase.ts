@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import tableReady from '@/app/_distribution/utils/tableReady';
 import { client } from '@/database/client';
-import { teamProcedure } from '@/lib/trpc/procedures';
+import { adminProcedure } from '@/lib/trpc/procedures';
 
 import getDistributors from '../data/getDistributors';
 import getOpenDemand from '../data/getOpenDemand';
@@ -16,7 +16,7 @@ import wineKeyOf from '../utils/wineKeyOf';
  *
  * @param number - PUR-0014, or the purchase id
  */
-const getPurchase = teamProcedure
+const getPurchase = adminProcedure
   .input(z.object({ number: z.string().min(1).max(60) }))
   .query(async ({ input }) => {
     if (!(await tableReady('buy_events'))) {
