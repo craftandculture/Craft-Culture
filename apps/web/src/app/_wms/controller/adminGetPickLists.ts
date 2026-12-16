@@ -97,6 +97,12 @@ const adminGetPickLists = wmsOperatorProcedure
         still lands somewhere sensible rather than at the top.
       */
       .orderBy(
+        /*
+          Completed: the most recently finished first. By order date, SO-00323
+          (ordered 8 Dec, picked 16 Dec) sat below lists picked a week earlier
+          and read as missing from today's work.
+        */
+        ...(status === 'completed' ? [sql`${wmsPickLists.completedAt} DESC NULLS LAST`] : []),
         sql`COALESCE(${zohoSalesOrders.orderDate}, ${wmsPickLists.createdAt}::date) DESC`,
         // Then the order number, not the pick list number — several orders
         // share a date, and this is the sequence the dispatch queue uses, so
