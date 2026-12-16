@@ -27,6 +27,7 @@ import { getSalesOrder } from '@/lib/zoho/salesOrders';
 import getOrderStockOwner from '../data/getOrderStockOwner';
 import { moveHoldsToOrderOwner } from '../utils/holdStockForSalesOrder';
 import parseSkuPack from '../utils/parseSkuPack';
+import planHeldPicks from '../utils/planHeldPicks';
 import readOrderedPack from '../utils/readOrderedPack';
 import reconcileZohoSalesOrderItems from '../utils/reconcileZohoSalesOrderItems';
 import resolvePickQuantities from '../utils/resolvePickQuantities';
@@ -206,6 +207,9 @@ const adminResyncPickList = wmsOperatorProcedure
         pickList.orderId ?? '',
       );
 
+      // Held cases already split onto earlier lines, by stock row
+      const heldUsed = new Map<string, number>();
+
       for (const item of orderItems) {
         const resolvedLwin18 = item.lwin18
           ? item.lwin18
@@ -243,6 +247,34 @@ const adminResyncPickList = wmsOperatorProcedure
         const remaining = isBottleUnit
           ? remainingBottles
           : Math.ceil(remainingBottles / orderedPack);
+
+        // Held in two bays: one line per bay, lower first (see planHeldPicks)
+        const heldPlan = isBottleUnit
+          ? null
+          : await planHeldPicks({
+              orderId: order.id,
+              lwin18: resolvedLwin18,
+              casesNeeded: remaining,
+              orderedPack,
+              used: heldUsed,
+              db: tx,
+            });
+        if (heldPlan) {
+          for (const bay of heldPlan) {
+            await tx.insert(wmsPickListItems).values({
+              pickListId,
+              lwin18: bay.lwin18,
+              productName: item.name,
+              quantityCases: bay.cases,
+              quantityBottles: null,
+              suggestedLocationId: bay.locationId,
+              suggestedStockId: bay.stockId,
+              notes: `Split: ${heldPlan.map((b) => `${b.locationCode} × ${b.cases}`).join(', ')}`,
+            });
+            added++;
+          }
+          continue;
+        }
 
         // Pack-agnostic, in-stock-only match by LWIN7+vintage (safe name
         // fallback) — never pins an empty pack or a lookalike cuvée.

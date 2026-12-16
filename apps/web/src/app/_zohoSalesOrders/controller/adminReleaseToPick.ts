@@ -19,6 +19,7 @@ import generatePickListNumber from '@/app/_wms/utils/generatePickListNumber';
 import { moveHoldsToOrderOwner } from '@/app/_wms/utils/holdStockForSalesOrder';
 import lwinPackAgnosticPattern from '@/app/_wms/utils/lwinPackAgnosticPattern';
 import normalizeLwin18 from '@/app/_wms/utils/normalizeLwin18';
+import planHeldPicks from '@/app/_wms/utils/planHeldPicks';
 import planOutstandingRelease from '@/app/_wms/utils/planOutstandingRelease';
 import rankStockByPack from '@/app/_wms/utils/rankStockByPack';
 import { readOrderedPackOrNull } from '@/app/_wms/utils/readOrderedPack';
@@ -268,6 +269,9 @@ const adminReleaseToPick = wmsOperatorProcedure
       });
     }
 
+    // Held cases already split onto earlier lines, by stock row
+    const heldUsed = new Map<string, number>();
+
     for (const item of itemsToRelease) {
       // Normalize LWIN18 to dashed format (Zoho imports may lack dashes)
       const itemLwin18 = item.lwin18 ? normalizeLwin18(item.lwin18) : null;
@@ -506,6 +510,45 @@ const adminReleaseToPick = wmsOperatorProcedure
       const sharesHeldCase = existingHolds.some((h) => h.quantityCases === 0 && (h.quantityBottles ?? 0) > 0);
       const isHeld = alreadyHeldCases > 0 || sharesHeldCase;
 
+      /*
+        Held in two bays: one line per bay, lower first, rather than sending
+        the picker to whichever single bay has enough free on its own.
+      */
+      const heldPlan =
+        !isBottleUnit && knownPack && alreadyHeldCases > 0
+          ? await planHeldPicks({
+              orderId: order.id,
+              lwin18: itemLwin18 ?? (item.sku ? normalizeLwin18(item.sku) : ''),
+              casesNeeded: item.quantity,
+              orderedPack: knownPack,
+              used: heldUsed,
+              db,
+            })
+          : null;
+      if (heldPlan) {
+        for (const bay of heldPlan) {
+          const [splitItem] = await db
+            .insert(wmsPickListItems)
+            .values({
+              pickListId: pickList.id,
+              lwin18: bay.lwin18,
+              productName: item.name,
+              quantityCases: bay.cases,
+              quantityBottles: null,
+              suggestedLocationId: bay.locationId,
+              suggestedStockId: bay.stockId,
+              notes: `Split: ${heldPlan.map((b) => `${b.locationCode} × ${b.cases}`).join(', ')}`,
+            })
+            .returning();
+          pickListItems.push(splitItem);
+        }
+        await db
+          .update(zohoSalesOrderItems)
+          .set({ stockId: heldPlan[0]!.stockId })
+          .where(eq(zohoSalesOrderItems.id, item.id));
+        continue;
+      }
+
       const suggestedStock =
         availableStock.find((s) => existingHolds.some((h) => h.stockId === s.stockId)) ??
         availableStock.find(
@@ -646,6 +689,14 @@ const adminReleaseToPick = wmsOperatorProcedure
           );
         }
       }
+    }
+
+    // A line split across bays adds lines the header did not count
+    if (pickListItems.length !== itemsToRelease.length) {
+      await db
+        .update(wmsPickLists)
+        .set({ totalItems: pickListItems.length, updatedAt: new Date() })
+        .where(eq(wmsPickLists.id, pickList.id));
     }
 
     // Update sales order with pick list reference and status (skip 'approved')
