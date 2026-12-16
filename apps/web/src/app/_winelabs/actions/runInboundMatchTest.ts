@@ -12,6 +12,10 @@ import parseWineName from '@/app/_logistics/utils/parseWineName';
 import normalizeLwin18 from '@/app/_lwin/utils/normalizeLwin18';
 import db from '@/database/client';
 import { logisticsShipmentItems, logisticsShipments, lwinWines } from '@/database/schema';
+import assertWinelabsBudget from '@/lib/winelabs/assertWinelabsBudget';
+import endpointCredits from '@/lib/winelabs/endpointCredits';
+import readableWinelabsError from '@/lib/winelabs/readableWinelabsError';
+import logger from '@/utils/logger';
 
 export interface InboundMatchTestRow {
   shipment: string;
@@ -117,6 +121,13 @@ const runInboundMatchTest = async (
 
   const result: InboundMatchTestResult = { ...empty, skippedRenamed: renamed.length };
 
+  // One name search a line, counted against the month's cap before any is asked
+  try {
+    await assertWinelabsBudget(lines.length * endpointCredits.match_to_lwin);
+  } catch (error) {
+    return { ...result, error: readableWinelabsError(error) };
+  }
+
   for (const line of lines) {
     const parsed = parseWineName(line.productName);
     if (parsed.searchName.length < 3) continue;
@@ -137,7 +148,8 @@ const runInboundMatchTest = async (
     try {
       winelabs = await askWinelabsForLine(withProducer, line.productName, vintage);
     } catch (error) {
-      result.error = error instanceof Error ? error.message : 'Wine Labs did not answer';
+      logger.error('Wine Labs inbound match test failed', { error: error instanceof Error ? error.message : String(error) });
+      result.error = readableWinelabsError(error);
       break;
     }
     const lineText = `${withProducer} ${line.productName}`;

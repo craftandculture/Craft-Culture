@@ -8582,6 +8582,26 @@ export const winelabsMarket = pgTable(
 export type WinelabsMarket = typeof winelabsMarket.$inferSelect;
 
 /**
+ * The in-bond market split by venue and country, per wine, vintage and bottle
+ * size, as the by-venue view last fetched it
+ *
+ * That view asks the order book and the trades for every wine (about 30
+ * credits each), so its answer is kept for 7 days and served from here unless
+ * someone asks for a refresh.
+ */
+export const winelabsVenueCache = pgTable(
+  'winelabs_venue_cache',
+  {
+    lwin11: text('lwin11').notNull(),
+    /** Bottle size in ml, as the exchanges write it: '750', '1500' */
+    format: text('format').notNull(),
+    result: jsonb('result').$type<Record<string, unknown>>().notNull(),
+    fetchedAt: timestamp('fetched_at', { mode: 'date' }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.lwin11, table.format] })],
+);
+
+/**
  * Bottles taken out of stock by hand, and why (Index 3.0)
  *
  * One row beside each "take out of stock" movement: samples, marketing,

@@ -11,14 +11,15 @@ import resolvePartnerForUser from '@/app/_partners/data/resolvePartnerForUser';
 import isTeamMember from '@/app/_teamTasks/utils/isTeamMember';
 import db from '@/database/client';
 import { partnerIdentityDocuments } from '@/database/schema';
+import { readStoredFileBuffer } from '@/lib/blob/privateFiles';
 import isVercelBlobUrl from '@/utils/isVercelBlobUrl';
 import tryCatch from '@/utils/tryCatch';
 
 /**
  * Serve an identity document to someone entitled to see it
  *
- * Vercel Blob has no private tier, so documents are stored encrypted and the
- * stored URL is never given to a browser.
+ * Documents are stored encrypted (new ones in the private Blob store, older
+ * ones in the public store) and the stored URL is never given to a browser.
  * This route checks who is asking, fetches the blob server-side and streams
  * the bytes back, so the only thing a client ever holds is a URL that stops
  * working when their session does.
@@ -99,9 +100,13 @@ export const GET = async (request: Request) => {
     return NextResponse.json({ error: 'Unavailable' }, { status: 500 });
   }
 
-  const [response] = await tryCatch(fetch(document.fileUrl));
+  /*
+    New documents are in the private store, older ones in the public store;
+    readStoredFileBuffer reads either with the right credentials.
+  */
+  const [stored] = await tryCatch(readStoredFileBuffer(document.fileUrl));
 
-  if (!response?.ok) {
+  if (!stored) {
     return NextResponse.json({ error: 'Unavailable' }, { status: 502 });
   }
 
@@ -111,9 +116,7 @@ export const GET = async (request: Request) => {
     plain document behind this session check.
   */
   const [plain, decryptError] = await tryCatch(
-    response
-      .arrayBuffer()
-      .then((stored) => decryptIdentityFile(Buffer.from(stored))),
+    Promise.resolve().then(() => decryptIdentityFile(stored)),
   );
 
   if (!plain || decryptError) {

@@ -41,13 +41,14 @@ const getDailyOutletSales = async (
   outletId: string,
   days: number,
 ): Promise<DailyOutletSales> => {
-  const hasLinks = await confirmedLinksReady();
-  const hasOwners = await wineOwnersReady();
-
-  const [outlet] = await client<{ name: string; zohoCustomerMatch: string | null }[]>`
-    SELECT name, zoho_customer_match AS "zohoCustomerMatch"
-    FROM cons_outlets WHERE id = ${outletId}
-  `;
+  const [hasLinks, hasOwners, [outlet]] = await Promise.all([
+    confirmedLinksReady(),
+    wineOwnersReady(),
+    client<{ name: string; zohoCustomerMatch: string | null }[]>`
+      SELECT name, zoho_customer_match AS "zohoCustomerMatch"
+      FROM cons_outlets WHERE id = ${outletId}
+    `,
+  ]);
 
   /* Squashed as the invoice sync squashes it, so both find the same customer */
   const customer = (outlet?.zohoCustomerMatch ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -78,11 +79,79 @@ const getDailyOutletSales = async (
         AND s.taken_at IN (SELECT taken_at FROM times)
       GROUP BY 1, 2, 3
     ),
+    /*
+      Every wine counted at either end of a window. Two equality joins rather
+      than one join on "either end", which the planner could only run as a
+      nested loop over every count.
+    */
     pairs AS (
-      SELECT DISTINCT t.taken_at AS closed_at, t.prev AS opened_at, p.outlet_code
+      SELECT t.taken_at AS closed_at, t.prev AS opened_at, p.outlet_code
       FROM times t
-      JOIN pos p ON p.taken_at IN (t.taken_at, t.prev)
+      JOIN pos p ON p.taken_at = t.taken_at
       WHERE t.prev IS NOT NULL
+      UNION
+      SELECT t.taken_at AS closed_at, t.prev AS opened_at, p.outlet_code
+      FROM times t
+      JOIN pos p ON p.taken_at = t.prev
+      WHERE t.prev IS NOT NULL
+    ),
+    /*
+      A wine back on the feed after days off it opens from its last count, not
+      from nothing. Between 13 and 16 Nov 2026 City Drinks' feed left out about
+      240 Crurated and other wines; read from zero, the day they came back was
+      one large restock and every bottle sold while they were missing was lost.
+      Three weeks at most, so a wine delisted for months and listed again is
+      not read as one window.
+
+      Worked out once, by join, for only the windows whose opening count is
+      missing: a lookup per window row re-read three weeks of counts each time.
+    */
+    earlier AS (
+      SELECT s.taken_at,
+             UPPER(REGEXP_REPLACE(s.outlet_code, '[^A-Za-z0-9]', '', 'g')) AS outlet_code,
+             SUM(s.bottles_on_hand)::float8 AS held,
+             MAX(s.sold_last_30d)::float8 AS sold_last_30d
+      FROM cons_snapshots s
+      WHERE s.outlet_id = ${outletId}
+        AND s.taken_at >= (SELECT MIN(prev) FROM times) - INTERVAL '21 days'
+        AND s.taken_at < (SELECT MAX(prev) FROM times)
+      GROUP BY 1, 2
+    ),
+    resumed AS (
+      SELECT DISTINCT ON (p.opened_at, p.outlet_code)
+             p.opened_at, p.outlet_code, e.taken_at, e.held, e.sold_last_30d
+      FROM (
+        SELECT DISTINCT q.opened_at, q.outlet_code
+        FROM pairs q
+        WHERE NOT EXISTS (
+          SELECT 1 FROM pos o WHERE o.taken_at = q.opened_at AND o.outlet_code = q.outlet_code
+        )
+      ) p
+      JOIN earlier e
+        ON e.outlet_code = p.outlet_code
+       AND e.taken_at < p.opened_at
+       AND e.taken_at >= p.opened_at - INTERVAL '21 days'
+      ORDER BY p.opened_at, p.outlet_code, e.taken_at DESC
+    ),
+    windows AS (
+      SELECT p.closed_at, p.opened_at, p.outlet_code,
+             o.product_name AS o_product_name, o.regime AS o_regime, o.lwin AS o_lwin,
+             o.held AS o_held, o.sold_last_30d AS o_sold_last_30d,
+             c.product_name AS c_product_name, c.regime AS c_regime, c.lwin AS c_lwin,
+             c.held AS c_held, c.sold_last_30d AS c_sold_last_30d,
+             (c.outlet_code IS NOT NULL) AS in_close_count,
+             ls.taken_at AS ls_taken_at, ls.held AS ls_held, ls.sold_last_30d AS ls_sold_last_30d,
+             COALESCE(c.code, o.code) AS code,
+             COALESCE(ls.taken_at, p.opened_at)::date AS from_date,
+             p.closed_at::date AS to_date
+      FROM pairs p
+      LEFT JOIN pos o ON o.taken_at = p.opened_at AND o.outlet_code = p.outlet_code
+      LEFT JOIN pos c ON c.taken_at = p.closed_at AND c.outlet_code = p.outlet_code
+      LEFT JOIN resumed ls
+        ON o.outlet_code IS NULL
+       AND c.outlet_code IS NOT NULL
+       AND ls.opened_at = p.opened_at
+       AND ls.outlet_code = p.outlet_code
     ),
     outs AS (
       SELECT ${packAgnostic(squashed)} AS code,
@@ -189,6 +258,15 @@ const getDailyOutletSales = async (
       ) prices
       WHERE bottle_price > 0
     ),
+    /* The median of every other price for the same wine and currency, by one join */
+    price_others AS (
+      SELECT p.id, PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY q.bottle_price) AS median
+      FROM price_obs p
+      JOIN price_obs q
+        ON q.code = p.code AND q.id <> p.id
+       AND q.currency IS NOT DISTINCT FROM p.currency
+      GROUP BY p.id
+    ),
     /*
       What it is worth: our latest invoice price per bottle — unless that
       price is three times or more out of line with what we charged for the
@@ -204,12 +282,7 @@ const getDailyOutletSales = async (
     price_of AS (
       SELECT DISTINCT ON (p.code) p.code, p.bottle_price, p.currency, p.doc_ref
       FROM price_obs p
-      LEFT JOIN LATERAL (
-        SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY q.bottle_price) AS median
-        FROM price_obs q
-        WHERE q.code = p.code AND q.id <> p.id
-          AND q.currency IS NOT DISTINCT FROM p.currency
-      ) others ON true
+      LEFT JOIN price_others others ON others.id = p.id
       ORDER BY p.code,
                (CASE
                  WHEN others.median IS NULL THEN 0
@@ -218,63 +291,46 @@ const getDailyOutletSales = async (
                  ELSE 0
                END) ASC,
                p.doc_date DESC NULLS LAST
+    ),
+    /*
+      What we delivered in each window, by one join on the wine rather than a
+      lookup per window row (62 days of every wine they hold).
+    */
+    delivered AS (
+      SELECT k.code, k.from_date, k.to_date, SUM(x.bottles)::float8 AS bottles
+      FROM (SELECT DISTINCT code, from_date, to_date FROM windows WHERE code IS NOT NULL) k
+      JOIN outs x
+        ON x.code = k.code
+       AND x.doc_date > k.from_date
+       AND x.doc_date <= k.to_date
+      GROUP BY k.code, k.from_date, k.to_date
     )
-    SELECT p.closed_at AS "closedAt", p.opened_at AS "openedAt",
-           TO_CHAR((p.opened_at AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Dubai', 'YYYY-MM-DD')
+    SELECT w.closed_at AS "closedAt", w.opened_at AS "openedAt",
+           TO_CHAR((w.opened_at AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Dubai', 'YYYY-MM-DD')
              AS "salesDate",
-           (EXTRACT(EPOCH FROM (p.closed_at - p.opened_at)) / 3600)::float8 AS "spanHours",
-           p.outlet_code AS "outletCode",
-           COALESCE(c.product_name, o.product_name) AS "productName",
-           COALESCE(c.regime, o.regime) AS regime,
-           COALESCE(c.code, o.code) AS code,
-           COALESCE(c.lwin, o.lwin) AS lwin,
-           COALESCE(o.held, ls.held, 0) AS "heldFrom",
-           COALESCE(c.held, 0) AS "heldTo",
-           (c.outlet_code IS NOT NULL) AS "inCloseCount",
-           TO_CHAR(ls.taken_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "resumedFrom",
-           c.sold_last_30d AS "soldLast30d",
-           COALESCE(o.sold_last_30d, ls.sold_last_30d) AS "soldLast30dFrom",
+           (EXTRACT(EPOCH FROM (w.closed_at - w.opened_at)) / 3600)::float8 AS "spanHours",
+           w.outlet_code AS "outletCode",
+           COALESCE(w.c_product_name, w.o_product_name) AS "productName",
+           COALESCE(w.c_regime, w.o_regime) AS regime,
+           w.code,
+           COALESCE(w.c_lwin, w.o_lwin) AS lwin,
+           COALESCE(w.o_held, w.ls_held, 0) AS "heldFrom",
+           COALESCE(w.c_held, 0) AS "heldTo",
+           w.in_close_count AS "inCloseCount",
+           TO_CHAR(w.ls_taken_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "resumedFrom",
+           w.c_sold_last_30d AS "soldLast30d",
+           COALESCE(w.o_sold_last_30d, w.ls_sold_last_30d) AS "soldLast30dFrom",
            COALESCE(d.bottles, 0) AS delivered,
            pr.bottle_price AS "bottlePrice",
            pr.currency,
            pr.doc_ref AS "priceRef",
            ow.owner_name AS "ownerName"
-    FROM pairs p
-    LEFT JOIN pos o ON o.taken_at = p.opened_at AND o.outlet_code = p.outlet_code
-    LEFT JOIN pos c ON c.taken_at = p.closed_at AND c.outlet_code = p.outlet_code
-    /*
-      A wine back on the feed after days off it opens from its last count, not
-      from nothing. Between 13 and 16 Nov 2026 City Drinks' feed left out about
-      240 Crurated and other wines; read from zero, the day they came back was
-      one large restock and every bottle sold while they were missing was lost.
-      Three weeks at most, so a wine delisted for months and listed again is
-      not read as one window.
-    */
-    LEFT JOIN LATERAL (
-      SELECT s.taken_at,
-             SUM(s.bottles_on_hand)::float8 AS held,
-             MAX(s.sold_last_30d)::float8 AS sold_last_30d
-      FROM cons_snapshots s
-      WHERE o.outlet_code IS NULL
-        AND c.outlet_code IS NOT NULL
-        AND s.outlet_id = ${outletId}
-        AND s.taken_at < p.opened_at
-        AND s.taken_at >= p.opened_at - INTERVAL '21 days'
-        AND UPPER(REGEXP_REPLACE(s.outlet_code, '[^A-Za-z0-9]', '', 'g')) = p.outlet_code
-      GROUP BY s.taken_at
-      ORDER BY s.taken_at DESC
-      LIMIT 1
-    ) ls ON true
-    LEFT JOIN LATERAL (
-      SELECT SUM(x.bottles)::float8 AS bottles
-      FROM outs x
-      WHERE x.code = COALESCE(c.code, o.code)
-        AND x.doc_date > COALESCE(ls.taken_at, p.opened_at)::date
-        AND x.doc_date <= p.closed_at::date
-    ) d ON true
-    LEFT JOIN price_of pr ON pr.code = COALESCE(c.code, o.code)
-    LEFT JOIN owner_of ow ON ow.code = COALESCE(c.code, o.code)
-    ORDER BY p.closed_at DESC
+    FROM windows w
+    LEFT JOIN delivered d
+      ON d.code = w.code AND d.from_date = w.from_date AND d.to_date = w.to_date
+    LEFT JOIN price_of pr ON pr.code = w.code
+    LEFT JOIN owner_of ow ON ow.code = w.code
+    ORDER BY w.closed_at DESC
   `;
 
   return {

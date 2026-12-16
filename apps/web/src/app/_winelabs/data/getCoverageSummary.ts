@@ -24,7 +24,7 @@ const getCoverageSummary = async () => {
     db.select().from(winelabsWines),
     getWinelabsCreditsThisMonth(),
     db
-      .select({ at: winelabsCalls.createdAt, endpoint: winelabsCalls.endpoint, error: winelabsCalls.error })
+      .select({ at: winelabsCalls.createdAt, endpoint: winelabsCalls.endpoint, status: winelabsCalls.status, error: winelabsCalls.error })
       .from(winelabsCalls)
       .where(isNotNull(winelabsCalls.error))
       .orderBy(desc(winelabsCalls.createdAt))

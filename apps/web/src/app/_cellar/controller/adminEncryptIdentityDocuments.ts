@@ -1,8 +1,9 @@
-import { del, put } from '@vercel/blob';
+import { put } from '@vercel/blob';
 import { eq } from 'drizzle-orm';
 
 import db from '@/database/client';
 import { partnerIdentityDocuments } from '@/database/schema';
+import { deleteStoredFile, isPrivateFileUrl, putPrivateFile, readStoredFileBuffer } from '@/lib/blob/privateFiles';
 import { staffAdminProcedure } from '@/lib/trpc/procedures';
 import isVercelBlobUrl from '@/utils/isVercelBlobUrl';
 import logger from '@/utils/logger';
@@ -16,7 +17,8 @@ import identityFileHeader from '../utils/identityFileHeader';
  *
  * Each plain document is re-uploaded encrypted, the record pointed at the new
  * file, and only then is the public original deleted — so a failure part-way
- * leaves a document readable, never lost. Already-encrypted files are skipped,
+ * leaves a document readable, never lost. Reads either store (new uploads
+ * are in the private store, encrypted on arrival). Already-encrypted files are skipped,
  * which makes the action safe to run more than once.
  *
  * Refuses to run without a key: "encrypting" with no key would re-upload the
@@ -44,14 +46,12 @@ const adminEncryptIdentityDocuments = staffAdminProcedure.mutation(async () => {
         continue;
       }
 
-      const response = await fetch(document.fileUrl);
+      const stored = await readStoredFileBuffer(document.fileUrl);
 
-      if (!response.ok) {
+      if (!stored) {
         result.failed += 1;
         continue;
       }
-
-      const stored = Buffer.from(await response.arrayBuffer());
 
       if (stored.subarray(0, identityFileHeader.length).equals(identityFileHeader)) {
         result.alreadyEncrypted += 1;
@@ -61,18 +61,21 @@ const adminEncryptIdentityDocuments = staffAdminProcedure.mutation(async () => {
       const { bytes } = encryptIdentityFile(stored);
       const path = new URL(document.fileUrl).pathname.replace(/^\//, '');
 
-      const blob = await put(path, bytes, {
-        access: 'public',
-        contentType: 'application/octet-stream',
-        addRandomSuffix: true,
-      });
+      // Re-stored in the store it came from; existing files are never moved
+      const blob = isPrivateFileUrl(document.fileUrl)
+        ? await putPrivateFile(path, bytes, 'application/octet-stream')
+        : await put(path, bytes, {
+            access: 'public',
+            contentType: 'application/octet-stream',
+            addRandomSuffix: true,
+          });
 
       await db
         .update(partnerIdentityDocuments)
         .set({ fileUrl: blob.url })
         .where(eq(partnerIdentityDocuments.id, document.id));
 
-      await del(document.fileUrl);
+      await deleteStoredFile(document.fileUrl);
       result.encrypted += 1;
     } catch (error) {
       logger.error('Could not encrypt identity document', {

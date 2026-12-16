@@ -12,6 +12,7 @@ import type { CoverageSummary } from '@/app/_winelabs/data/getCoverageSummary';
 import getInBondSummary from '@/app/_winelabs/data/getInBondSummary';
 import type { InBondSummary } from '@/app/_winelabs/data/getInBondSummary';
 import getLwinReview from '@/app/_winelabs/data/getLwinReview';
+import readableWinelabsError from '@/lib/winelabs/readableWinelabsError';
 
 export const dynamic = 'force-dynamic';
 // A batch of 25 wines is up to 75 calls; 50 wines priced in London up to 100
@@ -216,7 +217,8 @@ const WineLabsPage = async () => {
       {summary.lastError && (
         <p className="text-xs text-text-muted">
           Last Wine Labs error ({summary.lastError.endpoint},{' '}
-          {summary.lastError.at.toLocaleString('en-GB', { timeZone: 'Asia/Dubai' })}): {summary.lastError.error}
+          {summary.lastError.at.toLocaleString('en-GB', { timeZone: 'Asia/Dubai' })}):{' '}
+          {readableWinelabsError(summary.lastError.error, summary.lastError.status)}
         </p>
       )}
 

@@ -174,7 +174,12 @@ export const GET = async (
   const { path } = await params;
   const pathname = path.map((part) => decodeURIComponent(part)).join('/');
 
-  if (!pathname || pathname.includes('..')) {
+  /*
+    Identity documents are served only by /api/cellar/identity, which applies
+    the holder-or-staff rule and decrypts. Through here they would fall under
+    the team's catch-all rule.
+  */
+  if (!pathname || pathname.includes('..') || pathname.startsWith('identity/')) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 

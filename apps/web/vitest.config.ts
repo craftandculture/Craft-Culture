@@ -3,6 +3,15 @@ import path from 'path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
+/*
+  Tests must never reach the production database. Whatever DB_URL the shell
+  or an env file carries, it is replaced by an unroutable value unless a
+  dedicated TEST_DB_URL is given. (vitest.config.mts, which loads .env.local,
+  applies the same guard.)
+*/
+// eslint-disable-next-line turbo/no-undeclared-env-vars
+process.env.DB_URL = process.env.TEST_DB_URL || 'postgres://invalid:invalid@127.0.0.1:1/vitest_no_database';
+
 export default defineConfig({
   plugins: [react()],
   test: {

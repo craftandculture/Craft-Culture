@@ -1,12 +1,24 @@
+import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
 import askWinelabsForLine from '@/app/_logistics/data/askWinelabsForLine';
 import { teamProcedure } from '@/lib/trpc/procedures';
+import assertWinelabsBudget from '@/lib/winelabs/assertWinelabsBudget';
+import endpointCredits from '@/lib/winelabs/endpointCredits';
 import getInBondMarket from '@/lib/winelabs/getInBondMarket';
 import getPriceStats from '@/lib/winelabs/getPriceStats';
+import readableWinelabsError from '@/lib/winelabs/readableWinelabsError';
+import logger from '@/utils/logger';
 
 /** Lines a call takes; each is three Wine Labs questions, asked together */
 const MAX_LINES = 4;
+
+/** The most one line can cost: the name match, the retail median, the order book and the trades */
+const CREDITS_PER_LINE =
+  endpointCredits.match_to_lwin +
+  endpointCredits.price_stats +
+  endpointCredits['exchange/orderbook'] +
+  endpointCredits['exchange/trades'];
 
 const lineSchema = z.object({
   /** Producer, appellation and cuvée as the sheet wrote them */
@@ -30,8 +42,15 @@ const lineSchema = z.object({
  */
 const priceSheetLines = teamProcedure
   .input(z.object({ lines: z.array(lineSchema).min(1).max(MAX_LINES) }))
-  .mutation(async ({ input }) =>
-    Promise.all(
+  .mutation(async ({ input }) => {
+    // Every line's worst case (match, retail, order book and trades), counted before any is asked
+    try {
+      await assertWinelabsBudget(input.lines.length * CREDITS_PER_LINE);
+    } catch (error) {
+      throw new TRPCError({ code: 'PRECONDITION_FAILED', message: readableWinelabsError(error) });
+    }
+
+    return Promise.all(
       input.lines.map(async (line) => {
         try {
           const withProducer =
@@ -66,10 +85,11 @@ const priceSheetLines = teamProcedure
               : null,
           };
         } catch (error) {
-          return { status: 'error' as const, error: error instanceof Error ? error.message : 'Wine Labs did not answer' };
+          logger.error('Wine Labs sheet pricing failed', { error: error instanceof Error ? error.message : String(error) });
+          return { status: 'error' as const, error: readableWinelabsError(error) };
         }
       }),
-    ),
-  );
+    );
+  });
 
 export default priceSheetLines;

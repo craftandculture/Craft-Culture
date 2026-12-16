@@ -1,12 +1,14 @@
 import { TRPCError } from '@trpc/server';
-import { del, put } from '@vercel/blob';
+import { put } from '@vercel/blob';
 import { and, eq } from 'drizzle-orm';
 import { fileTypeFromBuffer } from 'file-type';
 
 import db from '@/database/client';
 import { partnerIdentityDocuments } from '@/database/schema';
+import { putPrivateFile } from '@/lib/blob/privateFiles';
 import logger from '@/utils/logger';
 
+import deleteIdentityFiles from './deleteIdentityFiles';
 import encryptIdentityFile from '../utils/encryptIdentityFile';
 
 const ALLOWED_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
@@ -52,8 +54,10 @@ const storeIdentityDocument = async ({
   file,
   filename,
 }: StoreIdentityDocumentParams) => {
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
-    logger.error('BLOB_READ_WRITE_TOKEN is not set');
+  const usePrivateStore = Boolean(process.env.BLOB_PRIVATE_READ_WRITE_TOKEN);
+
+  if (!usePrivateStore && !process.env.BLOB_READ_WRITE_TOKEN) {
+    logger.error('Neither BLOB_PRIVATE_READ_WRITE_TOKEN nor BLOB_READ_WRITE_TOKEN is set');
     throw new TRPCError({
       code: 'INTERNAL_SERVER_ERROR',
       message: 'File storage is not configured.',
@@ -87,11 +91,12 @@ const storeIdentityDocument = async ({
   const safeName = filename.replace(/[^a-zA-Z0-9.-]/g, '_');
 
   /*
-    Encrypted before it leaves the server. Vercel Blob has no private tier, so
-    the stored file is reachable by anyone holding its URL; encrypted, that URL
-    is worthless on its own. Reads go through /api/cellar/identity, which
-    decrypts for the member or an admin only. The path is foldered and given a
-    random suffix as well, so it is not guessable from a member's name.
+    Encrypted before it leaves the server, and stored in C&C's private Blob
+    store, which refuses anyone without the token. Older documents sit in the
+    public store, encrypted; they are read as they are and never moved. Reads
+    go through /api/cellar/identity, which decrypts for the member or an admin
+    only. The path is foldered and given a random suffix as well, so it is not
+    guessable from a member's name.
   */
   const { bytes, encrypted } = encryptIdentityFile(buffer);
 
@@ -113,15 +118,27 @@ const storeIdentityDocument = async ({
     });
   }
 
-  const blob = await put(
-    `identity/${partnerId}/${documentType}/${safeName}`,
-    bytes,
-    {
-      access: 'public',
-      contentType: 'application/octet-stream',
-      addRandomSuffix: true,
-    },
-  );
+  const pathname = `identity/${partnerId}/${documentType}/${safeName}`;
+
+  /*
+    The private store when it is connected. Without it the encrypted file goes
+    to the public store as before, so uploads keep working; the log line makes
+    the missing token visible.
+  */
+  if (!usePrivateStore) {
+    logger.warn('BLOB_PRIVATE_READ_WRITE_TOKEN is not set: identity document stored in the public store (encrypted)', {
+      partnerId,
+      documentType,
+    });
+  }
+
+  const blob = usePrivateStore
+    ? await putPrivateFile(pathname, bytes, 'application/octet-stream')
+    : await put(pathname, bytes, {
+        access: 'public',
+        contentType: 'application/octet-stream',
+        addRandomSuffix: true,
+      });
 
   const replaced = await db
     .delete(partnerIdentityDocuments)
@@ -145,21 +162,13 @@ const storeIdentityDocument = async ({
   });
 
   /*
-    The replaced copy's blob stays reachable by URL until it is deleted, so
-    remove it. Best effort: the new document is already stored, and a failed
-    clean-up must not fail the upload.
+    The replaced copy stays in storage until it is deleted, so remove it, from
+    whichever store holds it. Best effort: the new document is already stored,
+    and a failed clean-up must not fail the upload.
   */
-  const oldUrls = replaced
-    .map((row) => row.fileUrl)
-    .filter((url) => url && url !== blob.url);
-
-  if (oldUrls.length) {
-    await del(oldUrls).catch((error: unknown) => {
-      logger.error('Could not delete replaced identity document blob', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
-  }
+  await deleteIdentityFiles(
+    replaced.map((row) => row.fileUrl).filter((url) => url !== blob.url),
+  );
 
   return { uploaded: true, documentType };
 };

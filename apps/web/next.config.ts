@@ -3,6 +3,29 @@ import createMDX from '@next/mdx';
 import { withSentryConfig } from '@sentry/nextjs';
 import { NextConfig } from 'next';
 
+/*
+  Report-only content policy: browsers log what would be blocked without
+  blocking anything, so violations can be reviewed before it is enforced.
+  Inline script and style stay allowed because Next.js, the quote pages and
+  the MDX docs rely on them. Hosts: Vercel (toolbar, Blob uploads and
+  files), Sentry (when a DSN is set), Google Fonts (PDF templates and
+  public pages). No report-uri: violations show in the browser console.
+*/
+const contentSecurityPolicyReportOnly = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''} https://vercel.live https://va.vercel-scripts.com`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https://vercel.com https://*.blob.vercel-storage.com https://vercel.live wss://ws-us3.pusher.com https://*.sentry.io https://fonts.gstatic.com",
+  "frame-src 'self' blob: https://vercel.live",
+  "worker-src 'self' blob:",
+  "media-src 'self' blob: https://*.blob.vercel-storage.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
 const nextConfig: NextConfig = {
   // Skip type checking on Vercel - done in CI
   typescript: {
@@ -43,6 +66,7 @@ const nextConfig: NextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
           { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+          { key: 'Content-Security-Policy-Report-Only', value: contentSecurityPolicyReportOnly },
           { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
         ],
       },

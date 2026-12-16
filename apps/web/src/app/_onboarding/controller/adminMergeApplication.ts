@@ -1,9 +1,9 @@
 import { TRPCError } from '@trpc/server';
-import { del } from '@vercel/blob';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 
 import logAdminActivity from '@/app/_admin/utils/logAdminActivity';
+import deleteIdentityFiles from '@/app/_cellar/data/deleteIdentityFiles';
 import db from '@/database/client';
 import {
   cellarApplications,
@@ -14,7 +14,6 @@ import {
   partners,
 } from '@/database/schema';
 import { staffAdminProcedure } from '@/lib/trpc/procedures';
-import logger from '@/utils/logger';
 
 /**
  * Join an applicant to the existing collector their name matched
@@ -159,11 +158,7 @@ const adminMergeApplication = staffAdminProcedure
     });
 
     // Older photos the new ones replaced — best effort, the rows are already gone
-    if (replacedUrls.length) {
-      await del(replacedUrls).catch((error: unknown) =>
-        logger.error('Could not delete replaced identity files after merge', { error }),
-      );
-    }
+    await deleteIdentityFiles(replacedUrls);
 
     await logAdminActivity({
       adminId: ctx.user.id,

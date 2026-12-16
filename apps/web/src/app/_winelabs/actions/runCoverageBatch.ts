@@ -9,6 +9,13 @@ import checkWine from '@/app/_winelabs/data/checkWine';
 import getStockWines from '@/app/_winelabs/data/getStockWines';
 import db from '@/database/client';
 import { winelabsWines } from '@/database/schema';
+import assertWinelabsBudget from '@/lib/winelabs/assertWinelabsBudget';
+import endpointCredits from '@/lib/winelabs/endpointCredits';
+import readableWinelabsError from '@/lib/winelabs/readableWinelabsError';
+import tryCatch from '@/utils/tryCatch';
+
+/** The most one wine can cost: the name match, its details and its price */
+const CREDITS_PER_WINE = endpointCredits.match_to_lwin + endpointCredits.wine_info + endpointCredits.price_stats;
 
 export interface CoverageBatchResult {
   checked: number;
@@ -59,6 +66,12 @@ const runCoverageBatch = async (
   const checkedAlready = new Set(done.map((row) => row.lwin11));
   const todo = wines.filter((wine) => !checkedAlready.has(wine.lwin11));
 
+  // The batch's worst case (match, wine info and price for every wine) is counted against the cap first
+  const [, capError] = await tryCatch(() => assertWinelabsBudget(Math.min(size, todo.length) * CREDITS_PER_WINE));
+  if (capError) {
+    return { checked: 0, remaining: todo.length, error: readableWinelabsError(capError) };
+  }
+
   let checked = 0;
   let error: string | null = null;
   for (const wine of todo) {
@@ -79,7 +92,7 @@ const runCoverageBatch = async (
       await db
         .delete(winelabsWines)
         .where(and(eq(winelabsWines.lwin11, wine.lwin11), eq(winelabsWines.matchStatus, 'checking')));
-      error = `${wine.name} ${wine.vintage}: ${caught instanceof Error ? caught.message : String(caught)}`;
+      error = `${wine.name} ${wine.vintage}: ${readableWinelabsError(caught)}`;
       console.error('Wine Labs check failed', { lwin11: wine.lwin11, caught });
       break;
     }

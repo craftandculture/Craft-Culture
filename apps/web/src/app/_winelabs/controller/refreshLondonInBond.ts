@@ -8,6 +8,8 @@ import lwin11Of from '@/app/_winelabs/utils/lwin11Of';
 import db from '@/database/client';
 import { winelabsMarket } from '@/database/schema';
 import { teamProcedure } from '@/lib/trpc/procedures';
+import readableWinelabsError from '@/lib/winelabs/readableWinelabsError';
+import logger from '@/utils/logger';
 
 /** A price asked for this recently is returned as it is, so a double click costs nothing */
 const RECENT_MINUTES = 10;
@@ -42,10 +44,11 @@ const refreshLondonInBond = teamProcedure
       try {
         row = await priceWineInBond(code, previous?.status === 'checking' ? undefined : previous, true);
       } catch (error) {
-        throw new TRPCError({
-          code: 'BAD_GATEWAY',
-          message: error instanceof Error ? error.message : 'Wine Labs did not answer.',
+        logger.error('Wine Labs London refresh failed', {
+          lwin11: code.lwin11,
+          error: error instanceof Error ? error.message : String(error),
         });
+        throw new TRPCError({ code: 'BAD_GATEWAY', message: readableWinelabsError(error) });
       }
     }
 

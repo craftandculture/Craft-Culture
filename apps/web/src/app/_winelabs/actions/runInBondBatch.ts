@@ -10,6 +10,10 @@ import priceWineInBond from '@/app/_winelabs/data/priceWineInBond';
 import isInternalLwin from '@/app/_winelabs/utils/isInternalLwin';
 import db from '@/database/client';
 import { winelabsMarket } from '@/database/schema';
+import assertWinelabsBudget from '@/lib/winelabs/assertWinelabsBudget';
+import endpointCredits from '@/lib/winelabs/endpointCredits';
+import readableWinelabsError from '@/lib/winelabs/readableWinelabsError';
+import tryCatch from '@/utils/tryCatch';
 
 /** A London price older than this is asked for again */
 const REFRESH_DAYS = 30;
@@ -17,6 +21,8 @@ const REFRESH_DAYS = 30;
 const UNLISTED_REFRESH_DAYS = 90;
 /** A claim a run never finished (a timeout) is released after this */
 const STUCK_MINUTES = 10;
+/** The most one wine can cost: the order book and the trades */
+const CREDITS_PER_WINE = endpointCredits['exchange/orderbook'] + endpointCredits['exchange/trades'];
 
 export interface InBondBatchResult {
   priced: number;
@@ -72,6 +78,12 @@ const runInBondBatch = async (
     .sort((a, b) => b.bottles - a.bottles)
     .filter((wine) => before.get(keyOf(wine))?.due !== false);
 
+  // The batch's worst case (order book and trades for every wine) is counted against the cap first
+  const [, capError] = await tryCatch(() => assertWinelabsBudget(Math.min(size, todo.length) * CREDITS_PER_WINE));
+  if (capError) {
+    return { priced: 0, unlisted: 0, remaining: todo.length, error: readableWinelabsError(capError) };
+  }
+
   let priced = 0;
   let unlisted = 0;
   let error: string | null = null;
@@ -108,7 +120,7 @@ const runInBondBatch = async (
         await db.delete(winelabsMarket).where(thisRow);
       }
       const size = wine.format === '750' ? '' : ` (${Number(wine.format) / 10}cl)`;
-      error = `${wine.name} ${wine.vintage}${size}: ${caught instanceof Error ? caught.message : String(caught)}`;
+      error = `${wine.name} ${wine.vintage}${size}: ${readableWinelabsError(caught)}`;
       console.error('Wine Labs in-bond check failed', { lwin11: wine.lwin11, format: wine.format, caught });
       break;
     }

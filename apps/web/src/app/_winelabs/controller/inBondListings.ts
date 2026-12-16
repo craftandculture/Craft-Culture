@@ -1,9 +1,14 @@
+import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
 import isInternalLwin from '@/app/_winelabs/utils/isInternalLwin';
 import lwin11Of from '@/app/_winelabs/utils/lwin11Of';
 import { teamProcedure } from '@/lib/trpc/procedures';
+import assertWinelabsBudget from '@/lib/winelabs/assertWinelabsBudget';
+import endpointCredits from '@/lib/winelabs/endpointCredits';
+import readableWinelabsError from '@/lib/winelabs/readableWinelabsError';
 import winelabsFetch from '@/lib/winelabs/winelabsFetch';
+import logger from '@/utils/logger';
 
 const MAX_WINES = 12;
 
@@ -22,8 +27,15 @@ type Row = Record<string, unknown>;
  */
 const inBondListings = teamProcedure
   .input(z.object({ lwin18s: z.array(z.string().min(1)).min(1).max(MAX_WINES) }))
-  .mutation(async ({ input }) =>
-    Promise.all(
+  .mutation(async ({ input }) => {
+    // One listings call a wine, counted before any is asked
+    try {
+      await assertWinelabsBudget(input.lwin18s.length * endpointCredits.listings);
+    } catch (error) {
+      throw new TRPCError({ code: 'PRECONDITION_FAILED', message: readableWinelabsError(error) });
+    }
+
+    return Promise.all(
       input.lwin18s.map(async (lwin18) => {
         const code = lwin11Of(lwin18);
         if (!code || isInternalLwin(code.lwin7)) return { lwin18, error: 'No LWIN', offers: [] };
@@ -49,10 +61,11 @@ const inBondListings = teamProcedure
             }));
           return { lwin18, error: null, total: rows.length, offers };
         } catch (error) {
-          return { lwin18, error: error instanceof Error ? error.message : 'Wine Labs did not answer', offers: [] };
+          logger.error('Wine Labs listings failed', { lwin18, error: error instanceof Error ? error.message : String(error) });
+          return { lwin18, error: readableWinelabsError(error), offers: [] };
         }
       }),
-    ),
-  );
+    );
+  });
 
 export default inBondListings;

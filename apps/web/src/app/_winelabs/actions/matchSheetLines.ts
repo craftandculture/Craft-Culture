@@ -7,6 +7,10 @@ import askWinelabsForLine from '@/app/_logistics/data/askWinelabsForLine';
 import searchRegister from '@/app/_logistics/data/searchRegister';
 import decideLwinMatch from '@/app/_logistics/utils/decideLwinMatch';
 import parseWineName from '@/app/_logistics/utils/parseWineName';
+import assertWinelabsBudget from '@/lib/winelabs/assertWinelabsBudget';
+import endpointCredits from '@/lib/winelabs/endpointCredits';
+import readableWinelabsError from '@/lib/winelabs/readableWinelabsError';
+import logger from '@/utils/logger';
 
 export interface SheetLine {
   /** The wine as the sheet wrote it */
@@ -116,11 +120,14 @@ const matchSheetLines = async (lines: SheetLine[]) => {
   const batch = lines.slice(0, MAX_LINES);
   const matches: SheetLineMatch[] = [];
   try {
+    // One name search a line, counted against the month's cap before any is asked
+    await assertWinelabsBudget(batch.length * endpointCredits.match_to_lwin);
     for (let i = 0; i < batch.length; i += AT_ONCE) {
       matches.push(...(await Promise.all(batch.slice(i, i + AT_ONCE).map(matchLine))));
     }
   } catch (error) {
-    return { matches, error: error instanceof Error ? error.message : 'Wine Labs did not answer' };
+    logger.error('Wine Labs sheet match failed', { error: error instanceof Error ? error.message : String(error) });
+    return { matches, error: readableWinelabsError(error) };
   }
   return { matches, error: null as string | null };
 };
