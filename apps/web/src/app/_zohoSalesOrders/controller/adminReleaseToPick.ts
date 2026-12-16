@@ -289,6 +289,8 @@ const adminReleaseToPick = wmsOperatorProcedure
         ownerId: string;
         notForSale: boolean;
         pickOnly: boolean;
+        storageMethod: string | null;
+        locationLevel: string | null;
       }[] = [];
 
       const stockSelect = {
@@ -303,6 +305,8 @@ const adminReleaseToPick = wmsOperatorProcedure
         ownerId: wmsStock.ownerId,
         notForSale: wmsStock.notForSale,
         pickOnly: wmsStock.pickOnly,
+        storageMethod: sql<string | null>`${wmsLocations.storageMethod}::text`,
+        locationLevel: wmsLocations.level,
       };
 
       // Strategy 1: Match by LWIN18, PACK-AGNOSTIC — the ordered pack and the
@@ -393,6 +397,8 @@ const adminReleaseToPick = wmsOperatorProcedure
               ownerId: wmsStock.ownerId,
               notForSale: wmsStock.notForSale,
               pickOnly: wmsStock.pickOnly,
+              storageMethod: sql<string | null>`${wmsLocations.storageMethod}::text`,
+              locationLevel: wmsLocations.level,
             })
             .from(wmsStock)
             .innerJoin(wmsLocations, eq(wmsLocations.id, wmsStock.locationId))

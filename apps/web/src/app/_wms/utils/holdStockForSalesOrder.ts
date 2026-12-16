@@ -121,6 +121,8 @@ export const holdLines = async ({
           caseConfig: number | null;
           availableCases: number;
           pickOnly: boolean;
+          storageMethod: string | null;
+          locationLevel: string | null;
         }[] = await db
           .select({
             id: wmsStock.id,
@@ -130,6 +132,13 @@ export const holdLines = async ({
             caseConfig: wmsStock.caseConfig,
             availableCases: wmsStock.availableCases,
             pickOnly: wmsStock.pickOnly,
+            // Shelf before pallet, lowest level first: see rankStockByPack
+            storageMethod: sql<string | null>`(
+              SELECT storage_method::text FROM wms_locations WHERE wms_locations.id = ${wmsStock.locationId}
+            )`,
+            locationLevel: sql<string | null>`(
+              SELECT level FROM wms_locations WHERE wms_locations.id = ${wmsStock.locationId}
+            )`,
           })
           .from(wmsStock)
           .where(

@@ -1,6 +1,10 @@
 interface RankableStock {
   caseConfig: number | null;
   availableCases?: number | null;
+  /** The bay's storage method — shelf, pallet or mixed */
+  storageMethod?: string | null;
+  /** The bay's level, '00' at the floor */
+  locationLevel?: string | null;
 }
 
 /**
@@ -15,8 +19,10 @@ interface RankableStock {
  * 2. the smallest larger pack, which can be broken down
  * 3. smaller packs, which have to be combined
  *
- * Within a rank, bays holding available stock come first and the emptiest is
- * drained before a full one.
+ * Within a rank, bays holding available stock come first, then a shelf before
+ * a pallet, then the lowest level, and only then is the emptiest drained
+ * before a full one. Draining the emptiest first on its own sent SO-00323's
+ * Valentin Leflaive up to 12 cases at A-04-03 while 21 sat at A-02-00.
  *
  * @example
  *   rankStockByPack([{caseConfig: 12}, {caseConfig: 6}, {caseConfig: 3}], 3);
@@ -50,6 +56,13 @@ const rankStockByPack = <T extends RankableStock>(
     const aAvailable = a.availableCases ?? 0;
     const bAvailable = b.availableCases ?? 0;
     if (aAvailable > 0 !== bAvailable > 0) return aAvailable > 0 ? -1 : 1;
+
+    const onPallet = (row: T) => (row.storageMethod === 'pallet' ? 1 : 0);
+    const palletDiff = onPallet(a) - onPallet(b);
+    if (palletDiff !== 0) return palletDiff;
+
+    const levelDiff = (a.locationLevel ?? '').localeCompare(b.locationLevel ?? '', undefined, { numeric: true });
+    if (levelDiff !== 0) return levelDiff;
 
     return aAvailable - bAvailable;
   });
