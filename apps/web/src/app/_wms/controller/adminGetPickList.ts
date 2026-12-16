@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { and, eq, gt, like, or, sql } from 'drizzle-orm';
 
+import getOwnerDeliveryOwners from '@/app/_cellar/data/getOwnerDeliveryOwners';
 import db from '@/database/client';
 import {
   users,
@@ -14,6 +15,9 @@ import {
 } from '@/database/schema';
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
+
+import getCollectorStockHolds from '../data/getCollectorStockHolds';
+import getOrderStockOwner from '../data/getOrderStockOwner';
 import { getPickListSchema } from '../schemas/pickListSchema';
 import chooseLiveBay from '../utils/chooseLiveBay';
 import lwinPackAgnosticPattern from '../utils/lwinPackAgnosticPattern';
@@ -53,6 +57,7 @@ const adminGetPickList = wmsOperatorProcedure
         soModifiedAt: zohoSalesOrders.soModifiedAt,
         // Who the pick is for, with their partner logo, so the picker sees the client
         customerName: zohoSalesOrders.customerName,
+        referenceNumber: zohoSalesOrders.referenceNumber,
         customerLogoUrl: sql<string | null>`(
           SELECT p.logo_url FROM partners p
           WHERE p.logo_url IS NOT NULL
@@ -129,6 +134,9 @@ const adminGetPickList = wmsOperatorProcedure
             quantityCases: wmsStock.quantityCases,
             availableCases: wmsStock.availableCases,
             openBottles: wmsStock.openBottles,
+            ownerId: wmsStock.ownerId,
+            notForSale: wmsStock.notForSale,
+            pickOnly: wmsStock.pickOnly,
           })
           .from(wmsStock)
           .leftJoin(wmsLocations, eq(wmsStock.locationId, wmsLocations.id))
@@ -158,6 +166,29 @@ const adminGetPickList = wmsOperatorProcedure
 
     const heldByStock = new Map(held.map((row) => [row.stockId, row.cases]));
 
+    /*
+      Only bays this order may take from, by the rules release and the pick
+      itself apply. Rerouting from an empty bay used to consider every row of
+      the wine in the building: on SO-00323 (CD, 16 Dec) B-01-00 was empty and
+      the screen sent the picker to Jon De Jager's Sassicaia 2016 at A-05-00.
+    */
+    const ownDelivery = pickList.orderId
+      ? (await getOwnerDeliveryOwners([pickList.orderId])).get(pickList.orderId)
+      : undefined;
+    const saleOwner = await getOrderStockOwner({ db, referenceNumber: pickList.referenceNumber });
+    const holds = liveStock.length
+      ? await getCollectorStockHolds(
+          liveStock.map((row) => ({ ...row, id: row.stockId })),
+          { orderIds: [pickList.orderId] },
+        )
+      : null;
+    const mayTake = (row: (typeof liveStock)[number]) => {
+      if ((heldByStock.get(row.stockId) ?? 0) > 0) return true;
+      if (ownDelivery) return row.ownerId === ownDelivery.ownerId;
+      if (holds?.isHeld({ ...row, id: row.stockId })) return false;
+      return !saleOwner || row.ownerId === saleOwner.ownerId;
+    };
+
     const items = storedItems.map((item) => {
       const pattern = item.isPicked ? null : lwinPackAgnosticPattern(item.lwin18);
 
@@ -166,7 +197,7 @@ const adminGetPickList = wmsOperatorProcedure
       const prefix = pattern.split('%')[0] ?? '';
       const suffix = pattern.split('%')[1] ?? '';
       const rows = liveStock
-        .filter((row) => row.lwin18.startsWith(prefix) && row.lwin18.endsWith(suffix))
+        .filter((row) => row.lwin18.startsWith(prefix) && row.lwin18.endsWith(suffix) && mayTake(row))
         .map((row) => ({
           ...row,
           openBottles: row.openBottles ?? 0,
