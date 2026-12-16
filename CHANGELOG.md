@@ -1,3 +1,9 @@
+## [2.1.266](https://github.com/craftandculture/Craft-Culture/compare/v2.1.265...v2.1.266) (2026-12-16)
+
+### Bug Fixes
+
+* hold and pick from shelf and lower bays before draining the emptiest bay ([43fa1dc](https://github.com/craftandculture/Craft-Culture/commit/43fa1dc9841a8ee591d10b823f5d6ad55fa15533))
+
 ## [2.1.265](https://github.com/craftandculture/Craft-Culture/compare/v2.1.264...v2.1.265) (2026-12-16)
 
 ### Bug Fixes
