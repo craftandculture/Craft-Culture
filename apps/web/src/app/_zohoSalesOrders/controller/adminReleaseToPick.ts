@@ -439,14 +439,43 @@ const adminReleaseToPick = wmsOperatorProcedure
         caseConfig && caseConfig > 0 ? caseConfig : orderedPack;
       // Wine held for its owner is not trade stock unless they have offered it
       // except on the owner's own delivery, which reaches here as a Zoho order quoting its PCO
-      const holds = await getCollectorStockHolds(availableStock.map((s) => ({ ...s, id: s.stockId })));
+      /*
+        Passing the order lets "reserved for orders" (pick_only) rows bought
+        for a different order count as held (audit F1): a trade order no
+        longer takes a private client's purchase once free stock runs short.
+      */
+      const holds = await getCollectorStockHolds(
+        availableStock.map((s) => ({ ...s, id: s.stockId })),
+        { orderIds: [order.id] },
+      );
       const blocked = (s: (typeof availableStock)[number]) =>
         holds.isHeld({ ...s, id: s.stockId }) && s.ownerId !== ownDelivery?.ownerId;
       const heldForMembers = availableStock.filter(blocked);
       availableStock = availableStock.filter((s) => !blocked(s));
-      const otherOwners = saleOwner ? availableStock.filter((s) => s.ownerId !== saleOwner.ownerId) : [];
+      /*
+        A member's own delivery is their bottles and nobody else's: the
+        scanner refuses any other owner's row (adminPickItem), so suggesting
+        and holding one stranded the line with a hold on C&C's case (audit F6).
+      */
+      const otherOwners = saleOwner
+        ? availableStock.filter((s) => s.ownerId !== saleOwner.ownerId)
+        : ownDelivery
+          ? availableStock.filter((s) => s.ownerId !== ownDelivery.ownerId)
+          : [];
       if (saleOwner) availableStock = availableStock.filter((s) => s.ownerId === saleOwner.ownerId);
-      availableStock = rankStockByPack(availableStock, orderedPack);
+      else if (ownDelivery) availableStock = availableStock.filter((s) => s.ownerId === ownDelivery.ownerId);
+      /*
+        Stock bought for this order goes first; stock reserved for orders but
+        not traced to one goes last, so free stock is used before it. The sort
+        is stable, so the pack ranking holds within each group.
+      */
+      const pickOnlyRank = (s: (typeof availableStock)[number]) => {
+        if (!s.pickOnly) return 1;
+        return holds.pickOnlyClaimOf(s.stockId) === 'this_order' ? 0 : 2;
+      };
+      availableStock = rankStockByPack(availableStock, orderedPack).sort(
+        (a, b) => pickOnlyRank(a) - pickOnlyRank(b),
+      );
 
       // Prefer a bay with enough UNRESERVED stock; fall back to one that
       // physically holds the wine. Gating the search on availableCases meant a
@@ -529,6 +558,8 @@ const adminReleaseToPick = wmsOperatorProcedure
           notes: !suggestedStock
             ? otherOwners.length > 0 && saleOwner
               ? `UNRESOLVED: this order is ${saleOwner.name}'s wine and they hold none of it — the stock at ${[...new Set(otherOwners.map((h) => h.locationCode))].join(', ')} belongs to another owner, do not pick it`
+              : otherOwners.length > 0 && ownDelivery
+              ? `UNRESOLVED: this is a member's own delivery (${ownDelivery.pcoNumber}) and they hold none of this wine — the stock at ${[...new Set(otherOwners.map((h) => h.locationCode))].join(', ')} belongs to another owner, do not pick it`
               : heldForMembers.length > 0
               ? `UNRESOLVED: the only stock of this wine (${heldForMembers.map((h) => h.locationCode).join(', ')}) is held for its owner, not for sale — do not pick it`
               : 'UNRESOLVED: no matching stock found at release — check the wine/vintage before picking'
@@ -560,37 +591,54 @@ const adminReleaseToPick = wmsOperatorProcedure
           Reserving here reuses the pack-agnostic resolution above, which is
           the same matching the picker will use at the bay.
         */
-        const held =
-          isHeld
-            ? 0
-            : Math.min(casesNeeded, suggestedStock.availableCases);
+        /*
+          Checked and written under a row lock, in one transaction (audit F4).
+          The availableCases read above is unlocked and can be stale: two
+          releases, or a release beside the 5-minute sync's holdLines, both
+          saw the last case free and both held it, so available went to -1
+          and two pick lists were sent to one case. The row is locked, its
+          availability re-read, and the hold is never more than is free.
+        */
+        const held = isHeld
+          ? 0
+          : await db.transaction(async (tx) => {
+              const [row] = await tx
+                .select({ availableCases: wmsStock.availableCases })
+                .from(wmsStock)
+                .where(eq(wmsStock.id, suggestedStock.stockId))
+                .for('update');
+              const take = Math.min(casesNeeded, Math.max(row?.availableCases ?? 0, 0));
+              if (take <= 0) return 0;
 
-        if (held > 0) {
-          await db.insert(wmsStockReservations).values({
-            stockId: suggestedStock.stockId,
-            // Whose bottles are promised: the owner a client sees as "reserved" (Index 3.0)
-            ownerId: suggestedStock.ownerId,
-            orderType: 'zoho',
-            orderId: order.id,
-            orderItemId: item.id,
-            orderNumber: order.salesOrderNumber,
-            lwin18: suggestedStock.lwin18,
-            productName: suggestedStock.productName,
-            quantityCases: held,
-            status: 'active',
-          });
+              const [updated] = await tx
+                .update(wmsStock)
+                .set({
+                  reservedCases: sql`${wmsStock.reservedCases} + ${take}`,
+                  availableCases: sql`${wmsStock.availableCases} - ${take}`,
+                  updatedAt: new Date(),
+                })
+                .where(and(eq(wmsStock.id, suggestedStock.stockId), sql`${wmsStock.availableCases} >= ${take}`))
+                .returning({ id: wmsStock.id });
+              if (!updated) return 0;
 
-          await db
-            .update(wmsStock)
-            .set({
-              reservedCases: sql`${wmsStock.reservedCases} + ${held}`,
-              availableCases: sql`${wmsStock.availableCases} - ${held}`,
-              updatedAt: new Date(),
-            })
-            .where(eq(wmsStock.id, suggestedStock.stockId));
+              await tx.insert(wmsStockReservations).values({
+                stockId: suggestedStock.stockId,
+                // Whose bottles are promised: the owner a client sees as "reserved" (Index 3.0)
+                ownerId: suggestedStock.ownerId,
+                orderType: 'zoho',
+                orderId: order.id,
+                orderItemId: item.id,
+                orderNumber: order.salesOrderNumber,
+                lwin18: suggestedStock.lwin18,
+                productName: suggestedStock.productName,
+                quantityCases: take,
+                status: 'active',
+              });
 
-          reservedCases += held;
-        }
+              return take;
+            });
+
+        reservedCases += held;
 
         if (!sharesHeldCase && held + alreadyHeldCases < casesNeeded) {
           shortOnRelease.push(

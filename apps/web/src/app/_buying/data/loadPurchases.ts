@@ -67,6 +67,8 @@ export interface LoadedPurchase {
   warnings: string[];
   zohoBillId: string | null;
   zohoBillNumber: string | null;
+  /** A "pending" bill claim older than ten minutes: its request died, and createZohoBill will take it over */
+  zohoBillStale: boolean;
   cancelledAt: Date | null;
   createdAt: Date;
   createdByName: string | null;
@@ -96,7 +98,9 @@ const loadPurchases = async (options: { ids?: string[]; includeCancelled?: boole
            p.currency, p.invoice_total AS "invoiceTotal", p.document_url AS "documentUrl",
            p.document_name AS "documentName", p.route, to_char(p.expected_at, 'YYYY-MM-DD') AS "expectedAt",
            p.why_note AS "whyNote", p.warnings, p.zoho_bill_id AS "zohoBillId",
-           p.zoho_bill_number AS "zohoBillNumber", p.cancelled_at AS "cancelledAt", p.created_at AS "createdAt",
+           p.zoho_bill_number AS "zohoBillNumber",
+           (p.zoho_bill_id = 'pending' AND p.updated_at < now() - interval '10 minutes') IS TRUE AS "zohoBillStale",
+           p.cancelled_at AS "cancelledAt", p.created_at AS "createdAt",
            u.name AS "createdByName"
     FROM buy_purchases p
     LEFT JOIN users u ON u.id = p.created_by

@@ -3,6 +3,8 @@ import { and, eq, gt, inArray } from 'drizzle-orm';
 import db from '@/database/client';
 import { partners, saleMandateLots, saleMandates } from '@/database/schema';
 
+import getPickOnlyClaims from './getPickOnlyClaims';
+
 /** Mandate states in which an owner's wine may be sold, or is being */
 const SELLING_STATUSES = ['offered', 'listed', 'placed', 'partially_sold'] as const;
 
@@ -21,7 +23,13 @@ const SELLING_STATUSES = ['offered', 'listed', 'placed', 'partially_sold'] as co
  *   const holds = await getCollectorStockHolds(candidates);
  *   const pickable = candidates.filter((row) => !holds.isHeld(row));
  *
+ * Rows reserved for orders (pick_only) are free to an order, unless Buying
+ * shows they were bought for a different one. That check runs only when the
+ * caller says which order is asking (`options.orderIds`): reports that just
+ * want "held for its owner" keep the old answer.
+ *
  * @param rows - Stock rows, with their owner, LWIN18 and not-for-sale flag
+ * @param options.orderIds - The order asking (SO / PCO id), to check pick_only claims
  * @returns isHeld(row), and the owner's name for the message to the picker
  */
 const getCollectorStockHolds = async (
@@ -32,6 +40,7 @@ const getCollectorStockHolds = async (
     notForSale: boolean | null;
     pickOnly?: boolean | null;
   }[],
+  options?: { orderIds: (string | null | undefined)[] },
 ) => {
   const ownerIds = [
     ...new Set(
@@ -66,6 +75,18 @@ const getCollectorStockHolds = async (
       ])
     : [[], []];
 
+  /*
+    Bought for another order: a trade order must not take it once free stock
+    runs short (audit 15 Dec 2026, F1). Only asked when the caller names the
+    order, and only about pick_only rows.
+  */
+  const claims = options
+    ? await getPickOnlyClaims({
+        stockIds: rows.filter((row) => row.notForSale && row.pickOnly).map((row) => row.id),
+        orderIds: options.orderIds,
+      })
+    : null;
+
   const ownerNames = new Map(owners.map((row) => [row.id, row.name]));
   const offeredRows = new Set(offered.map((row) => row.stockId));
 
@@ -76,13 +97,19 @@ const getCollectorStockHolds = async (
     notForSale: boolean | null;
     pickOnly?: boolean | null;
   }) =>
-    // Reserved for orders: never listed, but an order may pick it
-    !!row.notForSale && !row.pickOnly && !(row.id && offeredRows.has(row.id));
+    !!row.notForSale &&
+    !(row.id && offeredRows.has(row.id)) &&
+    // Reserved for orders: never listed, but an order may pick it unless it was bought for another order
+    (!row.pickOnly || claims?.claimOf(row.id) === 'other_order');
 
   const ownerNameOf = (ownerId: string | null) =>
     (ownerId && ownerNames.get(ownerId)) ?? 'its owner';
 
-  return { isHeld, ownerNameOf };
+  /** Who a pick_only row was bought for; 'unclaimed' when not asked or not known */
+  const pickOnlyClaimOf = (stockId: string | null | undefined) =>
+    claims?.claimOf(stockId) ?? 'unclaimed';
+
+  return { isHeld, ownerNameOf, pickOnlyClaimOf };
 };
 
 export default getCollectorStockHolds;

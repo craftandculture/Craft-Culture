@@ -147,4 +147,28 @@ describe('getCatalogueRows', () => {
 
     expect(rows[0]).toMatchObject({ availableCases: 0, availableBottles: 2 });
   });
+
+  it('leaves out a wine with no price, unless a staff tool asks for it', async () => {
+    /* No invoice line, no typed import, no override: it would list at $0 */
+    const unpriced = ownerRow({
+      lwin18: '7654321-2019-06-00750',
+      lotProductCost: null,
+      lotLandedCost: null,
+      lotOwnLine: null,
+    });
+
+    queued.push([ownerRow({}), unpriced], []);
+    const rows = await getCatalogueRows();
+
+    expect(rows.map((row) => row.lwin18)).toEqual(['1013544-2020-06-00750']);
+
+    queued.push([ownerRow({}), unpriced], []);
+    const staffRows = await getCatalogueRows({ includeUnpriced: true });
+
+    expect(staffRows).toHaveLength(2);
+    expect(staffRows[1]).toMatchObject({
+      lwin18: '7654321-2019-06-00750',
+      ibPerBottle: 0,
+    });
+  });
 });

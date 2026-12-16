@@ -2,7 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
 import { client } from '@/database/client';
-import { teamProcedure } from '@/lib/trpc/procedures';
+import { adminProcedure } from '@/lib/trpc/procedures';
 
 import advancePcoItem from '../data/advancePcoItem';
 import loadPurchases from '../data/loadPurchases';
@@ -39,7 +39,7 @@ const sameTarget = (
  *   that has to be moved or switched between held and for sale.
  * - Already picked for an order: refused. Those bottles have gone.
  */
-const setLineAllocations = teamProcedure
+const setLineAllocations = adminProcedure
   .input(
     z.object({
       lineId: z.string().uuid(),
@@ -176,6 +176,8 @@ const setLineAllocations = teamProcedure
               soNumber: a.soNumber ?? null,
             },
             { lwin18: line.lwin18, productName: line.productName, bottles: a.bottles },
+            // Only the bottles this line landed, never another owner's row of the wine (audit F2)
+            { lineId: line.id },
           );
         }
       }

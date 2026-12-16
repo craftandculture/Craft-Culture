@@ -1,18 +1,48 @@
 import { and, eq, sql } from 'drizzle-orm';
 
-import { lwinPakKeyOf } from '@/app/_wms/utils/lwinPakKey';
+import lwinPakKey, { lwinPakKeyOf } from '@/app/_wms/utils/lwinPakKey';
 import db from '@/database/client';
-import { wmsProductPricing, wmsStock } from '@/database/schema';
+import { cellarPurchaseItems, cellarPurchases, wmsProductPricing, wmsStock } from '@/database/schema';
 
-import lotShipmentCost from '../utils/lotShipmentCost';
+/*
+  The shipment line a stock row was costed from, as lotShipmentCost chooses it
+  (own shipment, then supplier SKU, then exact LWIN18, then latest), but only
+  among lines owned by the stock's owner: a parcel moved to a new owner keeps
+  the seller's shipment, and the seller's invoice is not what this owner paid.
+  Member statements only; the Pricing Manager, catalogue and payouts keep
+  lotShipmentCost as it is.
+*/
+const ownerLineCost = sql`LATERAL (
+  SELECT i.product_cost_per_bottle AS product_cost,
+         i.landed_cost_per_bottle AS landed_cost,
+         (i.shipment_id = ${wmsStock.shipmentId}
+           OR NULLIF(i.supplier_sku, '') = NULLIF(${wmsStock.supplierSku}, '')) IS TRUE AS own_line
+  FROM logistics_shipment_items i
+  JOIN logistics_shipments ls ON ls.id = i.shipment_id
+  WHERE i.lwin IS NOT NULL
+    AND COALESCE(i.override_owner_id, ls.partner_id) = ${wmsStock.ownerId}
+    AND split_part(i.lwin, '-', 1) || '-' || split_part(i.lwin, '-', 2) || '-' || split_part(i.lwin, '-', 4)
+      = split_part(${wmsStock.lwin18}, '-', 1) || '-' || split_part(${wmsStock.lwin18}, '-', 2) || '-' || split_part(${wmsStock.lwin18}, '-', 4)
+  ORDER BY
+    (i.shipment_id = ${wmsStock.shipmentId}) IS TRUE DESC,
+    (NULLIF(i.supplier_sku, '') = NULLIF(${wmsStock.supplierSku}, '')) IS TRUE DESC,
+    (i.lwin = ${wmsStock.lwin18}) DESC,
+    i.created_at DESC
+  LIMIT 1
+) ship`;
 
 /**
  * What each of an owner's wines cost them, per bottle
  *
- * `importPerBottle` is the paid goods cost, by the Pricing Manager's rule: the
- * lot's own invoice line, then a typed import price, then the nearest line for
- * the wine. `landedPerBottle` adds the freight on that line, since the owner
- * paid it: C&C buys sample bottles, and reimburses damage, at this figure.
+ * `importPerBottle` is the paid goods cost: the lot's own invoice line (a line
+ * owned by this owner), then the price the owner paid C&C for the wine bought
+ * from the pool, then the nearest line for the wine on a shipment line owned
+ * by this owner (repacks, and stock with no shipment recorded), then a typed
+ * import price. A line owned by anyone else is never used: wine bought from
+ * the pool keeps the seller's shipment, so it put C&C's or another member's
+ * cost on a member's statement. `landedPerBottle` adds the freight on the
+ * owner's line, since the owner paid it: C&C buys sample bottles, and
+ * reimburses damage, at this figure.
  * Rows emptied to zero are included, so wine that has already left still has
  * a cost.
  *
@@ -33,7 +63,8 @@ import lotShipmentCost from '../utils/lotShipmentCost';
  * @returns Map of LWIN18, or unambiguous wine key → { importPerBottle, landedPerBottle }
  */
 const getOwnerWineCosts = async (ownerId: string) => {
-  const rows = await db
+  const [rows, paidRows] = await Promise.all([
+    db
     .select({
       lwin18: wmsStock.lwin18,
       productCost: sql<number | null>`ship.product_cost`,
@@ -42,18 +73,42 @@ const getOwnerWineCosts = async (ownerId: string) => {
       typedImport: wmsProductPricing.importPricePerBottle,
     })
     .from(wmsStock)
-    .leftJoin(lotShipmentCost, sql`true`)
+    .leftJoin(ownerLineCost, sql`true`)
     .leftJoin(wmsProductPricing, eq(wmsProductPricing.lwin18, wmsStock.lwin18))
-    .where(and(eq(wmsStock.ownerId, ownerId)));
+    .where(and(eq(wmsStock.ownerId, ownerId))),
+    // What the owner paid for wine bought from the pool, highest where bought more than once
+    db
+      .select({
+        key: sql<string>`${lwinPakKey(cellarPurchaseItems.lwin18)}`,
+        price: sql<number | null>`NULLIF(MAX(${cellarPurchaseItems.pricePerBottleUsd}), 0)`,
+      })
+      .from(cellarPurchaseItems)
+      .innerJoin(cellarPurchases, eq(cellarPurchases.id, cellarPurchaseItems.purchaseId))
+      .where(and(eq(cellarPurchases.buyerPartnerId, ownerId), eq(cellarPurchases.status, 'completed')))
+      .groupBy(sql`${lwinPakKey(cellarPurchaseItems.lwin18)}`),
+  ]);
+
+  const paidByKey = new Map<string, number>();
+  for (const row of paidRows) {
+    if (row.price) paidByKey.set(row.key, Number(row.price));
+  }
 
   const costs = new Map<string, { importPerBottle: number | null; landedPerBottle: number | null }>();
   for (const row of rows) {
     const key = row.lwin18;
-    const product = row.productCost && row.productCost > 0 ? Number(row.productCost) : null;
+    // Lines owned by this owner only: another owner's line is their cost, not this owner's
+    const line = row.productCost && row.productCost > 0 ? Number(row.productCost) : null;
+    const ownLine = row.ownLine ? line : null;
+    const nearestLine = row.ownLine ? null : line;
+    const paid = paidByKey.get(lwinPakKeyOf(row.lwin18)) ?? null;
     const typed = row.typedImport && row.typedImport > 0 ? row.typedImport : null;
-    const importPerBottle = (row.ownLine ? product : null) ?? typed ?? product;
+    const importPerBottle = ownLine ?? paid ?? nearestLine ?? typed;
+    // Freight rides on the line's cost; a pool purchase price already includes it
+    const fromPaid = ownLine == null && paid != null;
     const freight =
-      row.landedCost != null && product != null ? Math.max(0, Number(row.landedCost) - product) : 0;
+      row.landedCost != null && line != null && !fromPaid
+        ? Math.max(0, Number(row.landedCost) - line)
+        : 0;
     const landedPerBottle = importPerBottle != null ? importPerBottle + freight : null;
 
     const current = costs.get(key);

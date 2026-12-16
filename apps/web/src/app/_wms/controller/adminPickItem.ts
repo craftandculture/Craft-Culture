@@ -349,10 +349,20 @@ const adminPickItem = wmsOperatorProcedure
       );
 
       if (pcoOrder?.orderKind !== 'cellar_sale') {
-        const holds = await getCollectorStockHolds(candidates);
+        // Naming the order refuses pick_only rows bought for a different order (audit F1)
+        const holds = await getCollectorStockHolds(candidates, { orderIds: [pickList.orderId] });
         const free = candidates.filter(
           (row) => !holds.isHeld(row) || row.ownerId === ownDelivery?.ownerId,
         );
+
+        if (free.length === 0 && candidates.every((row) => row.pickOnly)) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message:
+              `The ${pickListItem.productName} at ${location.locationCode} was bought for another order ` +
+              'and is reserved for it. Do not pick it. Pick this line from another bay, or ask the office.',
+          });
+        }
 
         if (free.length === 0) {
           throw new TRPCError({

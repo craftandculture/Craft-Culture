@@ -17,19 +17,28 @@ import describeAllocation from '../utils/describeAllocation';
  * bonded", and tell the warehouse in one Slack message what landed and what
  * was done. A purpose that names a client with no order yet opens a move for
  * someone to raise it. Never fails the receipt: everything is caught and
- * logged.
+ * logged, and a reservation that failed is also returned, so the receipt can
+ * say so.
  *
  * @param shipmentId - The shipment received
  * @param received - The lines received, in cases, with their pack
  * @param user - Who received it
+ * @returns The order reservations that failed, for the receipt to report
  */
 const landShipmentItems = async (
   shipmentId: string,
   received: { shipmentItemId: string; cases: number; bottlesPerCase: number }[],
   user: { id: string; name?: string | null },
 ) => {
+  const reservationFailures: {
+    shipmentItemId: string;
+    orderNumber: string | null;
+    wine: string;
+    reason: string;
+  }[] = [];
+
   try {
-    if (!(await tableReady('buy_events')) || received.length === 0) return;
+    if (!(await tableReady('buy_events')) || received.length === 0) return { reservationFailures };
 
     const links = await client<
       {
@@ -69,7 +78,7 @@ const landShipmentItems = async (
         AND s.shipment_item_id = ANY(${received.map((r) => r.shipmentItemId)}::uuid[])
     `;
 
-    if (links.length === 0) return;
+    if (links.length === 0) return { reservationFailures };
 
     const said: string[] = [];
     const purchases = new Map<string, string[]>();
@@ -94,10 +103,33 @@ const landShipmentItems = async (
         : 'Stock, for sale';
 
       if (link.pcoItemId || link.soItemId) {
-        const result = await reserveForAllocation(link, { lwin18: link.lwin18, productName: link.productName, bottles });
+        // The bottles this purchase landed, for its owner: never another owner's row of the wine (audit F2)
+        const orderNumber = link.pcoNumber ?? link.soNumber;
+        /*
+          A failed reservation (a deadlock, a dropped connection) is reported,
+          not swallowed: the warehouse message and the purchase history say
+          the order was not reserved, and the receipt returns it.
+        */
+        const result = await reserveForAllocation(
+          link,
+          { lwin18: link.lwin18, productName: link.productName, bottles },
+          { lineId: link.lineId, shipmentId },
+        ).catch((error: unknown) => {
+          const reason = `the reservation failed (${error instanceof Error ? error.message : String(error)}), reserve it by hand`;
+          logger.error('Buying: reserving landed stock for its order failed', {
+            shipmentId,
+            shipmentItemId: link.shipmentItemId,
+            order: orderNumber,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          return { reserved: 0, reason, failed: true as const };
+        });
+        if ('failed' in result) {
+          reservationFailures.push({ shipmentItemId: link.shipmentItemId, orderNumber, wine, reason: result.reason });
+        }
         done = result.reserved
-          ? `reserved ${result.reserved} cs for ${link.pcoNumber ?? link.soNumber}${link.clientName ? ` (${link.clientName})` : ''}`
-          : `NOT reserved for ${link.pcoNumber ?? link.soNumber}: ${result.reason}`;
+          ? `reserved ${result.reserved} cs for ${orderNumber}${link.clientName ? ` (${link.clientName})` : ''}`
+          : `NOT reserved for ${orderNumber}: ${result.reason}`;
         if (link.pcoItemId) {
           await advancePcoItem(link.pcoItemId, 'at_cc_bonded', { note: `Landed on ${link.shipmentNumber} (${link.number})` });
         }
@@ -133,6 +165,8 @@ const landShipmentItems = async (
       error: error instanceof Error ? error.message : String(error),
     });
   }
+
+  return { reservationFailures };
 };
 
 export default landShipmentItems;

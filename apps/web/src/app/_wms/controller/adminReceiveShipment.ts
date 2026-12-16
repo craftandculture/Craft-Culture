@@ -347,7 +347,7 @@ const adminReceiveShipment = wmsOperatorProcedure
     // The warehouse team sees it go on the shelf
     await announceShipment(shipmentId, 'received');
     // Bought wine does what its purchase said: reserve, hold, or raise the order
-    await landShipmentItems(
+    const { reservationFailures } = await landShipmentItems(
       shipmentId,
       items.filter((item) => !item.isAddedItem).map((item) => ({
         shipmentItemId: item.shipmentItemId,
@@ -373,6 +373,8 @@ const adminReceiveShipment = wmsOperatorProcedure
 
     return {
       success: true,
+      // Orders the landed stock should have been reserved for and was not
+      reservationFailures,
       lotNumber,
       receivingLocation: {
         id: receivingLocation.id,

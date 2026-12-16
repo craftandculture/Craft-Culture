@@ -11,6 +11,7 @@ import rankStockByPack from './rankStockByPack';
 import { readOrderedPackOrNull } from './readOrderedPack';
 import releaseLineHolds from './releaseLineHolds';
 import getOrderStockOwner from '../data/getOrderStockOwner';
+import getPickOnlyClaims from '../data/getPickOnlyClaims';
 
 export interface HoldShort {
   orderItemId: string;
@@ -42,7 +43,7 @@ export interface HoldLine {
  * @param params.lines - Its lines; each `id` is what a hold points at
  */
 export const holdLines = async ({
-  db,
+  db: outerDb,
   orderType,
   orderId,
   orderNumber,
@@ -66,171 +67,218 @@ export const holdLines = async ({
 }) => {
   if (!lines.length) return { held: 0, short: [] as HoldShort[] };
 
-  const alreadyHeld: { orderItemId: string }[] = await db
-    .select({ orderItemId: wmsStockReservations.orderItemId })
-    .from(wmsStockReservations)
-    .where(
-      and(
-        inArray(
-          wmsStockReservations.orderItemId,
-          lines.map((l) => l.id),
-        ),
-        eq(wmsStockReservations.status, 'active'),
-      ),
-    );
-  const heldIds = new Set(alreadyHeld.map((r) => r.orderItemId));
-
   let held = 0;
   const short: HoldShort[] = [];
 
   for (const line of lines) {
-    if (heldIds.has(line.id) || !(line.quantity > 0)) continue;
+    if (!(line.quantity > 0)) continue;
 
     const code = normalizeLwin18(line.lwin18 ?? line.sku ?? '');
     const pattern = lwinPackAgnosticPattern(code);
     if (!pattern) continue;
 
-    const statedPack = readOrderedPackOrNull(line.sku, line.description);
     /*
-      A "1x75cl" line is one bottle whatever its unit says. City Drinks' PCO
-      lines come as Cases of 1x75cl, and each held a whole 6-pack, so the next
-      bottle order of that wine could not be picked (Dec 2026).
+      Each line is held in its own transaction, under a lock on the line
+      (audit F5 / H2). The cron, the Sync Orders button, a pick-list resync
+      and a draft refresh can all reach the same line at once: each read
+      "not held yet" and each took cases, so the wine was held twice. And
+      because the stock update and the reservation insert were two separate
+      statements, a run killed between them left cases off "available" with
+      no hold to give them back. Now the "already held?" check, the stock
+      update and the reservation commit or fail together, one run at a time
+      per line. The lock is per line rather than per order so stock rows are
+      only locked for one wine at a time: holding them for a whole order
+      would let two orders with the same wines in a different order deadlock.
     */
-    const isBottleUnit = /^bottle/i.test((line.unit ?? '').trim()) || statedPack === 1;
+    const lineResult: { held: number; bottlesLeft: number } = await outerDb.transaction(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      async (db: any) => {
+        await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`hold-line:${line.id}`}))`);
 
-    const candidates: {
-      id: string;
-      lwin18: string;
-      ownerId: string | null;
-      productName: string;
-      caseConfig: number | null;
-      availableCases: number;
-    }[] = await db
-      .select({
-        id: wmsStock.id,
-        lwin18: wmsStock.lwin18,
-        ownerId: wmsStock.ownerId,
-        productName: wmsStock.productName,
-        caseConfig: wmsStock.caseConfig,
-        availableCases: wmsStock.availableCases,
-      })
-      .from(wmsStock)
-      .where(
-        and(
-          like(wmsStock.lwin18, pattern),
-          gt(wmsStock.availableCases, 0),
-          /*
-            A release is the member's own wine, which is held back from sale
-            for them: skipping not-for-sale rows left Ahmed's release orders
-            with nothing to hold (Dec 2026).
-          */
-          ...(releaseOwnerId
-            ? [eq(wmsStock.ownerId, releaseOwnerId)]
-            : ownerId
-              ? /*
-                  An order naming the owner may hold what they reserved for
-                  orders; an unnamed trade order never takes it silently.
-                */
-                [or(eq(wmsStock.notForSale, false), eq(wmsStock.pickOnly, true))]
-              : [eq(wmsStock.notForSale, false)]),
-          inOurWarehouse(),
-          // Short on the named owner's wine is short, not a reason to take someone else's
-          ...(ownerId ? [eq(wmsStock.ownerId, ownerId)] : []),
-        ),
-      );
-
-    const packOf = (caseConfig: number | null) =>
-      caseConfig && caseConfig > 0 ? caseConfig : (statedPack ?? 1);
-
-    /*
-      Bottles the line needs. A Cases line with no stated pack means the pack
-      the stock is held in (see release-to-pick), so it is settled against the
-      first bay, the best pack fit.
-    */
-    const ranked = rankStockByPack(candidates, statedPack ?? 1);
-    const firstPack = packOf(ranked[0]?.caseConfig ?? null);
-    const orderedPack = isBottleUnit ? 1 : (statedPack ?? firstPack);
-    let bottlesLeft = isBottleUnit ? line.quantity : line.quantity * orderedPack;
-
-    /*
-      A by-the-bottle line first shares a case already held for another
-      bottle order of the same wine, and holds no case of its own for those
-      bottles. Only on rows whose pack is known.
-    */
-    if (isBottleUnit) {
-      for (const stock of ranked) {
-        if (bottlesLeft <= 0) break;
-        if (!(stock.caseConfig && stock.caseConfig > 0)) continue;
-
-        const active: { quantityCases: number; quantityBottles: number | null }[] = await db
-          .select({
-            quantityCases: wmsStockReservations.quantityCases,
-            quantityBottles: wmsStockReservations.quantityBottles,
-          })
+        // Re-checked under the lock: whoever got here first has held it
+        const [alreadyHeld] = await db
+          .select({ id: wmsStockReservations.id })
           .from(wmsStockReservations)
-          .where(and(eq(wmsStockReservations.stockId, stock.id), eq(wmsStockReservations.status, 'active')));
-        const share = Math.min(spareHeldBottles(active, stock.caseConfig), bottlesLeft);
-        if (share <= 0) continue;
+          .where(and(eq(wmsStockReservations.orderItemId, line.id), eq(wmsStockReservations.status, 'active')))
+          .limit(1);
+        if (alreadyHeld) return { held: 0, bottlesLeft: 0 };
 
-        await db.insert(wmsStockReservations).values({
-          stockId: stock.id,
-          ownerId: stock.ownerId,
-          orderType,
-          orderId,
-          orderItemId: line.id,
-          orderNumber,
-          lwin18: stock.lwin18,
-          productName: stock.productName,
-          quantityCases: 0,
-          quantityBottles: share,
-          status: 'active',
+        let lineHeld = 0;
+
+        const statedPack = readOrderedPackOrNull(line.sku, line.description);
+        /*
+          A "1x75cl" line is one bottle whatever its unit says. City Drinks' PCO
+          lines come as Cases of 1x75cl, and each held a whole 6-pack, so the next
+          bottle order of that wine could not be picked (Dec 2026).
+        */
+        const isBottleUnit = /^bottle/i.test((line.unit ?? '').trim()) || statedPack === 1;
+
+        const found: {
+          id: string;
+          lwin18: string;
+          ownerId: string | null;
+          productName: string;
+          caseConfig: number | null;
+          availableCases: number;
+          pickOnly: boolean;
+        }[] = await db
+          .select({
+            id: wmsStock.id,
+            lwin18: wmsStock.lwin18,
+            ownerId: wmsStock.ownerId,
+            productName: wmsStock.productName,
+            caseConfig: wmsStock.caseConfig,
+            availableCases: wmsStock.availableCases,
+            pickOnly: wmsStock.pickOnly,
+          })
+          .from(wmsStock)
+          .where(
+            and(
+              like(wmsStock.lwin18, pattern),
+              gt(wmsStock.availableCases, 0),
+              /*
+                A release is the member's own wine, which is held back from sale
+                for them: skipping not-for-sale rows left Ahmed's release orders
+                with nothing to hold (Dec 2026).
+              */
+              ...(releaseOwnerId
+                ? [eq(wmsStock.ownerId, releaseOwnerId)]
+                : /*
+                    Reserved-for-orders rows are fetched for every order, and
+                    filtered below by who they were bought for.
+                  */
+                  [or(eq(wmsStock.notForSale, false), eq(wmsStock.pickOnly, true))]),
+              inOurWarehouse(),
+              // Short on the named owner's wine is short, not a reason to take someone else's
+              ...(ownerId ? [eq(wmsStock.ownerId, ownerId)] : []),
+            ),
+          )
+          // Locked in a fixed order, so two lines of the same wine never deadlock
+          .orderBy(wmsStock.id)
+          .for('update');
+
+        /*
+          Stock reserved for orders (pick_only), audit F1. Rows Buying traced to
+          the order they were bought for go to that order only, and first. Rows
+          not traced to any order keep the 15 Dec rule: an order naming the
+          owner may hold them, an unnamed trade order never takes them silently.
+          A release (releaseOwnerId) holds the member's own rows as before.
+        */
+        const claims = releaseOwnerId
+          ? null
+          : await getPickOnlyClaims({
+              stockIds: found.filter((row) => row.pickOnly).map((row) => row.id),
+              orderIds: [orderId],
+            });
+        const pickOnlyRank = (row: (typeof found)[number]) =>
+          !claims || !row.pickOnly ? 1 : claims.claimOf(row.id) === 'this_order' ? 0 : 2;
+        const candidates = found.filter((row) => {
+          if (!claims || !row.pickOnly) return true;
+          const claim = claims.claimOf(row.id);
+          return claim === 'this_order' || (claim === 'unclaimed' && !!ownerId);
         });
 
-        bottlesLeft -= share;
-      }
-    }
+        const packOf = (caseConfig: number | null) =>
+          caseConfig && caseConfig > 0 ? caseConfig : (statedPack ?? 1);
 
-    for (const stock of ranked) {
-      if (bottlesLeft <= 0) break;
+        /*
+          Bottles the line needs. A Cases line with no stated pack means the pack
+          the stock is held in (see release-to-pick), so it is settled against the
+          first bay, the best pack fit. The sort is stable, so stock bought for
+          this order goes first without disturbing the pack ranking.
+        */
+        const ranked = rankStockByPack(candidates, statedPack ?? 1).sort(
+          (a, b) => pickOnlyRank(a) - pickOnlyRank(b),
+        );
+        const firstPack = packOf(ranked[0]?.caseConfig ?? null);
+        const orderedPack = isBottleUnit ? 1 : (statedPack ?? firstPack);
+        let bottlesLeft = isBottleUnit ? line.quantity : line.quantity * orderedPack;
 
-      const pack = packOf(stock.caseConfig);
-      const cases = Math.min(Math.ceil(bottlesLeft / pack), stock.availableCases);
-      if (cases <= 0) continue;
+        /*
+          A by-the-bottle line first shares a case already held for another
+          bottle order of the same wine, and holds no case of its own for those
+          bottles. Only on rows whose pack is known. The stock row is locked
+          above, so two bottle orders cannot share the same spare bottles.
+        */
+        if (isBottleUnit) {
+          for (const stock of ranked) {
+            if (bottlesLeft <= 0) break;
+            if (!(stock.caseConfig && stock.caseConfig > 0)) continue;
 
-      // Guarded, so two orders holding at once cannot take the same case
-      const [updated] = await db
-        .update(wmsStock)
-        .set({
-          reservedCases: sql`${wmsStock.reservedCases} + ${cases}`,
-          availableCases: sql`${wmsStock.availableCases} - ${cases}`,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(wmsStock.id, stock.id), sql`${wmsStock.availableCases} >= ${cases}`))
-        .returning({ id: wmsStock.id });
+            const active: { quantityCases: number; quantityBottles: number | null }[] = await db
+              .select({
+                quantityCases: wmsStockReservations.quantityCases,
+                quantityBottles: wmsStockReservations.quantityBottles,
+              })
+              .from(wmsStockReservations)
+              .where(and(eq(wmsStockReservations.stockId, stock.id), eq(wmsStockReservations.status, 'active')));
+            const share = Math.min(spareHeldBottles(active, stock.caseConfig), bottlesLeft);
+            if (share <= 0) continue;
 
-      if (!updated) continue;
+            await db.insert(wmsStockReservations).values({
+              stockId: stock.id,
+              ownerId: stock.ownerId,
+              orderType,
+              orderId,
+              orderItemId: line.id,
+              orderNumber,
+              lwin18: stock.lwin18,
+              productName: stock.productName,
+              quantityCases: 0,
+              quantityBottles: share,
+              status: 'active',
+            });
 
-      await db.insert(wmsStockReservations).values({
-        stockId: stock.id,
-        ownerId: stock.ownerId,
-        orderType,
-        orderId,
-        orderItemId: line.id,
-        orderNumber,
-        lwin18: stock.lwin18,
-        productName: stock.productName,
-        quantityCases: cases,
-        // What the line uses of those cases; the rest can be shared
-        quantityBottles: isBottleUnit ? Math.min(bottlesLeft, cases * pack) : null,
-        status: 'active',
-      });
+            bottlesLeft -= share;
+          }
+        }
 
-      held += cases;
-      bottlesLeft -= cases * pack;
-    }
+        for (const stock of ranked) {
+          if (bottlesLeft <= 0) break;
 
-    if (bottlesLeft > 0) {
-      short.push({ orderItemId: line.id, name: line.name, bottlesShort: bottlesLeft });
+          const pack = packOf(stock.caseConfig);
+          const cases = Math.min(Math.ceil(bottlesLeft / pack), stock.availableCases);
+          if (cases <= 0) continue;
+
+          // Guarded, so two orders holding at once cannot take the same case
+          const [updated] = await db
+            .update(wmsStock)
+            .set({
+              reservedCases: sql`${wmsStock.reservedCases} + ${cases}`,
+              availableCases: sql`${wmsStock.availableCases} - ${cases}`,
+              updatedAt: new Date(),
+            })
+            .where(and(eq(wmsStock.id, stock.id), sql`${wmsStock.availableCases} >= ${cases}`))
+            .returning({ id: wmsStock.id });
+
+          if (!updated) continue;
+
+          await db.insert(wmsStockReservations).values({
+            stockId: stock.id,
+            ownerId: stock.ownerId,
+            orderType,
+            orderId,
+            orderItemId: line.id,
+            orderNumber,
+            lwin18: stock.lwin18,
+            productName: stock.productName,
+            quantityCases: cases,
+            // What the line uses of those cases; the rest can be shared
+            quantityBottles: isBottleUnit ? Math.min(bottlesLeft, cases * pack) : null,
+            status: 'active',
+          });
+
+          lineHeld += cases;
+          bottlesLeft -= cases * pack;
+        }
+
+        return { held: lineHeld, bottlesLeft };
+      },
+    );
+
+    held += lineResult.held;
+    if (lineResult.bottlesLeft > 0) {
+      short.push({ orderItemId: line.id, name: line.name, bottlesShort: lineResult.bottlesLeft });
     }
   }
 

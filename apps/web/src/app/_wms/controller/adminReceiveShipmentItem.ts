@@ -432,6 +432,11 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
     await notifyPartnerOfShipment(shipmentId, 'landed');
     await announceShipment(shipmentId, 'landed');
     // Bought wine does what its purchase said: reserve, hold, or raise the order
+    /*
+      Reservation failures are logged and posted to the warehouse by
+      landShipmentItems; this response keeps the shape the local server
+      mirrors, so they are not returned here.
+    */
     await landShipmentItems(
       shipmentId,
       [{ shipmentItemId: receivedItem.shipmentItemId, cases: casesReceived, bottlesPerCase: actualBottlesPerCase }],

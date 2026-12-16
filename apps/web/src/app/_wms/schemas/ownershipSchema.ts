@@ -41,6 +41,10 @@ export const reserveStockSchema = z.object({
   orderId: z.string().uuid(),
   /** Order number for reference */
   orderNumber: z.string(),
+  /** What kind of order: a Zoho sales order or a private client order */
+  orderType: z.enum(['zoho', 'pco']),
+  /** The order line the reservation is recorded against, so cancelling it gives the cases back */
+  orderItemId: z.string().uuid(),
 });
 
 /**

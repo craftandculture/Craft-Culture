@@ -1,7 +1,7 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import getReleaseOwnerForZohoOrder from '@/app/_cellar/data/getReleaseOwnerForZohoOrder';
-import { type HoldShort, holdLines } from '@/app/_wms/utils/holdStockForSalesOrder';
+import { type HoldLine, type HoldShort, holdLines } from '@/app/_wms/utils/holdStockForSalesOrder';
 import releaseLineHolds from '@/app/_wms/utils/releaseLineHolds';
 import releaseStockReservations from '@/app/_wms/utils/releaseStockReservations';
 import isZohoOrderGone from '@/app/_zohoSalesOrders/utils/isZohoOrderGone';
@@ -37,54 +37,74 @@ const holdable = (line: DraftLine) => Boolean(line.sku) && line.quantity > 0 && 
  * and is held afresh; a removed line gives its cases back; a new line is
  * held. So the hold always matches what the client has on the draft now.
  */
-const syncLines = async (db: Db, hold: { id: string; salesOrderNumber: string }, remote: ZohoSalesOrder) => {
-  const wanted = (remote.line_items as DraftLine[]).filter(holdable);
-  const current: (typeof zohoDraftHoldLines.$inferSelect)[] = await db
-    .select()
-    .from(zohoDraftHoldLines)
-    .where(eq(zohoDraftHoldLines.holdId, hold.id));
-  const byZohoId = new Map(current.map((l) => [l.zohoLineItemId, l]));
-  const wantedIds = new Set(wanted.map((l) => l.line_item_id));
+const syncLines = async (outerDb: Db, hold: { id: string; salesOrderNumber: string }, remote: ZohoSalesOrder) => {
+  /*
+    One draft reconciled at a time (audit F5). The Hold button and the
+    5-minute refresh both run this; without the lock both saw a new Zoho line
+    as missing and inserted it twice (zoho_draft_hold_lines has no unique key
+    on hold + Zoho line), and both held it. The transaction-scoped advisory
+    lock serialises the line bookkeeping per draft hold. Holding itself runs
+    after it commits: holdLines takes its own lock per line, and keeping stock
+    rows locked for the whole draft would let two drafts deadlock.
+  */
+  const lines: HoldLine[] = await outerDb.transaction(async (db: Db) => {
+    await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`hold:${hold.id}`}))`);
 
-  const gone = current.filter((l) => !wantedIds.has(l.zohoLineItemId));
-  if (gone.length) {
-    await releaseLineHolds({ db, orderItemIds: gone.map((l) => l.id), reason: 'Line removed from the draft' });
-    await db.delete(zohoDraftHoldLines).where(inArray(zohoDraftHoldLines.id, gone.map((l) => l.id)));
-  }
+    const wanted = (remote.line_items as DraftLine[]).filter(holdable);
+    const current: (typeof zohoDraftHoldLines.$inferSelect)[] = await db
+      .select()
+      .from(zohoDraftHoldLines)
+      .where(eq(zohoDraftHoldLines.holdId, hold.id));
+    const byZohoId = new Map(current.map((l) => [l.zohoLineItemId, l]));
+    const wantedIds = new Set(wanted.map((l) => l.line_item_id));
 
-  for (const line of wanted) {
-    const mine = byZohoId.get(line.line_item_id);
-    const fields = {
-      sku: line.sku ?? null,
-      name: line.name,
-      description: line.description ?? null,
-      quantity: line.quantity,
-      unit: line.unit ?? null,
-    };
-
-    if (!mine) {
-      await db.insert(zohoDraftHoldLines).values({ holdId: hold.id, zohoLineItemId: line.line_item_id, ...fields });
-      continue;
+    const gone = current.filter((l) => !wantedIds.has(l.zohoLineItemId));
+    if (gone.length) {
+      await releaseLineHolds({ db, orderItemIds: gone.map((l) => l.id), reason: 'Line removed from the draft' });
+      await db.delete(zohoDraftHoldLines).where(inArray(zohoDraftHoldLines.id, gone.map((l) => l.id)));
     }
 
-    const changed =
-      mine.sku !== fields.sku || mine.quantity !== fields.quantity || mine.unit !== fields.unit || mine.description !== fields.description;
-    if (changed) {
-      await releaseLineHolds({ db, orderItemIds: [mine.id], reason: 'Line changed on the draft' });
-      await db.update(zohoDraftHoldLines).set({ ...fields, updatedAt: new Date() }).where(eq(zohoDraftHoldLines.id, mine.id));
-    }
-  }
+    for (const line of wanted) {
+      const mine = byZohoId.get(line.line_item_id);
+      const fields = {
+        sku: line.sku ?? null,
+        name: line.name,
+        description: line.description ?? null,
+        quantity: line.quantity,
+        unit: line.unit ?? null,
+      };
 
-  const lines = await db.select().from(zohoDraftHoldLines).where(eq(zohoDraftHoldLines.holdId, hold.id));
+      if (!mine) {
+        await db.insert(zohoDraftHoldLines).values({ holdId: hold.id, zohoLineItemId: line.line_item_id, ...fields });
+        continue;
+      }
+
+      const changed =
+        mine.sku !== fields.sku || mine.quantity !== fields.quantity || mine.unit !== fields.unit || mine.description !== fields.description;
+      if (changed) {
+        await releaseLineHolds({ db, orderItemIds: [mine.id], reason: 'Line changed on the draft' });
+        await db.update(zohoDraftHoldLines).set({ ...fields, updatedAt: new Date() }).where(eq(zohoDraftHoldLines.id, mine.id));
+      }
+    }
+
+    return db.select().from(zohoDraftHoldLines).where(eq(zohoDraftHoldLines.holdId, hold.id));
+  });
 
   // A member's cellar release holds their own wine, held back from sale for them
   const releaseOwnerId = await getReleaseOwnerForZohoOrder({
-    db,
+    db: outerDb,
     zohoSalesOrderId: remote.salesorder_id,
     referenceNumber: remote.reference_number,
   });
 
-  return holdLines({ db, orderType: 'zoho_draft', orderId: hold.id, orderNumber: hold.salesOrderNumber, lines, releaseOwnerId });
+  return holdLines({
+    db: outerDb,
+    orderType: 'zoho_draft',
+    orderId: hold.id,
+    orderNumber: hold.salesOrderNumber,
+    lines,
+    releaseOwnerId,
+  });
 };
 
 /**

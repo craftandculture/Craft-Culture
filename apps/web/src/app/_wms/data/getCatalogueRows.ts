@@ -46,6 +46,12 @@ export interface CatalogueFilters {
   category?: string; // 'Wine' | 'Spirits' | 'RTD'
   ownerId?: string;
   search?: string;
+  /**
+   * Keep wines with no price (In Bond at 0). Staff tools only: a client,
+   * member or partner feed must never carry an unpriced wine, because a zero
+   * reads as a price and a member could reserve it at $0.
+   */
+  includeUnpriced?: boolean;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -66,7 +72,8 @@ const maxOf = <T extends string | number>(a: T | null, b: T | null) =>
  * Bond = Landed ÷ (1 − InBond%); PC = In Bond ÷ (1 − PC%).
  *
  * @param filters - Optional category / owner / search narrowing
- * @returns One row per product (lwin18) with live availability + IB & PC prices
+ * @returns One row per product (lwin18) with live availability + IB & PC prices;
+ *   wines with no price are left out unless `includeUnpriced` is set
  */
 const getCatalogueRows = async (
   filters: CatalogueFilters = {},
@@ -293,7 +300,7 @@ const getCatalogueRows = async (
     }
   });
 
-  return rows.map((r) => {
+  const priced = rows.map((r) => {
     /*
       One row per wine at the average of its holders' prices, weighted by the
       bottles each lists, never under any holder's landed cost or the highest
@@ -328,6 +335,16 @@ const getCatalogueRows = async (
       pcPerCase: round2(pcPerBottle * cc),
     };
   });
+
+  /*
+    A wine with no cost (no invoice line, no typed import, no override) prices
+    at 0. It listed at $0 on the trade list, the partner API and the Cellar
+    List, where a member could reserve it at $0 (audit 15 Dec 2026). It stays
+    off every feed until it has a price.
+  */
+  return filters.includeUnpriced
+    ? priced
+    : priced.filter((row) => row.ibPerBottle > 0);
 };
 
 export default getCatalogueRows;
