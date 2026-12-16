@@ -1,3 +1,15 @@
+## [2.1.263](https://github.com/craftandculture/Craft-Culture/compare/v2.1.262...v2.1.263) (2026-12-16)
+
+### Features
+
+* warehouse confirmations use in-page dialogs, one cellar menu with quieter status dots, error and loading screens per area, Finance split into Finance, Pricing and Data tools, and Delete pick list moved off the scanner header ([642d798](https://github.com/craftandculture/Craft-Culture/commit/642d798048b11715f7c1d9adaf30b2041ea981b4))
+
+### Bug Fixes
+
+* approved orders keep their handling and logistics rates, order prices lock once the Zoho sales order is raised or the client has paid, and Apply margin prices every owner's holding on the Pricing Manager's own cost ([fb68e96](https://github.com/craftandculture/Craft-Culture/commit/fb68e964218b60eace827c9fe5756b5668ac4ce0))
+* new identity scans go to the private store, Wine Labs answers are cached and budgeted before a batch, Daily Sales loads quickly, tests cannot reach the live database, and a report-only content policy is in place ([e83dbe1](https://github.com/craftandculture/Craft-Culture/commit/e83dbe1da82bdcd68ba2fbfefb5b836a57639a17))
+* stock and Zoho crons never overlap, active holds are unique, the invoice sync reads only what changed, Zoho calls are counted against the daily cap, and one-off data fixes run once ([8722eb8](https://github.com/craftandculture/Craft-Culture/commit/8722eb828a2794a34380fa37a3d23c36e0c21a22))
+
 ## [2.1.262](https://github.com/craftandculture/Craft-Culture/compare/v2.1.261...v2.1.262) (2026-12-16)
 
 ### Bug Fixes
