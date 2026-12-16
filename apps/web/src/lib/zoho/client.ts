@@ -10,6 +10,10 @@
 import serverConfig from '@/server.config';
 import logger from '@/utils/logger';
 
+import countZohoCall from './countZohoCall';
+import forgetSharedZohoToken from './forgetSharedZohoToken';
+import getSharedZohoToken from './getSharedZohoToken';
+import saveSharedZohoToken from './saveSharedZohoToken';
 import type { ZohoTokenResponse } from './types';
 
 interface TokenCache {
@@ -147,6 +151,9 @@ const refreshAccessToken = async (): Promise<string> => {
 
     logger.info('Zoho token refreshed successfully', { expiresIn: data.expires_in });
 
+    // Share it, so other instances do not each refresh on a cold start
+    await saveSharedZohoToken(tokenCache);
+
     return data.access_token;
   } catch (error) {
     clearTimeout(timeoutId);
@@ -158,13 +165,31 @@ const refreshAccessToken = async (): Promise<string> => {
   }
 };
 
+/** A token is used only while it has more than five minutes left */
+const isFresh = (cache: TokenCache | null): cache is TokenCache =>
+  !!cache && cache.expiresAt > Date.now() + 5 * 60 * 1000;
+
+/**
+ * Take the token another instance stored in Postgres, or refresh one
+ */
+const loadOrRefreshToken = async () => {
+  const shared = await getSharedZohoToken();
+  if (isFresh(shared)) {
+    tokenCache = shared;
+    return shared.accessToken;
+  }
+  return refreshAccessToken();
+};
+
 /**
  * Get a valid access token, refreshing if needed.
  * Uses a promise-based lock so concurrent callers share a single refresh.
+ * Checks this instance's cache, then the token shared in Postgres, and
+ * only then asks Zoho for a new one.
  */
 const getAccessToken = async (): Promise<string> => {
   // Check if we have a valid cached token (with 5 min buffer)
-  if (tokenCache && tokenCache.expiresAt > Date.now() + 5 * 60 * 1000) {
+  if (isFresh(tokenCache)) {
     return tokenCache.accessToken;
   }
 
@@ -174,7 +199,7 @@ const getAccessToken = async (): Promise<string> => {
   }
 
   // Start a new refresh and share the promise
-  tokenRefreshPromise = refreshAccessToken();
+  tokenRefreshPromise = loadOrRefreshToken();
   try {
     return await tokenRefreshPromise;
   } finally {
@@ -210,6 +235,9 @@ const zohoFetch = async <T>(
     fullUrl: url.toString(),
   });
 
+  // Against the 12,500-a-day cap; never blocks the call
+  await countZohoCall(endpoint);
+
   // 60-second timeout for API calls
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 60000);
@@ -237,6 +265,7 @@ const zohoFetch = async <T>(
       if (tokenCache?.accessToken === token) {
         tokenCache = null;
       }
+      await forgetSharedZohoToken(token);
       return zohoFetch<T>(endpoint, options, true);
     }
 

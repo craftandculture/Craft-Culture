@@ -1,9 +1,13 @@
 import { eq, inArray } from 'drizzle-orm';
 
+import getInvoiceSyncState from '@/app/_zohoSalesOrders/data/getInvoiceSyncState';
+import saveInvoiceSyncState from '@/app/_zohoSalesOrders/data/saveInvoiceSyncState';
 import syncInvoiceLines from '@/app/_zohoSalesOrders/data/syncInvoiceLines';
+import planInvoiceSync from '@/app/_zohoSalesOrders/utils/planInvoiceSync';
 import pruneZohoInvoices from '@/app/_zohoSalesOrders/utils/pruneZohoInvoices';
 import db from '@/database/client';
 import { zohoInvoices } from '@/database/schema';
+import hasPagedPastCutoff from '@/lib/zoho/hasPagedPastCutoff';
 import { listInvoices } from '@/lib/zoho/invoices';
 import logger from '@/utils/logger';
 
@@ -16,6 +20,13 @@ import logger from '@/utils/logger';
  * failed writes in a row and reads invoice lines — so when Trigger.dev was
  * switched off in October 2026 its version became the one both now call.
  *
+ * Incremental (audit M1, Dec 2026): listing every invoice 96 times a day
+ * grew with the invoice count toward Zoho's 12,500-call daily cap. The first
+ * run of each UTC day still lists everything (deleted invoices are only seen
+ * as missing from a full listing); every other run pages newest-modified
+ * first and stops once past the last run's start. Should Zoho ignore the
+ * sort, hasPagedPastCutoff never says stop and the run lists everything.
+ *
  * Throws when Zoho cannot be read, so a stalled sync is seen, not silent. The
  * caller checks Zoho is configured.
  *
@@ -23,9 +34,13 @@ import logger from '@/utils/logger';
  *   const result = await syncInvoicesFromZoho();
  *   result.created; // new invoices this run
  *
+ * @param options - `full: true` lists every invoice regardless of the cursor
  * @returns Counts, and the invoices removed as void or deleted in Zoho
  */
-const syncInvoicesFromZoho = async () => {
+const syncInvoicesFromZoho = async (options?: { full?: boolean }) => {
+  const startedAt = new Date();
+  const state = await getInvoiceSyncState();
+  const plan = planInvoiceSync(state, startedAt, options?.full);
   const results = { created: 0, updated: 0, errors: 0, removed: 0 };
   let page = 1;
   let hasMore = true;
@@ -37,7 +52,11 @@ const syncInvoicesFromZoho = async () => {
 
   try {
     while (hasMore) {
-      const result = await listInvoices({ page, perPage: 200 });
+      const result = await listInvoices(
+        plan.full
+          ? { page, perPage: 200 }
+          : { page, perPage: 200, sortColumn: 'last_modified_time', sortOrder: 'D' },
+      );
 
       // Guard against a malformed/error response shape (e.g. Zoho returns an
       // error body with no `invoices`/`page_context`). Surface it as a failed
@@ -141,7 +160,9 @@ const syncInvoicesFromZoho = async () => {
         }
       }
 
-      hasMore = result.pageContext.has_more_page;
+      hasMore =
+        result.pageContext.has_more_page &&
+        !(plan.cutoff && hasPagedPastCutoff(result.invoices, plan.cutoff));
       page++;
     }
   } catch (error) {
@@ -161,8 +182,23 @@ const syncInvoicesFromZoho = async () => {
     );
   }
 
-  // Reached only when every page was read — see pruneZohoInvoices.
-  const pruned = await pruneZohoInvoices({ seenIds, voidIds, db });
+  /*
+    A full listing prunes void and deleted invoices (see pruneZohoInvoices).
+    A partial one cannot tell deleted from unlisted, so it removes only the
+    invoices Zoho has just reported as void.
+  */
+  let pruned: { removed: number; skipped: boolean; invoices: string[] };
+  if (plan.full) {
+    pruned = await pruneZohoInvoices({ seenIds, voidIds, db });
+  } else if (voidIds.size > 0) {
+    const gone = await db
+      .delete(zohoInvoices)
+      .where(inArray(zohoInvoices.zohoInvoiceId, [...voidIds]))
+      .returning({ invoiceNumber: zohoInvoices.invoiceNumber });
+    pruned = { removed: gone.length, skipped: false, invoices: gone.map((row) => row.invoiceNumber) };
+  } else {
+    pruned = { removed: 0, skipped: false, invoices: [] };
+  }
   results.removed = pruned.removed;
   if (pruned.removed > 0) {
     logger.info('Removed void/deleted invoices', { invoices: pruned.invoices });
@@ -172,6 +208,12 @@ const syncInvoicesFromZoho = async () => {
       invoices: pruned.invoices,
     });
   }
+
+  // Every page needed was read and written: move the cursor on
+  await saveInvoiceSyncState({
+    cursor: startedAt.toISOString(),
+    fullSweepOn: plan.full ? startedAt.toISOString().slice(0, 10) : state?.fullSweepOn,
+  });
 
   /*
     Invoice lines, for invoices new or changed since last read. Its own
@@ -185,7 +227,7 @@ const syncInvoicesFromZoho = async () => {
     logger.error('Zoho invoice lines not read this run', { error });
   }
 
-  logger.info('Zoho invoice sync completed', results);
+  logger.info('Zoho invoice sync completed', { ...results, full: plan.full, pages: page - 1 });
 
   return { ...results, prunedInvoices: pruned.invoices, prunedSkipped: pruned.skipped };
 };

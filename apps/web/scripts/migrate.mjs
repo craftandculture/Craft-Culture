@@ -3994,12 +3994,14 @@ const runMigrations = async () => {
     await client.unsafe(
       `CREATE INDEX IF NOT EXISTS "logistics_quote_requests_shipment_id_idx" ON "logistics_quote_requests" ("shipment_id")`,
     );
-    // A request started from a shipment is quoted for that shipment's job
-    await client.unsafe(`
-      UPDATE "logistics_quote_requests" r SET "shipment_id" = r."source_id"
-      WHERE r."shipment_id" IS NULL AND r."source_type" = 'shipment'
-        AND EXISTS (SELECT 1 FROM "logistics_shipments" s WHERE s."id" = r."source_id")
-    `);
+    // A request started from a shipment is quoted for that shipment's job (once: staff may unlink it)
+    await dataFix('quote requests linked to their source shipment', async () => {
+      await client.unsafe(`
+        UPDATE "logistics_quote_requests" r SET "shipment_id" = r."source_id"
+        WHERE r."shipment_id" IS NULL AND r."source_type" = 'shipment'
+          AND EXISTS (SELECT 1 FROM "logistics_shipments" s WHERE s."id" = r."source_id")
+      `);
+    });
     await client.unsafe(
       `CREATE INDEX IF NOT EXISTS "logistics_quotes_forwarder_id_idx" ON "logistics_quotes" ("forwarder_id")`,
     );
@@ -4056,38 +4058,47 @@ const runMigrations = async () => {
       `CREATE INDEX IF NOT EXISTS "logistics_quote_attachments_quote_id_idx" ON "logistics_quote_attachments" ("quote_id")`,
     );
 
-    // Everyone who has quoted becomes a forwarder on file, with their email as a contact
-    await client.unsafe(`
-      INSERT INTO "logistics_forwarders" ("name", "email_domains", "contacts")
-      SELECT
-        trim(q."forwarder_name"),
-        COALESCE(array_agg(DISTINCT lower(split_part(q."forwarder_email", '@', 2)))
-          FILTER (WHERE q."forwarder_email" LIKE '%@%'), '{}'::text[]),
-        COALESCE(jsonb_agg(DISTINCT jsonb_build_object('email', lower(q."forwarder_email")))
-          FILTER (WHERE q."forwarder_email" LIKE '%@%'), '[]'::jsonb)
-      FROM "logistics_quotes" q
-      WHERE trim(q."forwarder_name") <> ''
-      GROUP BY trim(q."forwarder_name")
-      ON CONFLICT ("name") DO NOTHING
-    `);
-    await client.unsafe(`
-      UPDATE "logistics_quotes" q SET "forwarder_id" = f."id"
-      FROM "logistics_forwarders" f
-      WHERE q."forwarder_id" IS NULL AND trim(q."forwarder_name") = f."name"
-    `);
+    /*
+      Everyone who has quoted becomes a forwarder on file, with their email as
+      a contact, and their quotes are linked to it. Once only (audit M6, Dec
+      2026): re-run on every deploy it re-created forwarders staff had deleted
+      and re-linked quotes staff had unlinked.
+    */
+    await dataFix('forwarders on file from past quotes, quotes linked by name', async () => {
+      await client.unsafe(`
+        INSERT INTO "logistics_forwarders" ("name", "email_domains", "contacts")
+        SELECT
+          trim(q."forwarder_name"),
+          COALESCE(array_agg(DISTINCT lower(split_part(q."forwarder_email", '@', 2)))
+            FILTER (WHERE q."forwarder_email" LIKE '%@%'), '{}'::text[]),
+          COALESCE(jsonb_agg(DISTINCT jsonb_build_object('email', lower(q."forwarder_email")))
+            FILTER (WHERE q."forwarder_email" LIKE '%@%'), '[]'::jsonb)
+        FROM "logistics_quotes" q
+        WHERE trim(q."forwarder_name") <> ''
+        GROUP BY trim(q."forwarder_name")
+        ON CONFLICT ("name") DO NOTHING
+      `);
+      await client.unsafe(`
+        UPDATE "logistics_quotes" q SET "forwarder_id" = f."id"
+        FROM "logistics_forwarders" f
+        WHERE q."forwarder_id" IS NULL AND trim(q."forwarder_name") = f."name"
+      `);
+    });
 
-    // Dollar and dollar-pegged quotes convert at a fixed rate; anything else is set when next saved
-    await client.unsafe(`
-      UPDATE "logistics_quotes" SET
-        "fx_to_usd" = CASE upper("currency")
-          WHEN 'USD' THEN 1 WHEN 'AED' THEN 0.2723 WHEN 'SAR' THEN 0.2667
-          WHEN 'QAR' THEN 0.2747 WHEN 'BHD' THEN 2.6539 WHEN 'OMR' THEN 2.6008 END,
-        "total_usd" = round(("total_price" * CASE upper("currency")
-          WHEN 'USD' THEN 1 WHEN 'AED' THEN 0.2723 WHEN 'SAR' THEN 0.2667
-          WHEN 'QAR' THEN 0.2747 WHEN 'BHD' THEN 2.6539 WHEN 'OMR' THEN 2.6008 END)::numeric, 2)
-      WHERE "total_usd" IS NULL
-        AND upper("currency") IN ('USD', 'AED', 'SAR', 'QAR', 'BHD', 'OMR')
-    `);
+    // Dollar and dollar-pegged quotes convert at a fixed rate; anything else is set when next saved (once)
+    await dataFix('freight quote USD totals at fixed pegged rates', async () => {
+      await client.unsafe(`
+        UPDATE "logistics_quotes" SET
+          "fx_to_usd" = CASE upper("currency")
+            WHEN 'USD' THEN 1 WHEN 'AED' THEN 0.2723 WHEN 'SAR' THEN 0.2667
+            WHEN 'QAR' THEN 0.2747 WHEN 'BHD' THEN 2.6539 WHEN 'OMR' THEN 2.6008 END,
+          "total_usd" = round(("total_price" * CASE upper("currency")
+            WHEN 'USD' THEN 1 WHEN 'AED' THEN 0.2723 WHEN 'SAR' THEN 0.2667
+            WHEN 'QAR' THEN 0.2747 WHEN 'BHD' THEN 2.6539 WHEN 'OMR' THEN 2.6008 END)::numeric, 2)
+        WHERE "total_usd" IS NULL
+          AND upper("currency") IN ('USD', 'AED', 'SAR', 'QAR', 'BHD', 'OMR')
+      `);
+    });
     console.log('✅ freight quote forwarders, recipients and attachments ready');
 
     // Freight emails sent from logistics@, one row per forwarder emailed
@@ -4191,10 +4202,16 @@ const runMigrations = async () => {
     `);
     // When the trades were last asked for: they are refreshed quarterly, the order book monthly
     await client.unsafe(`ALTER TABLE "winelabs_market" ADD COLUMN IF NOT EXISTS "trades_checked_at" timestamp`);
-    await client.unsafe(`
-      UPDATE "winelabs_market" SET "trades_checked_at" = "checked_at"
-      WHERE "status" = 'priced' AND "trades_checked_at" IS NULL
-    `);
+    /*
+      Once: priceWineInBond now writes NULL on purpose for a priced wine with
+      no trades on the book, and re-running this on every deploy overwrote it.
+    */
+    await dataFix('winelabs trades_checked_at from checked_at', async () => {
+      await client.unsafe(`
+        UPDATE "winelabs_market" SET "trades_checked_at" = "checked_at"
+        WHERE "status" = 'priced' AND "trades_checked_at" IS NULL
+      `);
+    });
     // A person's call on an LWIN Wine Labs disagrees with; recorded only, nothing is recoded
     for (const ddl of [
       `ALTER TABLE "winelabs_wines" ADD COLUMN IF NOT EXISTS "review" text`,
@@ -4218,6 +4235,22 @@ const runMigrations = async () => {
       END $$
     `);
     console.log('✅ winelabs market ready');
+
+    /*
+      Wine Labs by-venue cache (Dec 2026): the by-venue view cost about 30
+      credits a wine on every click. Its answers are kept for 7 days. Additive;
+      the reader falls back to a live call if this table is missing.
+    */
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "winelabs_venue_cache" (
+        "lwin11" text NOT NULL,
+        "format" text NOT NULL,
+        "result" jsonb NOT NULL,
+        "fetched_at" timestamp DEFAULT now() NOT NULL,
+        PRIMARY KEY ("lwin11", "format")
+      )
+    `);
+    console.log('✅ winelabs venue cache ready');
 
     /*
       One owner key (Index 3.0, Oct 2026). The distribution ledger's owners
@@ -5423,6 +5456,101 @@ const runMigrations = async () => {
       `ALTER TABLE "logistics_shipment_items" ADD COLUMN IF NOT EXISTS "pick_only" boolean NOT NULL DEFAULT false`,
     );
     console.log('✅ pick-only stock ready');
+
+    /*
+      Zoho API metering and a shared access token (audit M1/L2, Dec 2026).
+      zoho_api_usage counts calls per UTC day against the 12,500 cap (one
+      Slack warning a day at 80%); zoho_token_cache lets every server instance
+      share one access token instead of each refreshing on a cold start. Both
+      are read and written fail-open, so the app runs if this has not.
+    */
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "zoho_api_usage" (
+        "day" date PRIMARY KEY,
+        "calls" integer DEFAULT 0 NOT NULL,
+        "alerted_at" timestamp
+      )
+    `);
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "zoho_token_cache" (
+        "id" text PRIMARY KEY,
+        "access_token" text NOT NULL,
+        "expires_at" timestamptz NOT NULL,
+        "updated_at" timestamp DEFAULT now() NOT NULL
+      )
+    `);
+    console.log('✅ zoho api usage + token cache ready');
+
+    /*
+      Order logistics frozen at approval (16 Dec 2026). Approval snapshotted
+      the five percentages but not the distributor's logistics per bottle, so
+      a rate-card change repriced approved and paid orders. Read and written
+      with raw SQL that tolerates the column being absent; not in the Drizzle
+      table, so no select can fail on it.
+    */
+    await client.unsafe(
+      `ALTER TABLE "order_pricing_overrides" ADD COLUMN IF NOT EXISTS "distributor_logistics_per_bottle_usd" double precision`,
+    );
+    console.log('✅ Order logistics snapshot ready');
+
+    /*
+      Stock-hold guarantees in the database (16 Dec 2026, audit round 2).
+      holdLines and the draft-hold sync serialise themselves with advisory
+      locks; these indexes make a double hold impossible rather than unlikely.
+
+      wms_stock_reservations: one active whole-case hold per order line per
+      stock row. By-the-bottle holds (quantity_bottles set) are left out on
+      purpose: a bottle line legitimately sits on one row twice (a share of a
+      case another order holds, plus a case of its own), giveBackHeldCases
+      tops shares up, and rehomeBottleHolds moves several onto one singles row.
+
+      Never fatal: if duplicates already exist the index is skipped with a
+      count, and the next deploy tries again once they are cleared. A clash
+      between the count and the CREATE is caught the same way.
+    */
+    const guardedUniqueIndex = async ({ table, name, dupesSql, createSql }) => {
+      try {
+        const [exists] = await client`SELECT to_regclass(${`public.${table}`}) AS "rel"`;
+        if (!exists?.rel) return;
+        const [already] = await client`SELECT to_regclass(${`public.${name}`}) AS "rel"`;
+        if (already?.rel) return;
+        const [{ count }] = await client.unsafe(dupesSql);
+        if (Number(count) > 0) {
+          console.error(`⚠️  ${name} not created: ${count} duplicate group(s) in ${table} (deploy continues; retried next deploy)`);
+          return;
+        }
+        await client.unsafe(createSql);
+        console.log(`✅ ${name} ready`);
+      } catch (error) {
+        console.error(`⚠️  ${name} not created (deploy continues; retried next deploy)`, error);
+      }
+    };
+    await guardedUniqueIndex({
+      table: 'wms_stock_reservations',
+      name: 'wms_stock_reservations_active_line_stock_uq',
+      dupesSql: `
+        SELECT count(*)::int AS "count" FROM (
+          SELECT 1 FROM "wms_stock_reservations"
+          WHERE "status" = 'active' AND "quantity_bottles" IS NULL
+          GROUP BY "order_item_id", "stock_id" HAVING count(*) > 1
+        ) d`,
+      createSql: `
+        CREATE UNIQUE INDEX IF NOT EXISTS "wms_stock_reservations_active_line_stock_uq"
+        ON "wms_stock_reservations" ("order_item_id", "stock_id")
+        WHERE "status" = 'active' AND "quantity_bottles" IS NULL`,
+    });
+    await guardedUniqueIndex({
+      table: 'zoho_draft_hold_lines',
+      name: 'zoho_draft_hold_lines_hold_line_uq',
+      dupesSql: `
+        SELECT count(*)::int AS "count" FROM (
+          SELECT 1 FROM "zoho_draft_hold_lines"
+          GROUP BY "hold_id", "zoho_line_item_id" HAVING count(*) > 1
+        ) d`,
+      createSql: `
+        CREATE UNIQUE INDEX IF NOT EXISTS "zoho_draft_hold_lines_hold_line_uq"
+        ON "zoho_draft_hold_lines" ("hold_id", "zoho_line_item_id")`,
+    });
 
     await client.end();
     process.exit(0);

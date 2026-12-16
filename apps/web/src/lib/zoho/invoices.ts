@@ -8,6 +8,7 @@
 import serverConfig from '@/server.config';
 
 import { getAccessToken, getZohoUrls, isZohoConfigured, zohoFetch } from './client';
+import countZohoCall from './countZohoCall';
 import type {
   ZohoCreateInvoiceRequest,
   ZohoInvoice,
@@ -77,6 +78,10 @@ const listInvoices = async (options?: {
   status?: ZohoInvoice['status'];
   referenceNumber?: string;
   invoiceNumber?: string;
+  /** Zoho's sort_column; newest-first paging pairs it with sortOrder 'D' */
+  sortColumn?: 'last_modified_time';
+  /** A = ascending, D = descending */
+  sortOrder?: 'A' | 'D';
   page?: number;
   perPage?: number;
 }) => {
@@ -93,6 +98,12 @@ const listInvoices = async (options?: {
   }
   if (options?.invoiceNumber) {
     params.set('invoice_number', options.invoiceNumber);
+  }
+  if (options?.sortColumn) {
+    params.set('sort_column', options.sortColumn);
+  }
+  if (options?.sortOrder) {
+    params.set('sort_order', options.sortOrder);
   }
   if (options?.page) {
     params.set('page', String(options.page));
@@ -179,6 +190,8 @@ const getInvoicePdf = async (invoiceId: string) => {
   const url = new URL(`${getZohoUrls().api}/invoices/${encodeURIComponent(invoiceId)}`);
   url.searchParams.set('organization_id', serverConfig.zohoOrganizationId!.replace(/\s/g, ''));
   url.searchParams.set('accept', 'pdf');
+
+  await countZohoCall(`/invoices/${invoiceId}`);
 
   const response = await fetch(url.toString(), {
     headers: { Authorization: `Zoho-oauthtoken ${token}` },

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 
 import syncPcoPaymentsFromZoho from '@/app/_privateClientOrders/data/syncPcoPaymentsFromZoho';
 import isCronAuthorised from '@/lib/cron/isCronAuthorised';
+import withCronLock from '@/lib/cron/withCronLock';
 import logger from '@/utils/logger';
 
 export const dynamic = 'force-dynamic';
@@ -19,7 +20,11 @@ export const GET = async (request: Request) => {
   }
 
   try {
-    return NextResponse.json(await syncPcoPaymentsFromZoho());
+    // One run at a time: an overlapping run would hold and sync the same lines
+    const outcome = await withCronLock('zoho-payments', () => syncPcoPaymentsFromZoho());
+    if (outcome.locked) return NextResponse.json({ skipped: 'locked' });
+
+    return NextResponse.json(outcome.result);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logger.error('zoho-payments cron failed', { error: message });

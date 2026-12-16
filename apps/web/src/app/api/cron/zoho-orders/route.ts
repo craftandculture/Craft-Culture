@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import syncSalesOrdersFromZoho from '@/app/_zohoSalesOrders/data/syncSalesOrdersFromZoho';
 import isFullSweepSlot from '@/app/_zohoSalesOrders/utils/isFullSweepSlot';
 import isCronAuthorised from '@/lib/cron/isCronAuthorised';
+import withCronLock from '@/lib/cron/withCronLock';
 import { isZohoConfigured } from '@/lib/zoho/client';
 import logger from '@/utils/logger';
 
@@ -40,7 +41,11 @@ export const GET = async (request: Request) => {
       ? undefined
       : new Date(now.getTime() - RECENT_INVOICED_DAYS * 24 * 60 * 60 * 1000);
 
-    return NextResponse.json(await syncSalesOrdersFromZoho({ invoicedModifiedSince }));
+    // One run at a time: an overlapping run would hold and sync the same lines
+    const outcome = await withCronLock('zoho-orders', () => syncSalesOrdersFromZoho({ invoicedModifiedSince }));
+    if (outcome.locked) return NextResponse.json({ skipped: 'locked' });
+
+    return NextResponse.json(outcome.result);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logger.error('zoho-orders cron failed', { error: message });
