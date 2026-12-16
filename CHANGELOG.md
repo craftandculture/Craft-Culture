@@ -1,3 +1,9 @@
+## [2.1.265](https://github.com/craftandculture/Craft-Culture/compare/v2.1.264...v2.1.265) (2026-12-16)
+
+### Bug Fixes
+
+* split a pick line across the bays its order holds, lower bay first ([fbfb41c](https://github.com/craftandculture/Craft-Culture/commit/fbfb41c3754c1d1c91aac5fd67d475b82ac0fabd))
+
 ## [2.1.264](https://github.com/craftandculture/Craft-Culture/compare/v2.1.263...v2.1.264) (2026-12-16)
 
 ### Bug Fixes
