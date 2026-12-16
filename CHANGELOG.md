@@ -1,3 +1,9 @@
+## [2.1.264](https://github.com/craftandculture/Craft-Culture/compare/v2.1.263...v2.1.264) (2026-12-16)
+
+### Bug Fixes
+
+* the admin menu fits a laptop again: icons show only on wide screens and Data tools reads Data ([b9d4581](https://github.com/craftandculture/Craft-Culture/commit/b9d4581170c26d30cfd1140f6db2792bf1d7cadd))
+
 ## [2.1.263](https://github.com/craftandculture/Craft-Culture/compare/v2.1.262...v2.1.263) (2026-12-16)
 
 ### Features
