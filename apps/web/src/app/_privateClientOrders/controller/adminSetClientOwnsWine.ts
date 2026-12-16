@@ -10,6 +10,7 @@ import {
 } from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
+import assertOrderPricingEditable from '../utils/assertOrderPricingEditable';
 import recalculateOrderTotals from '../utils/recalculateOrderTotals';
 
 /**
@@ -43,6 +44,8 @@ const adminSetClientOwnsWine = adminProcedure
       .select({
         id: privateClientOrders.id,
         orderKind: privateClientOrders.orderKind,
+        status: privateClientOrders.status,
+        zohoSalesOrderId: privateClientOrders.zohoSalesOrderId,
       })
       .from(privateClientOrders)
       .where(eq(privateClientOrders.id, input.orderId))
@@ -66,6 +69,9 @@ const adminSetClientOwnsWine = adminProcedure
     const nextKind = input.clientOwnsWine ? 'owner_delivery' : 'client_sale';
 
     if (order.orderKind === nextKind) return { orderKind: nextKind };
+
+    // Who owns the wine changes what the client is charged
+    assertOrderPricingEditable(order, 'change who owns the wine');
 
     if (!input.clientOwnsWine) {
       const [release] = await db

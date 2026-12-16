@@ -1,7 +1,12 @@
+import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
+import db from '@/database/client';
+import { wmsOwnerProductPricing } from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
+import ownerPricingReady from '../utils/ownerPricingReady';
+import pakKeyOf from '../utils/pakKeyOf';
 import writeProductPricing from '../utils/writeProductPricing';
 
 /**
@@ -35,7 +40,7 @@ const adminSetLineMargins = adminProcedure
     const { lwin18s, b2bMarginPct, pcMarginPct, ownerId } = input;
 
     if (b2bMarginPct === undefined && pcMarginPct === undefined) {
-      return { updated: 0 };
+      return { updated: 0, splitWines: 0, ownerRows: 0 };
     }
 
     /*
@@ -44,22 +49,58 @@ const adminSetLineMargins = adminProcedure
       This keyed on the exact LWIN18, while every read joins pricing
       pack-agnostically — so a margin set from a 2-pack line landed on a new
       row while the 6-pack row the screen was reading kept the old figure.
+
+      A wine split between owners is read from each owner's own row, never the
+      shared one. With no owner given (the selection bar), the margin went to
+      the shared row alone, so it changed nothing on those wines while the
+      screen said it had. It now goes to every owner's row as well, and the
+      reply says how many wines and owner rows it actually reached.
     */
-    await Promise.all(
-      lwin18s.map((lwin18) =>
-        writeProductPricing({
-          lwin18,
-          ownerId,
-          set: {
-            ...(b2bMarginPct !== undefined ? { b2bMarginPct: b2bMarginPct ?? null } : {}),
-            ...(pcMarginPct !== undefined ? { pcMarginPct: pcMarginPct ?? null } : {}),
-          },
-          userId: ctx.user.id,
-        }),
-      ),
+    const ownerRowsReady = !ownerId && (await ownerPricingReady());
+    const set = {
+      ...(b2bMarginPct !== undefined ? { b2bMarginPct: b2bMarginPct ?? null } : {}),
+      ...(pcMarginPct !== undefined ? { pcMarginPct: pcMarginPct ?? null } : {}),
+    };
+
+    const results = await Promise.all(
+      lwin18s.map(async (lwin18) => {
+        const forkedOwners = ownerRowsReady
+          ? await db
+              .select({ ownerId: wmsOwnerProductPricing.ownerId })
+              .from(wmsOwnerProductPricing)
+              .where(eq(wmsOwnerProductPricing.pakKey, pakKeyOf(lwin18)))
+          : [];
+
+        if (forkedOwners.length === 0) {
+          await writeProductPricing({ lwin18, ownerId, set, userId: ctx.user.id });
+          return { ownerRows: 0 };
+        }
+
+        // The shared row too, so a holder who later forks starts from it
+        await writeProductPricing({ lwin18, set, userId: ctx.user.id });
+        for (const owner of forkedOwners) {
+          await writeProductPricing({
+            lwin18,
+            ownerId: owner.ownerId,
+            set,
+            userId: ctx.user.id,
+          });
+        }
+        return { ownerRows: forkedOwners.length };
+      }),
     );
 
-    return { updated: lwin18s.length, b2bMarginPct, pcMarginPct };
+    const ownerRows = results.reduce((sum, r) => sum + r.ownerRows, 0);
+    const splitWines = results.filter((r) => r.ownerRows > 0).length;
+
+    return {
+      updated: lwin18s.length,
+      /** Wines split between owners, set on each owner's own row */
+      splitWines,
+      ownerRows,
+      b2bMarginPct,
+      pcMarginPct,
+    };
   });
 
 export default adminSetLineMargins;

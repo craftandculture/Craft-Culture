@@ -1,8 +1,10 @@
+import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
+import assertOrderPricingEditable from '@/app/_privateClientOrders/utils/assertOrderPricingEditable';
 import db from '@/database/client';
-import { orderPricingOverrides } from '@/database/schema';
+import { orderPricingOverrides, privateClientOrders } from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
 const inputSchema = z.object({
@@ -24,6 +26,21 @@ const inputSchema = z.object({
 const orderOverrideCreate = adminProcedure.input(inputSchema).mutation(async ({ input, ctx }) => {
   const { orderId, notes, ...variables } = input;
   const { user } = ctx;
+
+  const [order] = await db
+    .select({
+      status: privateClientOrders.status,
+      zohoSalesOrderId: privateClientOrders.zohoSalesOrderId,
+    })
+    .from(privateClientOrders)
+    .where(eq(privateClientOrders.id, orderId))
+    .limit(1);
+
+  if (!order) {
+    throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' });
+  }
+
+  assertOrderPricingEditable(order, "change the order's pricing");
 
   // Check if override already exists
   const existing = await db.query.orderPricingOverrides.findFirst({

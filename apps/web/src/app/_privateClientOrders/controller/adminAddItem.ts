@@ -6,6 +6,7 @@ import { privateClientOrderItems, privateClientOrders } from '@/database/schema'
 import { adminProcedure } from '@/lib/trpc/procedures';
 
 import addItemSchema from '../schemas/addItemSchema';
+import assertOrderPricingEditable from '../utils/assertOrderPricingEditable';
 import matchStockLwin from '../utils/matchStockLwin';
 import recalculateOrderTotals from '../utils/recalculateOrderTotals';
 
@@ -40,6 +41,8 @@ const adminAddItem = adminProcedure
         message: 'Order cannot be modified in current status',
       });
     }
+
+    assertOrderPricingEditable(order, 'add lines');
 
     /*
       A line without a real LWIN takes the code of the stock it will be picked

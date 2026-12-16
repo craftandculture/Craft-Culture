@@ -5,6 +5,7 @@ import db from '@/database/client';
 import type { PrivateClientOrder } from '@/database/schema';
 import { privateClientOrderActivityLogs, privateClientOrders } from '@/database/schema';
 
+import assertOrderPricingEditable from './assertOrderPricingEditable';
 import isCraftCulturePartner from './isCraftCulturePartner';
 import notifyDistributorOfOrderUpdate from './notifyDistributorOfOrderUpdate';
 import notifyPartnerOfOrderUpdate from './notifyPartnerOfOrderUpdate';
@@ -47,6 +48,14 @@ const assignDistributorToOrder = async (
       code: 'BAD_REQUEST',
       message: `Cannot assign distributor to order with status "${order.status}". Order must be approved first.`,
     });
+  }
+
+  /*
+    The distributor is the customer on the Zoho sales order and the one the
+    client paid, so it is not swapped once either has happened.
+  */
+  if (order.distributorId && order.distributorId !== distributorId) {
+    assertOrderPricingEditable(order, 'change the distributor');
   }
 
   // Verify the distributor exists and is a distributor type partner

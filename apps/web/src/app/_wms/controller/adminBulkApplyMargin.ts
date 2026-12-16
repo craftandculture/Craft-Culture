@@ -1,115 +1,190 @@
-import { client } from '@/database/client';
+import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
+
+import db from '@/database/client';
+import {
+  wmsOwnerPricing,
+  wmsOwnerPricingSettings,
+  wmsProductPricing,
+  wmsStock,
+} from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
 import { bulkApplyMarginSchema } from '../schemas/pricingManagerSchema';
+import lotShipmentCost from '../utils/lotShipmentCost';
+import lwinPakKey from '../utils/lwinPakKey';
+import ownerPricingJoin from '../utils/ownerPricingJoin';
+import ownerPricingReady from '../utils/ownerPricingReady';
+import pricePricingManagerRow from '../utils/pricePricingManagerRow';
 import recordPricingChanges from '../utils/recordPricingChanges';
+import stockPricingInput from '../utils/stockPricingInput';
+import stockPricingSelect from '../utils/stockPricingSelect';
+import writeProductPricing from '../utils/writeProductPricing';
+
+/** Wines priced at once; each wine's owners are written one after another */
+const CONCURRENCY = 8;
 
 /**
- * Bulk-apply a margin percentage to products, calculating the selling price from
- * the landed cost (import price + flat logistics per bottle).
+ * Bulk-apply a PC margin on top of each line's In Bond price
  *
- * Formula: sellingPrice = (importPrice + logistics) / (1 - marginPercent / 100)
+ * Priced exactly as the Pricing Manager row is: the same inputs
+ * (`stockPricingSelect` → `stockPricingInput`) and the same arithmetic
+ * (`pricePricingManagerRow`), so landed cost is the lot's own invoice cost,
+ * live freight and the transfer fee, and In Bond takes a margin typed on the
+ * line before the owner's rate before the toolbar's. PC = In Bond over
+ * (1 − margin), so it can never fall below In Bond.
  *
- * When `ownerId` is provided the result is written as a per-owner PC price in
- * `wms_owner_pricing` (e.g. Crurated at 3%, Cru Wine at a higher margin);
- * otherwise it updates the default selling price in `wms_product_pricing`.
+ * It used to build cost from the typed import price plus a flat logistics
+ * figure, keyed on the exact LWIN18, and bypass the per-wine write: a wine
+ * whose typed import was below its invoice got a PC price under its own In
+ * Bond price.
  *
- * @param marginPercent - The target margin percentage (e.g., 20 for 20%)
+ * Every price goes through `writeProductPricing` for that holding's owner, so
+ * a wine split between owners is set on each owner's own row (the rows the
+ * price lists read) and the per-wine history records it. With an owner
+ * selected, the owner's stored PC price on this screen is kept in step.
+ *
+ * @param marginPercent - The PC margin percentage (e.g. 20 for 20%)
  * @param category - Optional category filter (Wine, Spirits, RTD)
- * @param ownerId - Optional owner; writes owner-specific PC prices when set
- * @param logisticsPerBottle - Flat logistics cost added to import before margin
- * @param overwriteExisting - Whether to overwrite products that already have a price
+ * @param ownerId - Optional owner; only their holdings are priced
+ * @param inbondMarginPct - The toolbar In Bond %, where neither the line nor the owner sets one
+ * @param overwriteExisting - Whether to overwrite holdings that already have a PC price
+ * @returns How many holdings were priced, left alone (already priced), or had no cost
  */
 const adminBulkApplyMargin = adminProcedure
   .input(bulkApplyMarginSchema)
   .mutation(async ({ input, ctx }) => {
-    const { marginPercent, category, ownerId, logisticsPerBottle, inbondMarginPct, overwriteExisting } =
+    const { marginPercent, category, ownerId, inbondMarginPct, overwriteExisting } =
       input;
 
     const divisor = 1 - marginPercent / 100;
-    // PC is a margin on the in-bond (B2B) price: in-bond = landed / (1 - inbond%)
-    const inbondDivisor = inbondMarginPct > 0 ? 1 - inbondMarginPct / 100 : 1;
-    const logistics = logisticsPerBottle;
 
-    // These arithmetic inputs are validated numbers (Zod), so they cannot carry
-    // SQL — safe to inline. All string values (category, ownerId, user.id) are
-    // passed as BOUND PARAMETERS below so safety does not rely on the schema.
-    const landedExpr = `ROUND((p.import_price_per_bottle + COALESCE(p.cost_override_per_bottle, 0) + ${logistics})::numeric, 2)`;
-    const inBondExpr = `ROUND((${landedExpr} / ${inbondDivisor})::numeric, 2)`;
-    const sellExpr = `ROUND((${inBondExpr} / ${divisor})::numeric, 2)`;
+    const categoryFilter =
+      category === 'Wine'
+        ? or(eq(wmsStock.category, 'Wine'), isNull(wmsStock.category))
+        : category
+          ? eq(wmsStock.category, category)
+          : undefined;
 
-    // Build the in-scope-LWIN subquery with $N placeholders starting at
-    // `startIdx`; returns the SQL text + the params it consumes, in order.
-    const buildStockScope = (startIdx: number) => {
-      const params: string[] = [];
-      let categoryFilter = '';
-      if (category === 'Wine') {
-        // fixed literal, no user input
-        categoryFilter = `AND (category = 'Wine' OR category IS NULL)`;
-      } else if (category) {
-        params.push(category);
-        categoryFilter = `AND category = $${startIdx + params.length - 1}`;
-      }
-      let ownerFilter = '';
-      if (ownerId) {
-        params.push(ownerId);
-        ownerFilter = `AND owner_id = $${startIdx + params.length - 1}`;
-      }
-      const sql = `SELECT DISTINCT lwin18 FROM wms_stock WHERE quantity_cases > 0 ${categoryFilter} ${ownerFilter}`;
-      return { sql, params };
+    const groups = await db
+      .select({
+        lwin18: wmsStock.lwin18,
+        ownerId: wmsStock.ownerId,
+        pakKey: sql<string>`${lwinPakKey(wmsStock.lwin18)}`,
+        ...stockPricingSelect,
+      })
+      .from(wmsStock)
+      .leftJoin(
+        wmsProductPricing,
+        sql`${lwinPakKey(wmsProductPricing.lwin18)} = ${lwinPakKey(wmsStock.lwin18)}`,
+      )
+      .leftJoin(ownerPricingJoin(await ownerPricingReady()), sql`true`)
+      .leftJoin(lotShipmentCost, sql`true`)
+      .leftJoin(
+        wmsOwnerPricingSettings,
+        eq(wmsOwnerPricingSettings.ownerId, wmsStock.ownerId),
+      )
+      .where(
+        and(
+          gt(wmsStock.quantityCases, 0),
+          categoryFilter,
+          ownerId ? eq(wmsStock.ownerId, ownerId) : undefined,
+        ),
+      )
+      .groupBy(wmsStock.lwin18, wmsStock.ownerId);
+
+    /* The owner's stored PC prices, which this screen shows with an owner selected */
+    const storedOwnerPrices = ownerId
+      ? new Map(
+          (
+            await db
+              .select({
+                lwin18: wmsOwnerPricing.lwin18,
+                price: wmsOwnerPricing.pcSellingPricePerBottle,
+              })
+              .from(wmsOwnerPricing)
+              .where(eq(wmsOwnerPricing.ownerId, ownerId))
+          ).map((row) => [row.lwin18, row.price]),
+        )
+      : new Map<string, number>();
+
+    const rates = {
+      ownerSelected: !!ownerId,
+      effInbondPct: inbondMarginPct,
+      effPcPct: null,
+      inBondMarkupPct: inbondMarginPct,
+      pcMarginPct: 0,
     };
 
-    const countScope = buildStockScope(1);
-    const totalEligibleRows = await client.unsafe(
-      `SELECT COUNT(*) as count FROM wms_product_pricing p
-       WHERE p.import_price_per_bottle > 0 AND p.lwin18 IN (${countScope.sql})`,
-      countScope.params,
-    );
-    const total = parseInt(totalEligibleRows[0]?.count ?? '0', 10);
+    let updated = 0;
+    let skipped = 0;
+    let unpriced = 0;
 
-    let updated: number;
+    const byWine = new Map<string, typeof groups>();
 
-    if (ownerId) {
-      // Per-owner PC pricing → upsert into wms_owner_pricing.
-      // Params in text order: $1 ownerId, $2 user.id, then scope from $3.
-      const conflict = overwriteExisting
-        ? `ON CONFLICT (lwin18, owner_id) DO UPDATE SET
-             pc_selling_price_per_bottle = EXCLUDED.pc_selling_price_per_bottle,
-             updated_by = EXCLUDED.updated_by,
-             updated_at = NOW()`
-        : `ON CONFLICT (lwin18, owner_id) DO NOTHING`;
+    for (const group of groups) {
+      const list = byWine.get(group.pakKey) ?? [];
+      list.push(group);
+      byWine.set(group.pakKey, list);
+    }
 
-      const scope = buildStockScope(3);
-      const result = await client.unsafe(
-        `INSERT INTO wms_owner_pricing (lwin18, owner_id, pc_selling_price_per_bottle, updated_by)
-         SELECT p.lwin18, $1, ${sellExpr}, $2
-         FROM wms_product_pricing p
-         WHERE p.import_price_per_bottle > 0
-           AND p.lwin18 IN (${scope.sql})
-         ${conflict}`,
-        [ownerId, ctx.user.id, ...scope.params],
-      );
-      updated = result.count;
-    } else {
-      // Default PC price → wms_product_pricing.selling_price_per_bottle.
-      // Params in text order: $1 user.id, then scope from $2.
-      const overwriteCondition = overwriteExisting
-        ? ''
-        : 'AND (p.selling_price_per_bottle IS NULL OR p.selling_price_per_bottle = 0)';
+    const priceWine = async (wineGroups: typeof groups) => {
+      for (const group of wineGroups) {
+        const row = pricePricingManagerRow(stockPricingInput(group), {
+          ...rates,
+          ownerPcPrice: storedOwnerPrices.get(group.lwin18) ?? null,
+        });
 
-      const scope = buildStockScope(2);
-      const result = await client.unsafe(
-        `UPDATE wms_product_pricing p
-         SET
-           selling_price_per_bottle = ${sellExpr},
-           updated_by = $1,
-           updated_at = NOW()
-         WHERE p.import_price_per_bottle > 0
-           AND p.lwin18 IN (${scope.sql})
-           ${overwriteCondition}`,
-        [ctx.user.id, ...scope.params],
-      );
-      updated = result.count;
+        if (row.inBond == null || row.inBond <= 0) {
+          unpriced += 1;
+          continue;
+        }
+
+        const existing = ownerId
+          ? (storedOwnerPrices.get(group.lwin18) ?? group.sellingPricePerBottle)
+          : group.sellingPricePerBottle;
+
+        if (!overwriteExisting && existing != null && Number(existing) > 0) {
+          skipped += 1;
+          continue;
+        }
+
+        const sell =
+          Math.round(((Math.round(row.inBond * 100) / 100) / divisor) * 100) / 100;
+
+        await writeProductPricing({
+          lwin18: group.lwin18,
+          ownerId: group.ownerId,
+          set: { sellingPricePerBottle: sell },
+          userId: ctx.user.id,
+        });
+
+        if (ownerId) {
+          await db
+            .insert(wmsOwnerPricing)
+            .values({
+              lwin18: group.lwin18,
+              ownerId,
+              pcSellingPricePerBottle: sell,
+              updatedBy: ctx.user.id,
+            })
+            .onConflictDoUpdate({
+              target: [wmsOwnerPricing.lwin18, wmsOwnerPricing.ownerId],
+              set: {
+                pcSellingPricePerBottle: sell,
+                updatedBy: ctx.user.id,
+                updatedAt: new Date(),
+              },
+            });
+        }
+
+        updated += 1;
+      }
+    };
+
+    const wines = [...byWine.values()];
+
+    for (let i = 0; i < wines.length; i += CONCURRENCY) {
+      await Promise.all(wines.slice(i, i + CONCURRENCY).map(priceWine));
     }
 
     // A bulk run moves many prices at once; one line says what it did
@@ -117,14 +192,14 @@ const adminBulkApplyMargin = adminProcedure
       {
         scope: 'bulk',
         ownerId: ownerId ?? null,
-        field: ownerId ? 'ownerPcPrice' : 'sellingPricePerBottle',
+        field: 'sellingPricePerBottle',
         newValue: marginPercent,
-        note: `Apply Margin ${marginPercent}% on ${category ?? 'all categories'}: ${updated} prices set${overwriteExisting ? ', existing overwritten' : ''} (in-bond ${inbondMarginPct}%, logistics ${logisticsPerBottle} USD/btl)`,
+        note: `Apply Margin ${marginPercent}% PC on In Bond, ${category ?? 'all categories'}: ${updated} prices set, ${skipped} already priced and left${overwriteExisting ? '' : ' (no overwrite)'}, ${unpriced} without a cost`,
         changedBy: ctx.user.id,
       },
     ]);
 
-    return { updated, skipped: Math.max(0, total - updated) };
+    return { updated, skipped, unpriced };
   });
 
 export default adminBulkApplyMargin;

@@ -87,6 +87,14 @@ const adminCreateZohoSalesOrder = adminProcedure
       });
     }
 
+    // A zero on a sales order is a customs value, so it is never sent unseen
+    if (plan.unpriced.length > 0 && !input.confirmed) {
+      throw new TRPCError({
+        code: 'PRECONDITION_FAILED',
+        message: `${plan.unpriced.length} line${plan.unpriced.length === 1 ? ' has' : 's have'} no price and would go to Zoho at zero. Open the preview and confirm before raising the sales order.`,
+      });
+    }
+
     /*
       Claim the order before calling Zoho, not after.
 

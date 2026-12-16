@@ -6,6 +6,7 @@ import db from '@/database/client';
 import { privateClientOrderItems } from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
+import assertOrderPricingEditable from '../utils/assertOrderPricingEditable';
 import recalculateOrderTotals from '../utils/recalculateOrderTotals';
 
 const adminRemoveItemSchema = z.object({
@@ -30,7 +31,7 @@ const adminRemoveItem = adminProcedure
       where: { id: itemId },
       with: {
         order: {
-          columns: { id: true, status: true },
+          columns: { id: true, status: true, zohoSalesOrderId: true },
         },
       },
     });
@@ -49,6 +50,8 @@ const adminRemoveItem = adminProcedure
         message: 'Cannot remove items from a delivered or cancelled order',
       });
     }
+
+    assertOrderPricingEditable(item.order, 'remove lines');
 
     // Delete the item
     await db.delete(privateClientOrderItems).where(eq(privateClientOrderItems.id, itemId));

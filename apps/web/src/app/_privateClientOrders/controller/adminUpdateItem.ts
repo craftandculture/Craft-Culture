@@ -8,6 +8,7 @@ import db from '@/database/client';
 import { privateClientOrderItems } from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
+import assertOrderPricingEditable from '../utils/assertOrderPricingEditable';
 import { CLAIM } from '../utils/planZohoSalesOrder';
 import recalculateOrderTotals from '../utils/recalculateOrderTotals';
 import repairZohoItemCode from '../utils/repairZohoItemCode';
@@ -74,6 +75,20 @@ const adminUpdateItem = adminProcedure
         code: 'BAD_REQUEST',
         message: 'Cannot edit items in a delivered or cancelled order',
       });
+    }
+
+    /*
+      Quantity and price are what the sales order and the client's payment
+      were worked out from, so they are settled once either exists. The
+      wine's name and code can still be corrected (the code is repaired in
+      Zoho below).
+    */
+    const changesMoney =
+      (quantity !== undefined && quantity !== item.quantity) ||
+      (pricePerCaseUsd !== undefined &&
+        pricePerCaseUsd !== Number(item.pricePerCaseUsd));
+    if (changesMoney) {
+      assertOrderPricingEditable(item.order, 'change quantities or prices');
     }
 
     // Build update object

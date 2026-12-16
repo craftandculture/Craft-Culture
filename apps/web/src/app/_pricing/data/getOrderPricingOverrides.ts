@@ -3,6 +3,7 @@ import { cache } from 'react';
 import db from '@/database/client';
 import type { PCOPricingVariables } from '@/lib/pricing/types';
 
+import getOrderLogisticsSnapshot from './getOrderLogisticsSnapshot';
 import getPartnerPricingOverrides from './getPartnerPricingOverrides';
 
 /**
@@ -49,6 +50,10 @@ const getOrderPCOVariables = cache(
     const orderOverride = await getOrderPricingOverrides(orderId);
     const partnerOverride = partnerId ? await getPartnerPricingOverrides(partnerId) : null;
 
+    const logisticsSnapshot = orderOverride
+      ? await getOrderLogisticsSnapshot(orderId)
+      : null;
+
     if (orderOverride || partnerOverride) {
       const pick = (field: Exclude<
           keyof PCOPricingVariables,
@@ -68,11 +73,13 @@ const getOrderPCOVariables = cache(
           globalVariables.handlingPerBottleUsd ??
           0,
         /*
-          No order-level figure for this: it comes from the member's cellar
-          rate card (the distributor's logistics per bottle), so an order
-          override of another rate must not drop it.
+          Frozen on the order at approval (16 Dec 2026), so a later change to
+          the member's rate card or the distributor's logistics does not
+          reprice an approved or paid order. Orders approved before then have
+          no frozen figure and still read the live rate card.
         */
         distributorLogisticsPerBottleUsd:
+          logisticsSnapshot ??
           partnerOverride?.distributorLogisticsPerBottleUsd ??
           globalVariables.distributorLogisticsPerBottleUsd ??
           0,

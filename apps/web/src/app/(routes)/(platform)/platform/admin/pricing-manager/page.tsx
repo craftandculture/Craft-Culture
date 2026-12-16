@@ -1870,7 +1870,10 @@ const PricingManagerPage = () => {
       const scope = ownerId
         ? owners.find((o) => o.ownerId === ownerId)?.ownerName ?? 'owner'
         : 'default PC';
-      toast.success(`${scope}: updated ${result.updated}, skipped ${result.skipped}`);
+      toast.success(
+        `${scope}: ${result.updated} priced, ${result.skipped} already priced and left` +
+          (result.unpriced > 0 ? `, ${result.unpriced} without a cost` : ''),
+      );
       setShowMarginPopover(false);
     },
     onError: () => toast.error('Failed to apply margin'),
@@ -2319,7 +2322,7 @@ const PricingManagerPage = () => {
                     )}
                   </p>
                   <p className="mt-1 text-[11px] text-text-muted">
-                    On landed cost (import + logistics)
+                    PC on each line&apos;s In Bond price, from the same landed cost as the table
                   </p>
                 </div>
                 <label className="flex items-center gap-2 text-xs text-text-secondary">
@@ -2679,8 +2682,13 @@ const PricingManagerPage = () => {
                     ...(bulkPc !== '' ? { pcMarginPct: Number(bulkPc) } : {}),
                   },
                   {
-                    onSuccess: () =>
-                      toast.success(`Margin set on ${count} wines`),
+                    onSuccess: (result) =>
+                      toast.success(
+                        `Margin set on ${result.updated ?? count} wine${(result.updated ?? count) === 1 ? '' : 's'}` +
+                          (result.splitWines
+                            ? ` (${result.splitWines} split between owners: set on ${result.ownerRows} owner prices)`
+                            : ''),
+                      ),
                   },
                 );
               }}

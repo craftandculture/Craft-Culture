@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import getPartnerPricingOverrides from '@/app/_pricing/data/getPartnerPricingOverrides';
 import { getPCOVariables } from '@/app/_pricing/data/getPricingConfig';
+import setOrderLogisticsSnapshot from '@/app/_pricing/data/setOrderLogisticsSnapshot';
 import db from '@/database/client';
 import {
   orderPricingOverrides,
@@ -220,23 +221,46 @@ const ordersApprove = adminProcedure.input(approveOrderSchema).mutation(async ({
   const keepManual =
     existingOverride?.notes === MANUAL_PRICING_NOTE && pricingType !== 'bespoke';
 
+  /*
+    The per-bottle figures are frozen with the percentages. They were left
+    out, so a later change to the house handling fee or a distributor's
+    logistics repriced every approved and paid order touched afterwards, and
+    its sales order disagreed with the proforma the client paid against.
+    Handling set on the order by hand is kept.
+  */
+  const liveHandling =
+    partnerOverride?.handlingPerBottleUsd ?? globalVars.handlingPerBottleUsd ?? 0;
+  const liveLogistics =
+    partnerOverride?.distributorLogisticsPerBottleUsd ??
+    globalVars.distributorLogisticsPerBottleUsd ??
+    0;
+
   if (existingOverride && !keepManual) {
     await db
       .update(orderPricingOverrides)
       .set({
         ...effectivePricing,
+        handlingPerBottleUsd: liveHandling,
       })
+      .where(eq(orderPricingOverrides.id, existingOverride.id));
+  } else if (existingOverride && existingOverride.handlingPerBottleUsd === null) {
+    await db
+      .update(orderPricingOverrides)
+      .set({ handlingPerBottleUsd: liveHandling })
       .where(eq(orderPricingOverrides.id, existingOverride.id));
   } else if (!existingOverride) {
     await db.insert(orderPricingOverrides).values({
       orderId,
       ...effectivePricing,
+      handlingPerBottleUsd: liveHandling,
       createdBy: user.id,
       notes: pricingType === 'bespoke'
         ? 'Bespoke pricing set during approval'
         : 'Standard pricing snapshot at approval',
     });
   }
+
+  await setOrderLogisticsSnapshot(orderId, liveLogistics);
 
   /*
     Bespoke rates change the client price, so the order's totals are worked

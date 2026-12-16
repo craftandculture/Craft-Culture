@@ -10,6 +10,7 @@ import {
 } from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
+import assertOrderPricingEditable from '../utils/assertOrderPricingEditable';
 import recalculateOrderTotals from '../utils/recalculateOrderTotals';
 
 const percent = z.number().min(0).max(100);
@@ -48,7 +49,11 @@ const adminSetPricing = adminProcedure
   )
   .mutation(async ({ ctx, input }) => {
     const [order] = await db
-      .select({ id: privateClientOrders.id })
+      .select({
+        id: privateClientOrders.id,
+        status: privateClientOrders.status,
+        zohoSalesOrderId: privateClientOrders.zohoSalesOrderId,
+      })
       .from(privateClientOrders)
       .where(eq(privateClientOrders.id, input.orderId))
       .limit(1);
@@ -56,6 +61,8 @@ const adminSetPricing = adminProcedure
     if (!order) {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' });
     }
+
+    assertOrderPricingEditable(order, "change the order's pricing");
 
     const [before] = await db
       .select()
