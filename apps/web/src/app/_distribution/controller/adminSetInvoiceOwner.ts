@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { client } from '@/database/client';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
+import assertInvoiceMonthOpen from '../utils/assertInvoiceMonthOpen';
 import wineOwnersReady from '../utils/wineOwnersReady';
 
 /**
@@ -43,6 +44,8 @@ const adminSetInvoiceOwner = adminProcedure
           'migration has not run on this database.',
       });
     }
+
+    await assertInvoiceMonthOpen(input.outletId, input.docRef);
 
     const wines = await client<{ lwin18: string; productName: string }[]>`
       SELECT DISTINCT ON (m.lwin18) m.lwin18, m.product_name AS "productName"

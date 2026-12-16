@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { client } from '@/database/client';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
+import assertInvoiceMonthOpen from '../utils/assertInvoiceMonthOpen';
 import { INVOICE_TYPES } from '../utils/classifyInvoice';
 import tableReady from '../utils/tableReady';
 
@@ -42,6 +43,14 @@ const adminSetInvoiceType = adminProcedure
           'Invoice types are not on this database yet — their migration has not run.',
       });
     }
+
+    /*
+      Clearing the type hands it back to the document, which may say
+      outright, so that counts as touching outright too.
+    */
+    await assertInvoiceMonthOpen(input.outletId, input.docRef, {
+      becomesOutright: input.invoiceType === 'outright' || input.invoiceType === null,
+    });
 
     const [before] = await client<{ invoiceType: string | null }[]>`
       SELECT MIN(m.invoice_type) AS "invoiceType"

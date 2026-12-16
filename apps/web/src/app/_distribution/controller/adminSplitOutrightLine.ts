@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { client } from '@/database/client';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
+import getInvoiceLineMonth from '../data/getInvoiceLineMonth';
+import assertOutrightMonthOpen from '../utils/assertOutrightMonthOpen';
 import tableReady from '../utils/tableReady';
 
 /**
@@ -39,6 +41,10 @@ const adminSplitOutrightLine = adminProcedure
         message: 'Lines cannot be split on this database yet.',
       });
     }
+
+    const lineMonth = await getInvoiceLineMonth(input.invoiceLineId);
+
+    if (lineMonth) await assertOutrightMonthOpen(lineMonth);
 
     const owners = new Set(input.parts.map((part) => part.ownerPartnerId));
 

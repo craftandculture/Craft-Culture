@@ -65,7 +65,10 @@ const StatementPanel = ({
     enabled: Boolean(ownerId && outletId),
   });
 
-  /* What actually goes to Crurated and to Cru, in the columns they argue in */
+  /*
+    Export defaults to the partner copy, what goes to Crurated and to Cru:
+    no distributor, codes, sale price or margin. The staff copy keeps them.
+  */
   const exportOne = useMutation(
     api.distribution.admin.exportStatement.mutationOptions({
       onSuccess: (result) => {
@@ -122,11 +125,33 @@ const StatementPanel = ({
             type="button"
             disabled={exportOne.isPending || !ownerId || lines.length === 0}
             onClick={() =>
-              exportOne.mutate({ outletId: outletId ?? '', ownerId, month })
+              exportOne.mutate({
+                outletId: outletId ?? '',
+                ownerId,
+                month,
+                audience: 'partner',
+              })
             }
+            title="The copy to send to the partner: no distributor, codes, sale price or margin"
             className="border-border-primary hover:bg-fill-muted/30 min-h-9 rounded-md border px-3 text-xs font-medium disabled:opacity-50"
           >
-            {exportOne.isPending ? 'Building…' : 'Export'}
+            {exportOne.isPending ? 'Building…' : 'Export for partner'}
+          </button>
+          <button
+            type="button"
+            disabled={exportOne.isPending || !ownerId || lines.length === 0}
+            onClick={() =>
+              exportOne.mutate({
+                outletId: outletId ?? '',
+                ownerId,
+                month,
+                audience: 'staff',
+              })
+            }
+            title="Internal only: includes City Drinks codes, invoice prices and margin. Do not send."
+            className="border-border-primary hover:bg-fill-muted/30 text-text-muted min-h-9 rounded-md border px-3 text-xs font-medium disabled:opacity-50"
+          >
+            Staff copy
           </button>
           <label className="flex flex-col gap-1">
             <span className="text-text-muted text-xs">Owner</span>

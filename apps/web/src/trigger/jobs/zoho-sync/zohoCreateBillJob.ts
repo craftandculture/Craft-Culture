@@ -9,9 +9,10 @@ import { logger, task } from '@trigger.dev/sdk';
 import { and, eq, isNull } from 'drizzle-orm';
 
 import { consignmentSettlements, partners } from '@/database/schema';
-import { createBill } from '@/lib/zoho/bills';
+import { createBill, voidBill } from '@/lib/zoho/bills';
 import { isZohoConfigured } from '@/lib/zoho/client';
 import { upsertContactByEmail } from '@/lib/zoho/contacts';
+import findBillsByReference from '@/lib/zoho/findBillsByReference';
 import triggerDb from '@/trigger/triggerDb';
 
 interface ZohoCreateBillPayload {
@@ -102,6 +103,46 @@ export const zohoCreateBillJob = task({
         .where(eq(partners.id, owner.id));
     }
 
+    /*
+      A bill already in Zoho under this settlement's number is adopted, not
+      raised again: a retry after Zoho accepted the first attempt, or a queued
+      run firing after Finance keyed the bill by hand, would otherwise leave a
+      second bill the partner could be paid twice on.
+    */
+    const existing = await findBillsByReference({
+      vendorId: zohoVendorId,
+      referenceNumber: settlement.settlementNumber,
+    });
+
+    if (existing.length > 0) {
+      const adopted = existing[0]!;
+      const [kept] = await triggerDb
+        .update(consignmentSettlements)
+        .set({ zohoBillId: adopted.bill_id })
+        .where(
+          and(
+            eq(consignmentSettlements.id, settlement.id),
+            isNull(consignmentSettlements.zohoBillId),
+          ),
+        )
+        .returning({ id: consignmentSettlements.id });
+
+      logger.warn('A Zoho bill already carries this settlement number; adopted it', {
+        settlementId: settlement.id,
+        billId: adopted.bill_id,
+        billNumber: adopted.bill_number,
+        matching: existing.length,
+        stored: Boolean(kept),
+      });
+
+      return {
+        success: true,
+        reason: 'adopted_existing',
+        billId: adopted.bill_id,
+        billNumber: adopted.bill_number,
+      };
+    }
+
     // Create bill in Zoho
     const bill = await createBill({
       vendor_id: zohoVendorId,
@@ -135,12 +176,28 @@ export const zohoCreateBillJob = task({
       .returning({ id: consignmentSettlements.id });
 
     if (!stored) {
+      /*
+        Finance recorded a bill while this one was being raised, so the one
+        just created is a duplicate: void it rather than leave it payable.
+      */
+      const [voided, voidError] = await voidBill(bill.bill_id).then(
+        () => [true, null] as const,
+        (error: unknown) => [false, error] as const,
+      );
+
       logger.warn('A bill was recorded by hand while this one was raised', {
         settlementId: settlement.id,
         billId: bill.bill_id,
         billNumber: bill.bill_number,
+        voided,
+        voidError: voidError instanceof Error ? voidError.message : voidError,
       });
-      return { success: false, reason: 'recorded_meanwhile', billId: bill.bill_id };
+      return {
+        success: false,
+        reason: 'recorded_meanwhile',
+        billId: bill.bill_id,
+        voided,
+      };
     }
 
     logger.info('Zoho bill created', {

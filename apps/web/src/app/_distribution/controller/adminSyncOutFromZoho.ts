@@ -508,6 +508,26 @@ const adminSyncOutFromZoho = adminProcedure
     */
     const hasOpening = await openingReady();
 
+    /*
+      Invoice lines dated in a month already approved with this outlet are
+      left exactly as they were approved on: the month's invoice and bills
+      were raised from them, so a retag or edit in Zoho afterwards must not
+      move them (October moved after it was settled). Lines the feed returns
+      for such a month are counted and reported instead of taken.
+    */
+    const closedMonths = (await tableReady('cons_month_closes'))
+      ? (
+          await client<{ month: string }[]>`
+            SELECT month FROM cons_month_closes WHERE outlet_id = ${input.outletId}
+          `
+        ).map((row) => row.month)
+      : [];
+    const isFrozen = (row: Record<string, unknown>) =>
+      typeof row.doc_date === 'string' &&
+      closedMonths.includes(row.doc_date.slice(0, 7));
+    const frozenSkipped = rows.filter(isFrozen).length;
+    const takenRows = rows.filter((row) => !isFrozen(row));
+
     await client.begin(async (sql) => {
       const kept = hasOpening
         ? await sql<{ id: string }[]>`
@@ -534,10 +554,12 @@ const adminSyncOutFromZoho = adminProcedure
           AND a.outlet_id = ${input.outletId}
           AND m.kind = 'out'
           AND m.source = 'zoho-invoices'
+          AND (m.doc_date IS NULL
+               OR NOT (TO_CHAR(m.doc_date, 'YYYY-MM') = ANY(${closedMonths}::text[])))
       `;
 
-      if (rows.length > 0) {
-        await sql`INSERT INTO cons_movements ${sql(rows)}`;
+      if (takenRows.length > 0) {
+        await sql`INSERT INTO cons_movements ${sql(takenRows)}`;
       }
 
       if (kept) {
@@ -558,6 +580,8 @@ const adminSyncOutFromZoho = adminProcedure
               WHERE a.outlet_id = ${input.outletId}
                 AND m.kind = 'out'
                 AND m.source = 'zoho-invoices'
+                AND (m.doc_date IS NULL
+               OR NOT (TO_CHAR(m.doc_date, 'YYYY-MM') = ANY(${closedMonths}::text[])))
             ) n
             JOIN kept_openings k
               ON k.doc_ref = n.doc_ref AND k.wine = n.wine
@@ -581,8 +605,11 @@ const adminSyncOutFromZoho = adminProcedure
       lineRowsSeen: seenLines,
       headerRowsFound: headerNames.slice(0, 10),
       invoicesTaken: taken.size,
-      lines: rows.length,
-      bottles: rows.reduce((sum, row) => sum + Number(row.bottles ?? 0), 0),
+      /** Lines dated in an approved month, left as they were approved */
+      lockedLinesSkipped: frozenSkipped,
+      lockedMonths: closedMonths,
+      lines: takenRows.length,
+      bottles: takenRows.reduce((sum, row) => sum + Number(row.bottles ?? 0), 0),
       packAssumed: rows.filter((row) => row.pack_assumed).length,
       /*
         Bottles per owner. Everything landing on one owner is what a broken
@@ -590,7 +617,7 @@ const adminSyncOutFromZoho = adminProcedure
         unless the split is stated.
       */
       byArrangement: Object.entries(
-        rows.reduce<Record<string, number>>((totals, row) => {
+        takenRows.reduce<Record<string, number>>((totals, row) => {
           const key = String(row.arrangement_id);
 
           totals[key] = (totals[key] ?? 0) + Number(row.bottles ?? 0);

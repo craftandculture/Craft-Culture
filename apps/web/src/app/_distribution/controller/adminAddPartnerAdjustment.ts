@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { client } from '@/database/client';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
+import assertOutrightMonthOpen from '../utils/assertOutrightMonthOpen';
 import tableReady from '../utils/tableReady';
 
 /**
@@ -36,6 +37,8 @@ const adminAddPartnerAdjustment = adminProcedure
         message: 'Statement adjustments are not available until the latest migration has run.',
       });
     }
+
+    await assertOutrightMonthOpen(input.month);
 
     const [row] = await client<{ id: string }[]>`
       INSERT INTO cons_partner_adjustments (month, payee, partner_id, description, amount, created_by)

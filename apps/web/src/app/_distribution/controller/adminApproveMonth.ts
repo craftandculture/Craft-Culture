@@ -4,12 +4,15 @@ import { z } from 'zod';
 import { client } from '@/database/client';
 import { adminProcedure } from '@/lib/trpc/procedures';
 import { createBill } from '@/lib/zoho/bills';
+import findBillsByReference from '@/lib/zoho/findBillsByReference';
 import { createInvoice, listInvoices } from '@/lib/zoho/invoices';
 import type { ZohoLineItem } from '@/lib/zoho/types';
 import logger from '@/utils/logger';
 
 import buildMonthSettlement from '../data/buildMonthSettlement';
 import buildOutrightSales from '../data/buildOutrightSales';
+import type { OutrightLine } from '../data/buildOutrightSales';
+import findOutrightClose from '../data/findOutrightClose';
 import getFreightRecoveries from '../data/getFreightRecoveries';
 import assertMonthOpen from '../utils/assertMonthOpen';
 import tableReady from '../utils/tableReady';
@@ -28,6 +31,17 @@ const squash = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
  * per adjustment, and one bill per owner, a line per wine at their agreed
  * price, and freezes the figures it was approved on. Nothing is sent: the
  * invoice stays a draft for Sophie to check and send from Zoho.
+ *
+ * Outright sales, private client orders, owners paid on dispatch and freight
+ * recovery belong to the month, not to an outlet, so they are billed once: on
+ * the first outlet approved for the month. A second outlet's approval bills
+ * its own consignment only; before this, it billed every owner's outright
+ * lines and took their freight a second time.
+ *
+ * Before each bill, Zoho is asked for a live bill to the same partner under
+ * the same reference that no approval of this month recorded. One found (a
+ * bill keyed by hand, or one Zoho accepted on an attempt that timed out) is
+ * reported for checking instead of being raised again.
  *
  * The month is locked before Zoho is called, so a second click cannot raise a
  * second set. If the invoice cannot be raised the lock is released and
@@ -55,9 +69,15 @@ const adminApproveMonth = adminProcedure
 
     await assertMonthOpen(input.outletId, input.month);
 
+    /* Billed with an earlier outlet's approval of this month, or here */
+    const outrightClose = await findOutrightClose(input.month);
+    const billsOutright = !outrightClose;
+
     const [settlement, outright] = await Promise.all([
       buildMonthSettlement(input),
-      buildOutrightSales(input.month),
+      billsOutright
+        ? buildOutrightSales(input.month)
+        : Promise.resolve({ month: input.month, lines: [] as OutrightLine[] }),
     ]);
 
     const outrightBlockers = [
@@ -113,19 +133,64 @@ const adminApproveMonth = adminProcedure
 
     const reference = settlementReference(input.month);
 
-    /* Locked first, so a second click cannot raise a second set */
-    const [locked] = await client<{ month: string }[]>`
-      INSERT INTO cons_month_closes (outlet_id, month, figures, approved_by)
-      VALUES (
-        ${input.outletId}, ${input.month},
-        ${client.json(JSON.parse(JSON.stringify({ totals: settlement.totals, check: settlement.check, cdLines: settlement.cdLines, alreadyBilled: settlement.alreadyBilled, adjustments: settlement.adjustments, payouts: settlement.payouts, outright: outright.lines })))},
-        ${ctx.user.id}
-      )
-      ON CONFLICT (outlet_id, month) DO NOTHING
-      RETURNING month
-    `;
+    const figures = JSON.parse(
+      JSON.stringify({
+        totals: settlement.totals,
+        check: settlement.check,
+        cdLines: settlement.cdLines,
+        alreadyBilled: settlement.alreadyBilled,
+        adjustments: settlement.adjustments,
+        payouts: settlement.payouts,
+        outright: outright.lines,
+        outrightBilledWith: outrightClose?.outletId ?? input.outletId,
+      }),
+    );
 
-    if (!locked) {
+    /*
+      Locked first, so a second click cannot raise a second set. Two outlets
+      approved at the same moment are serialised on the month, so only one of
+      them bills the outright lines.
+    */
+    const lockResult = await client.begin(async (sql) => {
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${`cons_month_close:${input.month}`}))`;
+
+      /*
+        Decided again under the lock: an outlet may have billed the outright
+        sales since they were read, or the approval that billed them may have
+        been removed after its invoice failed. Either way the figures built
+        above are wrong for this approval, so it is refused and run again.
+      */
+      const billerNow = await findOutrightClose(input.month, sql);
+
+      if (!billerNow !== billsOutright) {
+        return billsOutright ? ('raced' as const) : ('unbilled' as const);
+      }
+
+      const [row] = await sql<{ month: string }[]>`
+        INSERT INTO cons_month_closes (outlet_id, month, figures, approved_by)
+        VALUES (${input.outletId}, ${input.month}, ${sql.json(figures)}, ${ctx.user.id})
+        ON CONFLICT (outlet_id, month) DO NOTHING
+        RETURNING month
+      `;
+
+      return row ? ('locked' as const) : ('taken' as const);
+    });
+
+    if (lockResult === 'raced') {
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: `Another outlet was approved for ${input.month} at the same moment and billed its outright sales. Approve again to bill this outlet's consignment only.`,
+      });
+    }
+
+    if (lockResult === 'unbilled') {
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: `The approval that billed ${input.month}'s outright sales was removed, so this approval must bill them. Approve again.`,
+      });
+    }
+
+    if (lockResult === 'taken') {
       throw new TRPCError({
         code: 'CONFLICT',
         message: `${input.month} has already been approved.`,
@@ -230,8 +295,12 @@ const adminApproveMonth = adminProcedure
       billOwners.set(line.ownerPartnerId, entry);
     }
 
-    /* Freight recovered from the owner this month, as on their statement */
-    for (const [partnerId, recovery] of await getFreightRecoveries(input.month, outright.lines)) {
+    /* Freight recovered from the owner this month, as on their statement: once, with the outright lines */
+    const recoveries = billsOutright
+      ? await getFreightRecoveries(input.month, outright.lines)
+      : new Map<string, { amount: number; left: number }>();
+
+    for (const [partnerId, recovery] of recoveries) {
       const entry = billOwners.get(partnerId);
 
       if (!entry) continue;
@@ -244,6 +313,23 @@ const adminApproveMonth = adminProcedure
       });
       entry.total -= recovery.amount;
     }
+
+    /* Bills this month's other approvals already raised, which are not duplicates */
+    const knownBillIds = new Set(
+      (
+        await client<{ billId: string | null }[]>`
+          SELECT b->>'billId' AS "billId"
+          FROM cons_month_closes c,
+               jsonb_array_elements(
+                 CASE WHEN jsonb_typeof(c.zoho_bills) = 'array'
+                      THEN c.zoho_bills ELSE '[]'::jsonb END
+               ) b
+          WHERE c.month = ${input.month} AND c.outlet_id <> ${input.outletId}
+        `
+      )
+        .map((row) => row.billId)
+        .filter((id): id is string => !!id),
+    );
 
     for (const owner of billOwners.values()) {
       if (owner.total <= 0) continue;
@@ -260,12 +346,29 @@ const adminApproveMonth = adminProcedure
       }
 
       try {
+        const existing = (
+          await findBillsByReference({
+            vendorId: partner.zohoVendorId,
+            referenceNumber: reference,
+          })
+        ).filter((bill) => !knownBillIds.has(bill.bill_id));
+
+        if (existing.length > 0) {
+          bills.push({
+            owner: owner.ownerName,
+            problem: `Zoho already holds ${existing.map((bill) => bill.bill_number).join(', ')} for them under ${reference}, raised outside this approval. Not raised again: check it against this month's figures.`,
+          });
+          continue;
+        }
+
         const bill = await createBill({
           vendor_id: partner.zohoVendorId,
           reference_number: reference,
           date: new Date().toISOString().slice(0, 10),
           line_items: owner.lines,
-          notes: `Sales of your wine for ${input.month}: consignment at ${outlet.name} and outright sales to customers.`,
+          notes: billsOutright
+            ? `Sales of your wine for ${input.month}: consignment at ${outlet.name} and outright sales to customers.`
+            : `Sales of your wine for ${input.month}: consignment at ${outlet.name}. Outright sales for the month were billed with ${outrightClose?.outletName ?? 'the first approval'}.`,
         });
 
         bills.push({ owner: owner.ownerName, billId: bill.bill_id, billNumber: bill.bill_number });

@@ -10,12 +10,15 @@ import buildOwnerStatement from '../data/buildOwnerStatement';
 /**
  * The statement as a workbook, in the columns it is argued over in
  *
- * This is what goes to Crurated and to Cru, and what City Drinks invoice
- * against, so the columns are theirs rather than ours: the wine, their code
- * for it, the bottles, what we owe per bottle and in total, what they were
- * billed per bottle and in total, and the invoice it was drawn from. A
- * statement nobody can check against their own records is a statement nobody
- * pays.
+ * Two audiences. The partner copy is what goes to Crurated and to Cru: the
+ * wine, the bottles, what we owe per bottle and in total, and where the cost
+ * came from. Trade partners never see the distributor or the buyer, nor what
+ * we sold for, so it carries no outlet name or codes, no invoice price or
+ * amount billed, no source invoice, no Margin and no "invoice City Drinks"
+ * total, and the file is named for the partner and month only. The staff copy
+ * keeps every column, for checking against what City Drinks invoice against.
+ * The partner copy is the default, so a file that is sent cannot carry the
+ * confidential columns by accident.
  *
  * A wine with no landed cost is exported with an empty Owed and the words in
  * its place. Exporting nil would be a figure they could add up, and the sum
@@ -24,6 +27,7 @@ import buildOwnerStatement from '../data/buildOwnerStatement';
  * @param ownerId - Whose statement, or null for every partner's summary
  * @param outletId - The distributor
  * @param month - The month, as YYYY-MM
+ * @param audience - 'partner' (default) to send, 'staff' for the full internal copy
  * @returns The workbook, base64, and the filename to save it under
  */
 const adminExportStatement = adminProcedure
@@ -32,9 +36,12 @@ const adminExportStatement = adminProcedure
       ownerId: z.string().uuid().nullable(),
       outletId: z.string().uuid(),
       month: z.string().regex(/^\d{4}-\d{2}$/, 'Expected a YYYY-MM month'),
+      audience: z.enum(['partner', 'staff']).default('partner'),
     }),
   )
   .mutation(async ({ input }) => {
+    const forStaff = input.audience === 'staff';
+
     const [outlet] = await client<{ name: string }[]>`
       SELECT name FROM cons_outlets WHERE id = ${input.outletId}
     `;
@@ -108,7 +115,7 @@ const adminExportStatement = adminProcedure
         }
       }
 
-      const rows = statement.lines.map((line) => ({
+      const rows = statement.lines.map((line) => forStaff ? ({
         Wine: line.productName,
         'CD code': line.outletCode ?? '',
         LWIN: line.lwin18 ?? '',
@@ -126,13 +133,20 @@ const adminExportStatement = adminProcedure
         'Landed cost from': line.costFrom ?? '',
         'From City Drinks own stock (not billed, not owed)': line.unsettledBottles,
         Currency: line.currency ?? '',
+      }) : ({
+        Wine: line.productName,
+        LWIN: line.lwin18 ?? '',
+        Bottles: line.bottlesSold,
+        'Landed cost / btl': money(line.costPerBottle),
+        'Amount owed': money(line.dueToOwner),
+        'Landed cost from': line.costFrom ?? '',
       }));
 
       const sheet = XLSX.utils.json_to_sheet(rows);
 
       XLSX.utils.book_append_sheet(book, sheet, sheetName(owner.name));
 
-      summaryRows.push({
+      summaryRows.push(forStaff ? {
         Partner: owner.name,
         Wines: statement.summary?.wines ?? 0,
         Bottles: statement.summary?.bottles ?? 0,
@@ -140,6 +154,12 @@ const adminExportStatement = adminProcedure
         'City Drinks owe us':
           Math.round((statement.summary?.billedToOutlet ?? 0) * 100) / 100,
         Margin: Math.round((statement.summary?.margin ?? 0) * 100) / 100,
+        'Wines with no landed cost': statement.summary?.withoutCost ?? 0,
+      } : {
+        Partner: owner.name,
+        Wines: statement.summary?.wines ?? 0,
+        Bottles: statement.summary?.bottles ?? 0,
+        'We owe them': Math.round((statement.summary?.dueToOwner ?? 0) * 100) / 100,
         'Wines with no landed cost': statement.summary?.withoutCost ?? 0,
       });
     }
@@ -158,36 +178,35 @@ const adminExportStatement = adminProcedure
       });
     }
 
+    const sumOf = (key: string) =>
+      Math.round(
+        summaryRows.reduce((sum, row) => sum + Number(row[key] ?? 0), 0) * 100,
+      ) / 100;
+
     /*
       The total is a row on the sheet rather than a formula: the file is read
       by people who did not build it, in software we do not choose, and a
       formula that fails to recalculate reads as a number.
     */
-    summaryRows.push({
-      Partner: 'TOTAL — invoice City Drinks',
-      Wines: summaryRows.reduce((sum, row) => sum + Number(row.Wines), 0),
-      Bottles: summaryRows.reduce((sum, row) => sum + Number(row.Bottles), 0),
-      'We owe them':
-        Math.round(
-          summaryRows.reduce((sum, row) => sum + Number(row['We owe them']), 0) *
-            100,
-        ) / 100,
-      'City Drinks owe us':
-        Math.round(
-          summaryRows.reduce(
-            (sum, row) => sum + Number(row['City Drinks owe us']),
-            0,
-          ) * 100,
-        ) / 100,
-      Margin:
-        Math.round(
-          summaryRows.reduce((sum, row) => sum + Number(row.Margin), 0) * 100,
-        ) / 100,
-      'Wines with no landed cost': summaryRows.reduce(
-        (sum, row) => sum + Number(row['Wines with no landed cost']),
-        0,
-      ),
-    });
+    summaryRows.push(
+      forStaff
+        ? {
+            Partner: 'TOTAL — invoice City Drinks',
+            Wines: sumOf('Wines'),
+            Bottles: sumOf('Bottles'),
+            'We owe them': sumOf('We owe them'),
+            'City Drinks owe us': sumOf('City Drinks owe us'),
+            Margin: sumOf('Margin'),
+            'Wines with no landed cost': sumOf('Wines with no landed cost'),
+          }
+        : {
+            Partner: 'TOTAL',
+            Wines: sumOf('Wines'),
+            Bottles: sumOf('Bottles'),
+            'We owe them': sumOf('We owe them'),
+            'Wines with no landed cost': sumOf('Wines with no landed cost'),
+          },
+    );
 
     const summarySheet = XLSX.utils.json_to_sheet(summaryRows);
 
@@ -199,7 +218,10 @@ const adminExportStatement = adminProcedure
 
     return {
       base64,
-      filename: `${outlet.name} — ${who} — ${input.month}.xlsx`.replace(
+      filename: (forStaff
+        ? `${outlet.name} — ${who} — ${input.month} — staff copy.xlsx`
+        : `${who} — statement — ${input.month}.xlsx`
+      ).replace(
         /[/\\?%*:|"<>]/g,
         '-',
       ),

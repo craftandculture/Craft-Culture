@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { client } from '@/database/client';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
+import getInvoiceLineMonth from '../data/getInvoiceLineMonth';
+import assertOutrightMonthOpen from '../utils/assertOutrightMonthOpen';
 import novemberRulesReady from '../utils/novemberRulesReady';
 import tableReady from '../utils/tableReady';
 
@@ -40,6 +42,10 @@ const adminConfirmOutrightOwner = adminProcedure
         message: 'Outright owners cannot be confirmed on this database yet.',
       });
     }
+
+    const lineMonth = await getInvoiceLineMonth(input.invoiceLineId);
+
+    if (lineMonth) await assertOutrightMonthOpen(lineMonth);
 
     if (input.costPerBottle !== undefined) {
       if (!(await novemberRulesReady())) {
