@@ -189,7 +189,7 @@ const adminNav: AdminNavSection[] = [
   },
   {
     key: 'data',
-    label: 'Data tools',
+    label: 'Data',
     href: '/platform/admin/zoho-codes',
     icon: IconDatabase,
     inTopNav: true,

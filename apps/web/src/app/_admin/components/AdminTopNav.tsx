@@ -34,7 +34,7 @@ const AdminTopNav = ({ userRole }: AdminTopNavProps) => {
 
   const visibleItems = visibleAdminNav({ role: userRole }).filter((item) => item.inTopNav);
 
-  // From lg up; below it the phone menu takes over. Icons only from 2xl, so ten labels fit a laptop; past that the bar scrolls rather than overlapping the bell
+  // From lg up; below it the phone menu takes over. Icons only from 1760px, so twelve labels fit a laptop; past that the bar scrolls rather than overlapping the bell
   return (
     <nav className="flex shrink-0 items-center gap-0.5 xl:gap-1">
       {visibleItems.map((item) => {
@@ -51,7 +51,7 @@ const AdminTopNav = ({ userRole }: AdminTopNavProps) => {
                 : 'text-text-secondary hover:bg-fill-primary-hover hover:text-text-primary'
             }`}
           >
-            <Icon icon={item.icon} size="sm" className={`hidden 2xl:block ${isActive ? 'text-text-brand' : ''}`} />
+            <Icon icon={item.icon} size="sm" className={`hidden min-[1760px]:block ${isActive ? 'text-text-brand' : ''}`} />
             <span>{item.label}</span>
             {item.key === 'tasks' && taskCount && taskCount.open > 0 && (
               <span
