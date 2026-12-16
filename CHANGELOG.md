@@ -1,3 +1,13 @@
+## [2.1.262](https://github.com/craftandculture/Craft-Culture/compare/v2.1.261...v2.1.262) (2026-12-16)
+
+### Bug Fixes
+
+* a settlement month bills outright sales and freight once, approved months stay put, and the partner statement export leaves out City Drinks' prices and margin ([34fcd79](https://github.com/craftandculture/Craft-Culture/commit/34fcd795ea05c849e301f28b00ccc6550e21d809))
+* a Zoho order is taken as a member's cellar release only by its stored link, or by its reference when that release has no order linked yet ([ea3b6ec](https://github.com/craftandculture/Craft-Culture/commit/ea3b6ec12a44fa4654aa5c8531ba4a9f82e8e95f))
+* members and partners only see their own files, costs and fields; pending logins cannot attach to a cellar; database errors are not shown in the browser ([e781afb](https://github.com/craftandculture/Craft-Culture/commit/e781afb858b04997bbbd7fd33ecfd7a1c48f1315))
+* stock holds and goods-in reservations are atomic, take the right owner and bottle size, and stock bought for an order stays with that order ([33ab875](https://github.com/craftandculture/Craft-Culture/commit/33ab8755b8995e9952fc76e970110e189a8091fc))
+* unpriced wine never lists at $0, Zoho bills and sales orders are not raised twice, Buying is staff only, and the calculator applies margin rather than mark-up ([3bd23e5](https://github.com/craftandculture/Craft-Culture/commit/3bd23e5f46aa0b2133c3ef48bcb8301ed3f3c851))
+
 ## [2.1.261](https://github.com/craftandculture/Craft-Culture/compare/v2.1.260...v2.1.261) (2026-12-15)
 
 ### Features
