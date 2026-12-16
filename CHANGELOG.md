@@ -1,3 +1,9 @@
+## [2.1.269](https://github.com/craftandculture/Craft-Culture/compare/v2.1.268...v2.1.269) (2026-12-16)
+
+### Bug Fixes
+
+* completed pick lists show the most recently finished first ([71ec66d](https://github.com/craftandculture/Craft-Culture/commit/71ec66d159108ad9facdc61574043c315b3f4756))
+
 ## [2.1.268](https://github.com/craftandculture/Craft-Culture/compare/v2.1.267...v2.1.268) (2026-12-16)
 
 ### Bug Fixes
