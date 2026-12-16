@@ -1,3 +1,9 @@
+## [2.1.268](https://github.com/craftandculture/Craft-Culture/compare/v2.1.267...v2.1.268) (2026-12-16)
+
+### Bug Fixes
+
+* cycle count no longer jumps back to the top while you type a count ([a37ba52](https://github.com/craftandculture/Craft-Culture/commit/a37ba52c5d779a4855b2174caea6d025e0705004))
+
 ## [2.1.267](https://github.com/craftandculture/Craft-Culture/compare/v2.1.266...v2.1.267) (2026-12-16)
 
 ### Bug Fixes
