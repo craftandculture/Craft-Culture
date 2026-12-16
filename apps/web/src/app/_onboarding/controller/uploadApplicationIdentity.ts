@@ -60,6 +60,8 @@ const uploadApplicationIdentity = protectedProcedure
       userId: ctx.user.id,
       email: ctx.user.email,
       status: isApproved ? 'active' : 'inactive',
+      // A pending applicant never joins an existing cellar by email alone
+      attachByEmail: isApproved,
     });
 
     await storeIdentityDocument({

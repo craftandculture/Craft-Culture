@@ -43,6 +43,8 @@ const adminUploadApplicationIdentity = staffAdminProcedure
       userId: row.user.id,
       email: row.user.email,
       status: row.user.approvalStatus === 'approved' ? 'active' : 'inactive',
+      // A staff action: the team chose this person
+      attachByEmail: true,
     });
 
     await storeIdentityDocument({

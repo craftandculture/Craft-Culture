@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { and, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 
 import db from '@/database/client';
 import {
@@ -23,7 +23,9 @@ const RECENT_BOX_DAYS = 25;
  *
  * Stock is counted in bottles across every pack of the wine (a six and two
  * loose bottles are eight bottles of it), and does not subtract other open
- * orders: it is on-hand stock, not stock promised to nobody.
+ * orders: it is on-hand stock, not stock promised to nobody. For a partner
+ * (`scope.partnerId`) only that partner's own stock and stock on sale (C&C's
+ * inventory included) is counted, never another owner's held stock.
  *
  * Also returned: the clients of this partner who already have an order for
  * this same box from the last few weeks, so they can be held back — a second
@@ -77,9 +79,22 @@ const buildClonePreview = async (
         })
         .from(wmsStock)
         .where(
-          inArray(
-            sql`split_part(${wmsStock.lwin18}, '-', 1) || '-' || split_part(${wmsStock.lwin18}, '-', 2) || '-' || split_part(${wmsStock.lwin18}, '-', 4)`,
-            lwins.map(lwinPakKeyOf),
+          and(
+            inArray(
+              sql`split_part(${wmsStock.lwin18}, '-', 1) || '-' || split_part(${wmsStock.lwin18}, '-', 2) || '-' || split_part(${wmsStock.lwin18}, '-', 4)`,
+              lwins.map(lwinPakKeyOf),
+            ),
+            /*
+              A partner sees its own bottles plus stock on sale (C&C's
+              inventory and anything released to the price list, which the
+              catalogue already shows it), so a box filled from C&C stock does
+              not read "Short". Counting every owner's let a partner add any
+              wine to a draft and read what other partners and cellar members
+              hold back for themselves.
+            */
+            scope.partnerId
+              ? or(eq(wmsStock.ownerId, scope.partnerId), eq(wmsStock.notForSale, false))
+              : undefined,
           ),
         )
         .groupBy(wmsStock.lwin18)

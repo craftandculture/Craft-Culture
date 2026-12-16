@@ -4,7 +4,7 @@ import { z } from 'zod';
 import getCatalogueRows from '@/app/_wms/data/getCatalogueRows';
 import db from '@/database/client';
 import { wmsStock } from '@/database/schema';
-import { stockOwnerProcedure } from '@/lib/trpc/procedures';
+import { collectorProcedure } from '@/lib/trpc/procedures';
 import logger from '@/utils/logger';
 import tryCatch from '@/utils/tryCatch';
 
@@ -27,7 +27,7 @@ import tryCatch from '@/utils/tryCatch';
  * which is legally what is happening, and whose wine it was is nobody else's
  * business.
  */
-const memberBrowseCatalogue = stockOwnerProcedure
+const memberBrowseCatalogue = collectorProcedure
   .input(
     z
       .object({

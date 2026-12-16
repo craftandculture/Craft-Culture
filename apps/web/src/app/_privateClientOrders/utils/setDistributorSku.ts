@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import db from '@/database/client';
 import { privateClientOrders } from '@/database/schema';
 
-import { DISTRIBUTOR_SKU_LOCKED_STATUSES } from '../constants';
+import { DISTRIBUTOR_SKU_LOCKED_STATUSES, DISTRIBUTOR_VISIBLE_STATUSES } from '../constants';
 import normalizeDistributorSku from './normalizeDistributorSku';
 
 
@@ -33,7 +33,13 @@ const setDistributorSku = async (
     columns: { id: true, distributorId: true, status: true },
   });
 
-  if (!order || (author.distributorId && order.distributorId !== author.distributorId)) {
+  if (
+    !order ||
+    (author.distributorId &&
+      (order.distributorId !== author.distributorId ||
+        // Only an order the distributor can see: from C&C approval on
+        !(DISTRIBUTOR_VISIBLE_STATUSES as readonly string[]).includes(order.status)))
+  ) {
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' });
   }
 

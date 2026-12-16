@@ -5,6 +5,7 @@ import { z } from 'zod';
 import db from '@/database/client';
 import { privateClientOrderActivityLogs, privateClientOrderItems, privateClientOrders } from '@/database/schema';
 import { distributorProcedure } from '@/lib/trpc/procedures';
+import isBlobUrlInFolder from '@/utils/isBlobUrlInFolder';
 import isVercelBlobUrl from '@/utils/isVercelBlobUrl';
 
 import distributorOrderView from '../utils/distributorOrderView';
@@ -60,6 +61,18 @@ const ordersMarkDelivered = distributorProcedure
       throw new TRPCError({
         code: 'BAD_REQUEST',
         message: `Cannot mark as delivered. Order must be "out_for_delivery", current status is "${order.status}"`,
+      });
+    }
+
+    /*
+      Only the photo this distributor uploaded for this order. The order's
+      parties can open its delivery photo, so any other address in our store
+      would open to them through it.
+    */
+    if (photo && photo !== order.deliveryPhoto && !isBlobUrlInFolder(photo, `delivery-photos/${partnerId}/${orderId}/`)) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'The delivery photo must be uploaded for this order first',
       });
     }
 

@@ -20,6 +20,14 @@ interface EnsureApplicantCellarParams {
   email: string;
   /** Status for a cellar created here — inactive until approval, active for invitees */
   status: 'active' | 'inactive';
+  /**
+   * Whether a cellar found under the same email may be joined: true for staff
+   * actions and for an invited or approved applicant. A pending applicant is
+   * never attached to an existing cellar by email — whoever reads a shared or
+   * delegated inbox would become its holder and could open the real holder's
+   * ID documents. Their cellar is created new and flagged for staff to merge.
+   */
+  attachByEmail: boolean;
 }
 
 /**
@@ -29,8 +37,10 @@ interface EnsureApplicantCellarParams {
  * 1. the one already on the application;
  * 2. a collector this user already HOLDS (owner, not a shared-access delegate);
  * 3. a collector on file under the same email (created by an admin before the
- *    person ever signed in) — the email is proven by the magic link, so this
- *    is the same person;
+ *    person ever signed in), only for staff actions and invited or approved
+ *    applicants (`attachByEmail`). A magic link proves control of the inbox,
+ *    not that the reader is the holder; for anyone else the match is flagged
+ *    on the application for staff instead;
  * 4. otherwise a new collector.
  *
  * A collector with the same NAME is never joined — a name proves nothing — but
@@ -43,6 +53,7 @@ const ensureApplicantCellar = async ({
   userId,
   email,
   status,
+  attachByEmail,
 }: EnsureApplicantCellarParams) => {
   if (application.partnerId) {
     await assertApplicationHolder(application, userId);
@@ -90,13 +101,17 @@ const ensureApplicantCellar = async ({
         .orderBy(asc(partners.createdAt), asc(partners.id));
 
   // The same rule for a cellar found by email: never one shared with them
-  let byEmail: { partnerId: string } | undefined;
+  let emailHeld: { partnerId: string } | undefined;
   for (const candidate of emailMatches) {
     if ((await getCellarRole(candidate.partnerId, userId)) === 'holder') {
-      byEmail = candidate;
+      emailHeld = candidate;
       break;
     }
   }
+
+  // Joined only on staff action or for an invited or approved applicant
+  const byEmail = attachByEmail ? emailHeld : undefined;
+  const unjoinedEmailMatch = attachByEmail ? undefined : emailHeld;
 
   // Already a member of the cellar found by email (in some role): no new link
   const [existingLink] =
@@ -158,6 +173,16 @@ const ensureApplicantCellar = async ({
 
     return id;
   });
+
+  // A pending applicant matching an existing cellar's email: flag it for staff to merge
+  if (unjoinedEmailMatch && unjoinedEmailMatch.partnerId !== partnerId) {
+    await db
+      .update(cellarApplications)
+      .set({ duplicateOfPartnerId: unjoinedEmailMatch.partnerId })
+      .where(eq(cellarApplications.id, application.id));
+
+    return partnerId;
+  }
 
   // Flag, never link, a different partner trading under the same name
   const key = normalisePartnerName(name);

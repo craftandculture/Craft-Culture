@@ -4,13 +4,21 @@ import { type CoreMessage, generateObject } from 'ai';
 import pdfParse from 'pdf-parse';
 import { z } from 'zod';
 
+import rateLimitStore from '@/lib/better-auth/rateLimitStore';
 import { winePartnerProcedure } from '@/lib/trpc/procedures';
 import logger from '@/utils/logger';
 
 const extractInlineSchema = z.object({
-  file: z.string().describe('Base64 encoded file data URL'),
+  // About 4.5MB of file once decoded: the request body limit, stated here
+  file: z.string().max(6_000_000, 'That file is too large').describe('Base64 encoded file data URL'),
   fileType: z.enum(['application/pdf', 'image/png', 'image/jpeg', 'image/jpg']),
 });
+
+/** Documents one login may have read per window */
+const EXTRACT_MAX_PER_WINDOW = 20;
+
+/** The window, in seconds */
+const EXTRACT_WINDOW_SECONDS = 60 * 60;
 
 /**
  * Schema for extracted invoice line items
@@ -50,8 +58,20 @@ const extractedDataSchema = z.object({
  * Supports both image files (PNG, JPG) and PDF documents.
  * Returns extracted data immediately for form population.
  */
-const documentsExtractInline = winePartnerProcedure.input(extractInlineSchema).mutation(async ({ input }) => {
+const documentsExtractInline = winePartnerProcedure.input(extractInlineSchema).mutation(async ({ input, ctx }) => {
   const { file: rawFile, fileType } = input;
+
+  // Each call is a paid vision request: a per-login allowance, shared by every server
+  const { allowed, retryAfter } = await rateLimitStore.consume(
+    `user:${ctx.user.id}:pco-extract-inline`,
+    { window: EXTRACT_WINDOW_SECONDS, max: EXTRACT_MAX_PER_WINDOW },
+  );
+  if (!allowed) {
+    throw new TRPCError({
+      code: 'TOO_MANY_REQUESTS',
+      message: `Too many documents read in the last hour. Please try again in ${Math.ceil((retryAfter ?? 60) / 60)} minutes, or enter the lines by hand.`,
+    });
+  }
 
   // Strip data URL prefix if present (e.g., "data:application/pdf;base64,")
   // The AI SDK expects raw base64, not a data URL

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import assertActivated from '@/app/_onboarding/data/assertActivated';
 import db from '@/database/client';
 import { cellarPurchases } from '@/database/schema';
-import { stockOwnerProcedure } from '@/lib/trpc/procedures';
+import { collectorProcedure } from '@/lib/trpc/procedures';
 
 import getCatalogueRowFor from '../data/getCatalogueRowFor';
 import placeCellarPurchase from '../data/placeCellarPurchase';
@@ -33,7 +33,7 @@ const MAX_OPEN_PURCHASES = 5;
  * Whole cases only. The transfer primitive works in cases, and a part case
  * bought in bond would have to be expressed as a fraction of a stock row.
  */
-const memberCreatePurchase = stockOwnerProcedure
+const memberCreatePurchase = collectorProcedure
   .input(
     z.object({
       lines: z
@@ -87,6 +87,14 @@ const memberCreatePurchase = stockOwnerProcedure
         throw new TRPCError({
           code: 'NOT_FOUND',
           message: 'That wine is no longer available.',
+        });
+      }
+
+      // A wine without a price is not for sale, whatever the list showed
+      if (!(row.ibPerBottle > 0)) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message: `${row.product} is not available to reserve at the moment. Please contact us and we will confirm a price.`,
         });
       }
 

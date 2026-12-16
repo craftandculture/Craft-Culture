@@ -10,7 +10,7 @@ import assertActivated from '@/app/_onboarding/data/assertActivated';
 import { lwinPakKeyOf } from '@/app/_wms/utils/lwinPakKey';
 import db from '@/database/client';
 import { saleMandateLots, saleMandates, wmsStock } from '@/database/schema';
-import { stockOwnerProcedure } from '@/lib/trpc/procedures';
+import { collectorProcedure } from '@/lib/trpc/procedures';
 
 
 import generateMandateNumber from '../utils/generateMandateNumber';
@@ -39,7 +39,7 @@ import notifyMandateUpdate from '../utils/notifyMandateUpdate';
  *     askCurrency: 'EUR',
  *   });
  */
-const memberOfferForSale = stockOwnerProcedure
+const memberOfferForSale = collectorProcedure
   .input(
     z.object({
       lines: z

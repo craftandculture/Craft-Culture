@@ -14,8 +14,39 @@ import { commissionPctFor } from '../constants/commissionRates';
  * rather than discovered later on a price list.
  */
 const memberGetMandates = stockOwnerProcedure.query(async ({ ctx }) => {
+  /*
+    Named columns only: the row also holds staff notes, who listed and placed
+    it, and where it was placed (a counterparty), none of which is the
+    member's to see.
+  */
   const mandates = await db
-    .select()
+    .select({
+      id: saleMandates.id,
+      mandateNumber: saleMandates.mandateNumber,
+      lwin18: saleMandates.lwin18,
+      lwinKey: saleMandates.lwinKey,
+      productName: saleMandates.productName,
+      producer: saleMandates.producer,
+      vintage: saleMandates.vintage,
+      bottleSize: saleMandates.bottleSize,
+      caseConfig: saleMandates.caseConfig,
+      bottlesOffered: saleMandates.bottlesOffered,
+      bottlesRemaining: saleMandates.bottlesRemaining,
+      askPerBottleUsd: saleMandates.askPerBottleUsd,
+      askCurrency: saleMandates.askCurrency,
+      askPerBottleLocal: saleMandates.askPerBottleLocal,
+      askFxRate: saleMandates.askFxRate,
+      askFxAt: saleMandates.askFxAt,
+      status: saleMandates.status,
+      expiresAt: saleMandates.expiresAt,
+      ownerNotes: saleMandates.ownerNotes,
+      adminNotes: saleMandates.adminNotes,
+      offeredAt: saleMandates.offeredAt,
+      listedAt: saleMandates.listedAt,
+      placedAt: saleMandates.placedAt,
+      withdrawnAt: saleMandates.withdrawnAt,
+      createdAt: saleMandates.createdAt,
+    })
     .from(saleMandates)
     .where(eq(saleMandates.ownerId, ctx.partner.id))
     .orderBy(desc(saleMandates.createdAt))
@@ -29,7 +60,13 @@ const memberGetMandates = stockOwnerProcedure.query(async ({ ctx }) => {
     first time somebody edited the filter.
   */
   const lots = await db
-    .select()
+    .select({
+      id: saleMandateLots.id,
+      mandateId: saleMandateLots.mandateId,
+      lotNumber: saleMandateLots.lotNumber,
+      bottlesOffered: saleMandateLots.bottlesOffered,
+      bottlesRemaining: saleMandateLots.bottlesRemaining,
+    })
     .from(saleMandateLots)
     .where(
       inArray(
@@ -50,6 +87,11 @@ const memberGetMandates = stockOwnerProcedure.query(async ({ ctx }) => {
 
       return {
         ...mandate,
+        /*
+          Staff notes reach the member only as the reason an offer was sent
+          back to them (a draft); otherwise they are the team's own.
+        */
+        adminNotes: mandate.status === 'draft' ? mandate.adminNotes : null,
         /*
           What a buyer pays. The ask is the member's net, so the shelf price is
           the ask with commission added on top — not the ask with commission

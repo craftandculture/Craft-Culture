@@ -86,6 +86,8 @@ const adminInviteMember = staffAdminProcedure
       userId: user.id,
       email: user.email,
       status: user.approvalStatus === 'approved' ? 'active' : 'inactive',
+      // A staff action: the team chose this person
+      attachByEmail: true,
     });
 
     const { token, tokenHash, expiresAt } = newInviteToken();

@@ -13,14 +13,21 @@ const memberGetActivation = stockOwnerProcedure.query(async ({ ctx }) => {
     getTermsAcceptance(ctx.partner.id),
   ]);
 
+  /*
+    The holder's identity and card details are the holder's alone: a viewer or
+    manager of a shared cellar sees what is missing, not the ID number or card
+    (as memberGetProfile and the identity route already do).
+  */
+  const isHolder = ctx.cellarRole === 'holder';
+
   return {
     isGated: state.isGated,
     isActivated: state.isActivated,
     missing: state.missing,
     status: state.membership?.status ?? null,
-    cardLast4: state.membership?.cardLast4 ?? null,
-    documentTypes: state.documentTypes,
-    eidNumber: state.eidNumber,
+    cardLast4: isHolder ? (state.membership?.cardLast4 ?? null) : null,
+    documentTypes: isHolder ? state.documentTypes : [],
+    eidNumber: isHolder ? state.eidNumber : null,
     terms,
     /** Accepted when opening the cellar; activation then only confirms the fee */
     hasAcceptedTerms: acceptance.acceptedCurrent,

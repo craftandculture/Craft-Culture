@@ -67,6 +67,8 @@ const submitApplication = protectedProcedure
       userId: ctx.user.id,
       email: ctx.user.email,
       status: isApproved ? 'active' : 'inactive',
+      // A pending applicant never joins an existing cellar by email alone
+      attachByEmail: isApproved,
     });
 
     const now = new Date();

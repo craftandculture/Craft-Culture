@@ -30,6 +30,11 @@ export const POST = async (request: Request) => {
     return NextResponse.json({ error: 'unauthorised' }, { status: 401 });
   }
 
+  // So the query-string form can be dropped once Zoho is seen sending the header
+  if (!request.headers.get('x-cc-webhook-secret')) {
+    logger.warn('Zoho Billing webhook authenticated by ?secret=; switch Zoho to the x-cc-webhook-secret header');
+  }
+
   const payload = await request.json().catch(() => null);
   const subscriptionId = findSubscriptionId(payload);
   if (!subscriptionId) return NextResponse.json({ ignored: 'no subscription' });

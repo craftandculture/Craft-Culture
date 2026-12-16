@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import db from '@/database/client';
 import { quotes } from '@/database/schema';
 import { approvedProcedure } from '@/lib/trpc/procedures';
+import isBlobUrlInFolder from '@/utils/isBlobUrlInFolder';
 import logger from '@/utils/logger';
 
 import submitPOSchema from '../schemas/submitPOSchema';
@@ -36,6 +37,14 @@ const quotesSubmitPO = approvedProcedure
       throw new TRPCError({
         code: 'NOT_FOUND',
         message: 'Quote not found',
+      });
+    }
+
+    // Only the file this user's own upload produced (see quotesSubmitPaymentProof)
+    if (!isBlobUrlInFolder(poAttachmentUrl, `po-documents/${user.id}/`)) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Please upload the PO document first',
       });
     }
 

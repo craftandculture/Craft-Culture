@@ -4,6 +4,7 @@ import db from '@/database/client';
 import { privateClientOrderActivityLogs } from '@/database/schema';
 import logger from '@/utils/logger';
 
+import { DISTRIBUTOR_VISIBLE_STATUSES } from '../constants';
 import type { NoteParty } from './notifyOrderNote';
 import notifyOrderNote from './notifyOrderNote';
 
@@ -29,13 +30,20 @@ const addOrderNote = async (
 ) => {
   const order = await db.query.privateClientOrders.findFirst({
     where: { id: input.orderId },
-    columns: { id: true, orderNumber: true, partnerId: true, distributorId: true },
+    columns: { id: true, orderNumber: true, partnerId: true, distributorId: true, status: true },
   });
+
+  // A distributor reaches only the orders it can see: from C&C approval on
+  const hiddenFromDistributor =
+    !!scope.distributorId &&
+    !!order &&
+    !(DISTRIBUTOR_VISIBLE_STATUSES as readonly string[]).includes(order.status);
 
   if (
     !order ||
     (scope.partnerId && order.partnerId !== scope.partnerId) ||
-    (scope.distributorId && order.distributorId !== scope.distributorId)
+    (scope.distributorId && order.distributorId !== scope.distributorId) ||
+    hiddenFromDistributor
   ) {
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' });
   }

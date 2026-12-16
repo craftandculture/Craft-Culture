@@ -37,6 +37,8 @@ const approveCellarApplication = async (applicationId: string, adminId: string) 
     userId: user.id,
     email: user.email,
     status: 'active',
+    // Staff approval: the email match is reviewed here
+    attachByEmail: true,
   });
 
   const now = new Date();

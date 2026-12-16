@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import db from '@/database/client';
 import { quotes } from '@/database/schema';
 import { approvedProcedure } from '@/lib/trpc/procedures';
+import isBlobUrlInFolder from '@/utils/isBlobUrlInFolder';
 import logger from '@/utils/logger';
 import logUserActivity from '@/utils/logUserActivity';
 
@@ -43,6 +44,18 @@ const quotesSubmitPaymentProof = approvedProcedure
       throw new TRPCError({
         code: 'FORBIDDEN',
         message: 'You do not have permission to modify this quote',
+      });
+    }
+
+    /*
+      Only the file this user's own upload produced. Attaching a record is what
+      opens a file through /api/files, so any other address in our store (a
+      freight invoice, another party's document) would open to them.
+    */
+    if (!isBlobUrlInFolder(paymentProofUrl, `payment-proofs/${user.id}/`)) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Please upload the payment proof first',
       });
     }
 
