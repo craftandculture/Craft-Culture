@@ -1,3 +1,9 @@
+## [2.1.267](https://github.com/craftandculture/Craft-Culture/compare/v2.1.266...v2.1.267) (2026-12-16)
+
+### Bug Fixes
+
+* the pick screen never reroutes a line to another owner's or a member's held wine ([5242649](https://github.com/craftandculture/Craft-Culture/commit/52426498381c1cd6606ce826a5a29a1c57d5c257))
+
 ## [2.1.266](https://github.com/craftandculture/Craft-Culture/compare/v2.1.265...v2.1.266) (2026-12-16)
 
 ### Bug Fixes
