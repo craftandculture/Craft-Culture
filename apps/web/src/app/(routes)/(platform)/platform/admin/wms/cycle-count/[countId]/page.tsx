@@ -21,6 +21,7 @@ import CardContent from '@/app/_ui/components/Card/CardContent';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import ScanInput from '@/app/_wms/components/ScanInput';
+import type { ScanInputHandle } from '@/app/_wms/components/ScanInput';
 import caseScanMatchesLwin from '@/app/_wms/utils/caseScanMatchesLwin';
 import useTRPC, { useTRPCClient } from '@/lib/trpc/browser';
 
@@ -47,6 +48,8 @@ const CycleCountDetailPage = () => {
   /* The quantity input of each line, so a scan can jump straight to it */
   const qtyInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const [scanError, setScanError] = useState<string | null>(null);
+  /* Back to the scan box once a line is saved, so the next scan lands there and not in a Qty box */
+  const scanInputRef = useRef<ScanInputHandle>(null);
 
   const { data, isLoading, refetch } = useQuery({
     ...api.wms.admin.cycleCounts.getOne.queryOptions({ countId }),
@@ -106,6 +109,7 @@ const CycleCountDetailPage = () => {
           countedQuantity: quantity,
         });
         toast.success('Saved');
+        scanInputRef.current?.focus();
         void refetch();
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to save';
@@ -427,6 +431,7 @@ const CycleCountDetailPage = () => {
 
             {/* Scan a case to jump to its line */}
             <ScanInput
+              ref={scanInputRef}
               onScan={handleScan}
               placeholder="Scan case barcode..."
               error={scanError ?? undefined}

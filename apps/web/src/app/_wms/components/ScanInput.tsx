@@ -155,6 +155,18 @@ const ScanInput = forwardRef<ScanInputHandle, ScanInputProps>(({
   // Cooldown after successful scan - ignore all input during this period
   const SCAN_COOLDOWN_MS = 2000;
 
+  /*
+    Back to the scan box for the next scan, unless the operator has moved on.
+    A screen that sends a scan to another field (the cycle count jumps to the
+    line's Qty box) lost the cursor two seconds later, and the page scrolled
+    back to the top while they typed the count.
+  */
+  const refocusForNextScan = useCallback(() => {
+    const active = typeof document === 'undefined' ? null : document.activeElement;
+    if (active && active !== document.body && active !== inputRef.current) return;
+    inputRef.current?.focus();
+  }, []);
+
   // Guaranteed cooldown: disables input during cooldown, then re-enables and re-focuses.
   // This runs after EVERY scan regardless of whether isLoading is passed.
   const startCooldown = useCallback(() => {
@@ -175,10 +187,10 @@ const ScanInput = forwardRef<ScanInputHandle, ScanInputProps>(({
         inputRef.current.disabled = !!disabled;
       }
       if (!disabled) {
-        inputRef.current?.focus();
+        refocusForNextScan();
       }
     }, SCAN_COOLDOWN_MS);
-  }, [disabled]);
+  }, [disabled, refocusForNextScan]);
 
   // Clean up cooldown timer on unmount
   useEffect(() => {
@@ -208,14 +220,14 @@ const ScanInput = forwardRef<ScanInputHandle, ScanInputProps>(({
         processingRef.current = false;
         // Re-focus so the user can scan the next item
         if (!disabled) {
-          inputRef.current?.focus();
+          refocusForNextScan();
         }
       }, SCAN_COOLDOWN_MS);
       setValue('');
       valueRef.current = '';
       return () => clearTimeout(timer);
     }
-  }, [isLoading, disabled]);
+  }, [isLoading, disabled, refocusForNextScan]);
 
   // Block input while loading
   useEffect(() => {
