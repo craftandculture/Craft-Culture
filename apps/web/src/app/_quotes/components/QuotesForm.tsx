@@ -531,7 +531,7 @@ const QuotesForm = () => {
       }
 
       if (allProducts.length === 0) {
-        alert('No products available to download.');
+        toast.error('No products available to download.');
         return;
       }
 
@@ -567,7 +567,7 @@ const QuotesForm = () => {
 
       exportInventoryToExcel(inventoryItems);
     } catch (error) {
-      alert(
+      toast.error(
         `Failed to download inventory: ${error instanceof Error ? error.message : 'Unknown error'}. Please try again or contact support if the issue persists.`,
       );
     } finally {

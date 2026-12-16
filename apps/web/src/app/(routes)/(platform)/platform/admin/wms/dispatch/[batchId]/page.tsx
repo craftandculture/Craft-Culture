@@ -22,6 +22,7 @@ import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
 import Card from '@/app/_ui/components/Card/Card';
 import CardContent from '@/app/_ui/components/Card/CardContent';
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import ZebraPrint from '@/app/_wms/components/ZebraPrint';
@@ -37,6 +38,7 @@ import fileHref from '@/utils/fileHref';
 const WMSDispatchBatchDetailPage = () => {
   const params = useParams();
   const api = useTRPC();
+  const { confirm, confirmDialog } = useConfirmDialog();
   const queryClient = useQueryClient();
   const { print } = usePrint();
   const batchId = params.batchId as string;
@@ -296,17 +298,23 @@ const WMSDispatchBatchDetailPage = () => {
           {canDispatch && (
             <Button
               variant="default"
-              onClick={() => {
+              onClick={async () => {
                 // Pre-flight: dispatch marks the truck departed (hard to
                 // reverse, generates the delivery note) — confirm the load first.
                 if (
-                  confirm(
-                    `Dispatch to ${batch.distributorName}?\n\n` +
-                      `• ${batch.orderCount} order${batch.orderCount === 1 ? '' : 's'}\n` +
-                      `• ${batch.totalCases} case${batch.totalCases === 1 ? '' : 's'}\n` +
-                      `• ${batch.palletCount ?? 1} pallet${(batch.palletCount ?? 1) === 1 ? '' : 's'}\n\n` +
-                      `This marks the truck as departed.`,
-                  )
+                  await confirm({
+                    title: `Dispatch to ${batch.distributorName}?`,
+                    description: (
+                      <span className="whitespace-pre-line">
+                        {`• ${batch.orderCount} order${batch.orderCount === 1 ? '' : 's'}\n` +
+                          `• ${batch.totalCases} case${batch.totalCases === 1 ? '' : 's'}\n` +
+                          `• ${batch.palletCount ?? 1} pallet${(batch.palletCount ?? 1) === 1 ? '' : 's'}\n\n` +
+                          `This marks the truck as departed.`}
+                      </span>
+                    ),
+                    confirmLabel: 'Dispatch',
+                    size: 'scanner',
+                  })
                 ) {
                   handleUpdateStatus('dispatched');
                 }
@@ -621,6 +629,7 @@ const WMSDispatchBatchDetailPage = () => {
           </Card>
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 };

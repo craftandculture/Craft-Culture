@@ -3,12 +3,14 @@ import {
   IconBottle,
   IconBuildingWarehouse,
   IconCoin,
+  IconDatabase,
   IconDatabaseSearch,
   IconHome2,
   IconListCheck,
   IconPackage,
   IconSettings,
   IconShip,
+  IconTag,
   IconUsers,
 } from '@tabler/icons-react';
 
@@ -46,8 +48,13 @@ export interface AdminNavSection {
  * pages behind the desktop one.
  *
  * Retired from the menu in October 2026, unused all year: My Quotes,
- * Commissions, Freight Bills and Quote Approvals (the original Quote Tool's
- * review queue). The pages still open from a direct link.
+ * Commissions and Freight Bills. The pages still open from a direct link.
+ * Quote Approvals returned under Pricing in December 2026: the header's
+ * "Approvals" link was the only way in.
+ *
+ * Finance was split in December 2026 (eleven mixed tabs) into Finance
+ * (money in and out), Pricing (setting and quoting prices) and Data tools
+ * (catalogue and Zoho housekeeping).
  */
 const adminNav: AdminNavSection[] = [
   { key: 'home', label: 'Home', href: '/platform/admin/home', icon: IconHome2, inTopNav: true, forOperators: false, links: [] },
@@ -65,7 +72,7 @@ const adminNav: AdminNavSection[] = [
       { label: 'Private Orders', href: '/platform/admin/private-orders' },
       { label: 'Zoho Sales', href: '/platform/admin/zoho-sales-orders' },
       { label: 'Order Check', href: '/platform/admin/order-check' },
-      { label: 'Zoho Codes', href: '/platform/admin/zoho-codes' },
+      { label: 'Reorder Watch', href: '/platform/admin/reorder-watch' },
       { label: 'Source', href: '/platform/admin/source' },
       { label: 'Order Emails', href: '/platform/admin/order-emails', staffOnly: true },
     ],
@@ -148,24 +155,50 @@ const adminNav: AdminNavSection[] = [
   {
     key: 'finance',
     label: 'Finance',
-    // Opens on the screen used daily; Commissions (B2C reps) has been empty for months
-    href: '/platform/admin/pricing-manager',
+    // Distribution, not Payments: Payments and Daily Sales are staff-only
+    href: '/platform/admin/distribution',
     icon: IconCoin,
     inTopNav: true,
     forOperators: false,
     links: [
-      { label: 'Pricing Manager', href: '/platform/admin/pricing-manager' },
       { label: 'Payments', href: '/platform/admin/payments', staffOnly: true },
+      // Also under Cellar; a page in two sections lights the first (Cellar)
+      { label: 'Payouts', href: '/platform/admin/payouts' },
       { label: 'Daily Sales', href: '/platform/admin/daily-sales', staffOnly: true },
       { label: 'Distribution', href: '/platform/admin/distribution' },
-      { label: 'Quote Builder', href: '/platform/admin/quote-builder' },
-      { label: 'Client LPOs', href: '/platform/admin/lpo' },
       // Triangulation stays until Crurated's figures agree in both
       { label: 'Triangulation', href: '/platform/admin/triangulation' },
-      { label: 'Wine Labs', href: '/platform/admin/wine-labs', staffOnly: true },
-      { label: 'LWIN from a sheet', href: '/platform/admin/wine-labs/lwin-sheet', staffOnly: true },
+    ],
+  },
+  {
+    key: 'pricing',
+    label: 'Pricing',
+    // Opens on the screen used daily
+    href: '/platform/admin/pricing-manager',
+    icon: IconTag,
+    inTopNav: true,
+    forOperators: false,
+    links: [
+      { label: 'Pricing Manager', href: '/platform/admin/pricing-manager' },
       { label: 'Pricing Settings', href: '/platform/admin/pricing' },
       { label: 'Calculator', href: '/platform/admin/pricing-calculator' },
+      { label: 'Quote Builder', href: '/platform/admin/quote-builder' },
+      { label: 'Quote Approvals', href: '/platform/admin/quote-approvals' },
+      { label: 'Client LPOs', href: '/platform/admin/lpo' },
+    ],
+  },
+  {
+    key: 'data',
+    label: 'Data tools',
+    href: '/platform/admin/zoho-codes',
+    icon: IconDatabase,
+    inTopNav: true,
+    forOperators: false,
+    links: [
+      { label: 'Wine Labs', href: '/platform/admin/wine-labs', staffOnly: true },
+      { label: 'LWIN from a sheet', href: '/platform/admin/wine-labs/lwin-sheet', staffOnly: true },
+      { label: 'Zoho Codes', href: '/platform/admin/zoho-codes' },
+      { label: 'Zoho Import', href: '/platform/admin/zoho-import' },
     ],
   },
   {
@@ -187,7 +220,6 @@ const adminNav: AdminNavSection[] = [
     links: [
       { label: 'Activity', href: '/platform/admin/activity' },
       { label: 'Sent Emails', href: '/platform/admin/sent-emails', staffOnly: true },
-      { label: 'Zoho Import', href: '/platform/admin/zoho-import' },
       { label: 'Settings', href: '/platform/admin/settings' },
     ],
   },

@@ -23,6 +23,7 @@ import { toast } from 'sonner';
 
 import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import DataTable from '@/app/_ui/components/DataTable/DataTable';
 import DropdownMenu from '@/app/_ui/components/DropdownMenu/DropdownMenu';
 import DropdownMenuContent from '@/app/_ui/components/DropdownMenu/DropdownMenuContent';
@@ -60,6 +61,7 @@ const statusFilters: StatusFilter[] = [
  */
 const QuotesList = () => {
   const trpcClient = useTRPCClient();
+  const { confirm, confirmDialog } = useConfirmDialog();
   const queryClient = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -116,7 +118,12 @@ const QuotesList = () => {
 
   const handleDelete = async (quoteId: string) => {
     if (
-      window.confirm('Are you sure you want to delete this quote? This cannot be undone.')
+      await confirm({
+        title: 'Delete this quote?',
+        description: 'This cannot be undone.',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      })
     ) {
       try {
         await trpcClient.quotes.delete.mutate({ id: quoteId });
@@ -591,6 +598,7 @@ const QuotesList = () => {
         open={isDetailsDialogOpen}
         onOpenChange={setIsDetailsDialogOpen}
       />
+      {confirmDialog}
     </div>
   );
 };

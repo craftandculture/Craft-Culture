@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 
 import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import authBrowserClient from '@/lib/better-auth/browser';
@@ -46,6 +47,7 @@ const getDeviceName = () => {
  * Security section for managing passkeys and authentication methods
  */
 const SecuritySection = () => {
+  const { confirm, confirmDialog } = useConfirmDialog();
   const trpcClient = useTRPCClient();
   const queryClient = useQueryClient();
   const [supportsPasskey, setSupportsPasskey] = useState(false);
@@ -115,11 +117,14 @@ const SecuritySection = () => {
     }
   };
 
-  const handleDeletePasskey = (id: string) => {
+  const handleDeletePasskey = async (id: string) => {
     if (
-      window.confirm(
-        'Are you sure you want to remove this passkey? You will no longer be able to sign in with it.',
-      )
+      await confirm({
+        title: 'Remove this passkey?',
+        description: 'You will no longer be able to sign in with it.',
+        confirmLabel: 'Remove',
+        tone: 'danger',
+      })
     ) {
       deleteMutation.mutate(id);
     }
@@ -229,6 +234,7 @@ const SecuritySection = () => {
           </div>
         )}
       </div>
+      {confirmDialog}
     </div>
   );
 };

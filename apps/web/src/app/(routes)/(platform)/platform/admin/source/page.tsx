@@ -21,6 +21,7 @@ import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
 import Card from '@/app/_ui/components/Card/Card';
 import CardContent from '@/app/_ui/components/Card/CardContent';
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import type { sourceRfqStatus } from '@/database/schema';
 import useTRPC from '@/lib/trpc/browser';
@@ -32,6 +33,7 @@ type RfqStatus = (typeof sourceRfqStatus.enumValues)[number];
  */
 const SourcePage = () => {
   const api = useTRPC();
+  const { confirm, confirmDialog } = useConfirmDialog();
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<RfqStatus | 'all'>('all');
@@ -56,10 +58,21 @@ const SourcePage = () => {
     }),
   );
 
-  const handleDelete = (e: React.MouseEvent, rfqId: string, rfqName: string) => {
+  const handleDelete = async (
+    e: React.MouseEvent,
+    rfqId: string,
+    rfqName: string,
+  ) => {
     e.preventDefault();
     e.stopPropagation();
-    if (confirm(`Delete RFQ "${rfqName}"? This cannot be undone.`)) {
+    if (
+      await confirm({
+        title: `Delete RFQ "${rfqName}"?`,
+        description: 'This cannot be undone.',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      })
+    ) {
       deleteRfq({ rfqId });
     }
   };
@@ -248,6 +261,7 @@ const SourcePage = () => {
           </div>
         )}
       </div>
+      {confirmDialog}
     </div>
   );
 };

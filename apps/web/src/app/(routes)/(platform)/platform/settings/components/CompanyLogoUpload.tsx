@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 
 import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import { useTRPCClient } from '@/lib/trpc/browser';
 
@@ -17,6 +18,7 @@ import { useTRPCClient } from '@/lib/trpc/browser';
  * Allows users to upload, preview, and remove their company logo
  */
 const CompanyLogoUpload = () => {
+  const { confirm, confirmDialog } = useConfirmDialog();
   const trpcClient = useTRPCClient();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -101,8 +103,14 @@ const CompanyLogoUpload = () => {
     fileInputRef.current?.click();
   };
 
-  const handleRemove = () => {
-    if (window.confirm('Are you sure you want to remove your logo?')) {
+  const handleRemove = async () => {
+    if (
+      await confirm({
+        title: 'Remove your logo?',
+        confirmLabel: 'Remove',
+        tone: 'danger',
+      })
+    ) {
       removeMutation.mutate();
     }
   };
@@ -186,6 +194,7 @@ const CompanyLogoUpload = () => {
       <Typography variant="bodyXs" colorRole="muted">
         PNG or JPG, max 2MB • Recommended: 400x200px (2:1 ratio)
       </Typography>
+      {confirmDialog}
     </div>
   );
 };

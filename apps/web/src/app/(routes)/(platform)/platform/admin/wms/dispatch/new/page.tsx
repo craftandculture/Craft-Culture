@@ -23,6 +23,7 @@ import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
 import Card from '@/app/_ui/components/Card/Card';
 import CardContent from '@/app/_ui/components/Card/CardContent';
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import ClientMark from '@/app/_wms/components/ClientMark';
@@ -69,6 +70,7 @@ interface SelectedOrder {
 const DispatchWizardPage = () => {
   const router = useRouter();
   const api = useTRPC();
+  const { confirm, confirmDialog } = useConfirmDialog();
   const queryClient = useQueryClient();
 
   const [step, setStep] = useState<Step>('select-orders');
@@ -136,12 +138,23 @@ const DispatchWizardPage = () => {
     */
     onError: (error, variables) => {
       if (
-        error.data?.code === 'PRECONDITION_FAILED' &&
-        !variables.confirmUnpicked &&
-        window.confirm(`${error.message}\n\nDispatch anyway?`)
+        error.data?.code !== 'PRECONDITION_FAILED' ||
+        variables.confirmUnpicked
       ) {
-        dispatchMutation.mutate({ ...variables, confirmUnpicked: true });
+        return;
       }
+      // Not awaited: the mutation settles while the operator decides
+      void confirm({
+        title: 'Dispatch anyway?',
+        description: (
+          <span className="whitespace-pre-line">{error.message}</span>
+        ),
+        confirmLabel: 'Dispatch anyway',
+        tone: 'danger',
+        size: 'scanner',
+      }).then((ok) => {
+        if (ok) dispatchMutation.mutate({ ...variables, confirmUnpicked: true });
+      });
     },
   });
 
@@ -792,6 +805,7 @@ const DispatchWizardPage = () => {
           </>
         )}
       </div>
+      {confirmDialog}
     </div>
   );
 };

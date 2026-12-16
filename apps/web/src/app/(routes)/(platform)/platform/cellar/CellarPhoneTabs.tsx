@@ -1,28 +1,14 @@
 'use client';
 
-import {
-  IconBottle,
-  IconDots,
-  IconFileInvoice,
-  IconFileText,
-  IconHistory,
-  IconShoppingBag,
-  IconSparkles,
-  IconStars,
-  IconTag,
-  IconTruckDelivery,
-  IconUserCircle,
-  IconX,
-} from '@tabler/icons-react';
+import { IconDots, IconX } from '@tabler/icons-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
+import cellarNav from '@/app/_cellar/constants/cellarNav';
 import useIsCellarViewer from '@/app/_cellar/hooks/useIsCellarViewer';
+import isOn from '@/app/_cellar/utils/isCellarNavOn';
 import useWhatsNewDot from '@/app/_productUpdates/hooks/useWhatsNewDot';
-
-const isOn = (pathname: string, href: string) =>
-  href === '/platform/cellar' ? pathname === href : pathname.startsWith(href);
 
 /**
  * The member's navigation on a phone: four places within thumb reach
@@ -42,25 +28,16 @@ const CellarPhoneTabs = () => {
 
   useEffect(() => setMoreOpen(false), [pathname]);
 
-  // The same split as the desktop: the four places, then the account under More
-  const main = [
-    { href: '/platform/cellar', label: 'Your cellar', icon: IconBottle },
-    { href: '/platform/cellar/available', label: 'C&C List', icon: IconSparkles },
-    { href: '/platform/cellar/deliveries', label: 'Deliveries', icon: IconTruckDelivery },
-    { href: '/platform/cellar/selling', label: 'Selling', icon: IconTag },
-  ];
+  // The same split as the desktop, from the one cellarNav definition
+  const main = cellarNav.places;
 
   const more = [
-    { href: '/platform/cellar/statement', label: 'Statements', icon: IconFileText },
-    ...(isViewer ? [] : [{ href: '/platform/cellar/invoices', label: 'Invoices', icon: IconFileInvoice }]),
-    { href: '/platform/cellar/purchases', label: 'Purchases', icon: IconShoppingBag },
-    { href: '/platform/cellar/activity', label: 'Activity', icon: IconHistory },
-    { href: '/platform/cellar/profile', label: 'Your details', icon: IconUserCircle },
-    ...(whatsNew.enabled ? [{ href: '/platform/cellar/whats-new', label: 'What’s New', icon: IconStars }] : []),
+    ...cellarNav.account.filter((link) => !(isViewer && link.holderOnly)),
+    ...(whatsNew.enabled ? [cellarNav.whatsNew] : []),
   ];
 
   // The bottom bar stays at four places; a dot on More says something is new
-  const moreDot = whatsNew.hasNew && !isOn(pathname, '/platform/cellar/whats-new');
+  const moreDot = whatsNew.hasNew && !isOn(pathname, cellarNav.whatsNew.href);
 
   const moreActive = more.some((item) => isOn(pathname, item.href));
 
@@ -95,7 +72,7 @@ const CellarPhoneTabs = () => {
                   >
                     <item.icon size={20} className="text-text-muted" />
                     {item.label}
-                    {moreDot && item.href === '/platform/cellar/whats-new' && (
+                    {moreDot && item.href === cellarNav.whatsNew.href && (
                       <span className="ml-auto size-2 rounded-full bg-emerald-500" aria-label="New updates" />
                     )}
                   </Link>
@@ -118,7 +95,7 @@ const CellarPhoneTabs = () => {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-px text-[10px] ${
+                className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-px text-center text-[10px] leading-tight ${
                   active ? 'text-text-primary font-semibold' : 'text-text-muted'
                 }`}
               >

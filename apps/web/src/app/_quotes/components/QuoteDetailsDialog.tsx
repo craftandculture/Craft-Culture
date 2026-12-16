@@ -24,6 +24,7 @@ import { toast } from 'sonner';
 
 import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Dialog from '@/app/_ui/components/Dialog/Dialog';
 import DialogBody from '@/app/_ui/components/Dialog/DialogBody';
 import DialogContent from '@/app/_ui/components/Dialog/DialogContent';
@@ -53,6 +54,7 @@ interface QuoteDetailsDialogProps extends DialogProps {
  */
 const QuoteDetailsDialog = ({ quote, open, onOpenChange }: QuoteDetailsDialogProps) => {
   const api = useTRPC();
+  const { confirm, confirmDialog } = useConfirmDialog();
   const trpcClient = useTRPCClient();
   const queryClient = useQueryClient();
   const [isExporting, setIsExporting] = useState(false);
@@ -296,14 +298,14 @@ const QuoteDetailsDialog = ({ quote, open, onOpenChange }: QuoteDetailsDialogPro
   });
 
   // Handle submit buy request
-  const handleSubmitBuyRequest = () => {
+  const handleSubmitBuyRequest = async () => {
     if (!quote) return;
 
     const confirmMessage = quote.status === 'revision_requested'
       ? 'Resubmit this order request?'
       : 'Place this order request?';
 
-    if (window.confirm(confirmMessage)) {
+    if (await confirm({ title: confirmMessage, confirmLabel: 'Submit' })) {
       submitBuyRequestMutation.mutate(quote.id);
     }
   };
@@ -936,8 +938,14 @@ const QuoteDetailsDialog = ({ quote, open, onOpenChange }: QuoteDetailsDialogPro
                             (lineItems.length + fulfilledOocItems.length) > 1 && (
                             <button
                               type="button"
-                              onClick={() => {
-                                if (window.confirm(`Remove "${product.name}" from this quote?`)) {
+                              onClick={async () => {
+                                if (
+                                  await confirm({
+                                    title: `Remove "${product.name}" from this quote?`,
+                                    confirmLabel: 'Remove',
+                                    tone: 'danger',
+                                  })
+                                ) {
                                   removeLineItemMutation.mutate({ productId: item.productId });
                                 }
                               }}
@@ -1029,8 +1037,14 @@ const QuoteDetailsDialog = ({ quote, open, onOpenChange }: QuoteDetailsDialogPro
                         (lineItems.length + fulfilledOocItems.length) > 1 && (
                         <button
                           type="button"
-                          onClick={() => {
-                            if (window.confirm(`Remove "${item.productName}" from this quote?`)) {
+                          onClick={async () => {
+                            if (
+                              await confirm({
+                                title: `Remove "${item.productName}" from this quote?`,
+                                confirmLabel: 'Remove',
+                                tone: 'danger',
+                              })
+                            ) {
                               removeFulfilledOocItemMutation.mutate({ requestId: item.requestId });
                             }
                           }}
@@ -1650,6 +1664,7 @@ const QuoteDetailsDialog = ({ quote, open, onOpenChange }: QuoteDetailsDialogPro
           )}
         </DialogFooter>
       </DialogContent>
+      {confirmDialog}
     </Dialog>
   );
 };

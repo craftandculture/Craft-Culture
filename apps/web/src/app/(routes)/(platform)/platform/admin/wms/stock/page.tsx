@@ -25,6 +25,7 @@ import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
 import Card from '@/app/_ui/components/Card/Card';
 import CardContent from '@/app/_ui/components/Card/CardContent';
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import CapacityBar from '@/app/_wms/components/CapacityBar';
@@ -45,6 +46,7 @@ type TabView = 'product' | 'location' | 'owner';
  */
 const WMSStockPage = () => {
   const api = useTRPC();
+  const { confirm, confirmDialog } = useConfirmDialog();
   const { print } = usePrint();
   const labelOwner = useLabelOwner();
   const [activeTab, setActiveTab] = useState<TabView>('product');
@@ -91,17 +93,22 @@ const WMSStockPage = () => {
       if (data.dryRun) {
         if (data.summary.adjusted === 0) {
           toast.info(`All ${data.summary.matched} items already match Zoho. Nothing to change.`);
-        } else if (
-          window.confirm(
-            `Zoho stock will be adjusted for ${data.summary.adjusted} item(s) to match the warehouse.\n` +
-              `${data.summary.matched} already match` +
-              (data.summary.notFound > 0
-                ? `, ${data.summary.notFound} have no Zoho item with the same SKU and are left alone`
+        } else {
+          const summary = data.summary;
+          void confirm({
+            title: 'Adjust Zoho now?',
+            description:
+              `Zoho stock will be adjusted for ${summary.adjusted} item(s) to match the warehouse. ` +
+              `${summary.matched} already match` +
+              (summary.notFound > 0
+                ? `, ${summary.notFound} have no Zoho item with the same SKU and are left alone`
                 : '') +
-              '.\n\nAdjust Zoho now?',
-          )
-        ) {
-          syncToZoho({ dryRun: false });
+              '.',
+            confirmLabel: 'Adjust Zoho',
+            size: 'scanner',
+          }).then((ok) => {
+            if (ok) syncToZoho({ dryRun: false });
+          });
         }
         return;
       } else if (data.summary.adjusted > 0) {
@@ -549,6 +556,7 @@ const WMSStockPage = () => {
           </div>
         )}
       </div>
+      {confirmDialog}
     </div>
   );
 };

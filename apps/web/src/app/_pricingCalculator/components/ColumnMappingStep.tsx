@@ -2,6 +2,7 @@
 
 import { IconArrowRight, IconLoader2 } from '@tabler/icons-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 
 import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
@@ -122,7 +123,7 @@ const ColumnMappingStep = ({
     const missingRequired = requiredFields.filter((f) => !mapping[f.id]);
 
     if (missingRequired.length > 0) {
-      alert(`Please map required fields: ${missingRequired.map((f) => f.label).join(', ')}`);
+      toast.error(`Please map required fields: ${missingRequired.map((f) => f.label).join(', ')}`);
       return;
     }
 

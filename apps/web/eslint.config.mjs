@@ -64,6 +64,18 @@ const eslintConfig = [
       '@typescript-eslint/no-empty-object-type': 'off',
       '@typescript-eslint/no-unused-expressions': 'off',
       '@typescript-eslint/no-floating-promises': 'error',
+      // Chrome can suppress native dialogs, so the action silently does nothing.
+      // Use useConfirmDialog / ConfirmDialog (or a toast) instead.
+      'no-restricted-globals': [
+        'error',
+        { name: 'confirm', message: 'Use useConfirmDialog from _ui instead.' },
+        { name: 'alert', message: 'Use a toast or ConfirmDialog instead.' },
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'window', property: 'confirm', message: 'Use useConfirmDialog from _ui instead.' },
+        { object: 'window', property: 'alert', message: 'Use a toast or ConfirmDialog instead.' },
+      ],
     },
   },
   ...pluginQuery.configs['flat/recommended'],

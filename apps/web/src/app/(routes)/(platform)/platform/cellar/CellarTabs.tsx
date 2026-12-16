@@ -1,84 +1,22 @@
 'use client';
 
-import {
-  IconBottle,
-  IconFileInvoice,
-  IconFileText,
-  IconHistory,
-  IconShoppingBag,
-  IconSparkles,
-  IconStars,
-  IconTag,
-  IconTruckDelivery,
-  IconUserCircle,
-} from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import accessLevels from '@/app/_cellar/constants/accessLevels';
+import cellarNav from '@/app/_cellar/constants/cellarNav';
 import useIsCellarViewer from '@/app/_cellar/hooks/useIsCellarViewer';
+import isOn from '@/app/_cellar/utils/isCellarNavOn';
 import useWhatsNewDot from '@/app/_productUpdates/hooks/useWhatsNewDot';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import useTRPC from '@/lib/trpc/browser';
 
 import CellarPhoneTabs from './CellarPhoneTabs';
 
-/**
- * The places a member works in: their wine, buying more, getting it home and
- * selling it. The same four, in the same order, as the phone's bottom bar.
- */
-const coreTabs = [
-  { href: '/platform/cellar', label: 'Your cellar', icon: IconBottle },
-  /*
-    "The pool" was our word for it, not a member's. What they want to know is
-    what they can add to their cellar today, so the tab says that. The name is
-    "C&C Cellar List"; the phone's bottom bar has room only for "C&C List".
-  */
-  {
-    href: '/platform/cellar/available',
-    label: 'C&C Cellar List',
-    icon: IconSparkles,
-  },
-  {
-    href: '/platform/cellar/deliveries',
-    label: 'Deliveries',
-    icon: IconTruckDelivery,
-  },
-  { href: '/platform/cellar/selling', label: 'Selling', icon: IconTag },
-];
-
-/** Paperwork about the account, kept apart from the places so the tabs stay short */
-const accountLinks = [
-  {
-    href: '/platform/cellar/statement',
-    label: 'Statements',
-    icon: IconFileText,
-  },
-  /* A guest the cellar is shared with sees no invoices, as on the phone */
-  {
-    href: '/platform/cellar/invoices',
-    label: 'Invoices',
-    icon: IconFileInvoice,
-    holderOnly: true,
-  },
-  {
-    href: '/platform/cellar/purchases',
-    label: 'Purchases',
-    icon: IconShoppingBag,
-  },
-  { href: '/platform/cellar/activity', label: 'Activity', icon: IconHistory },
-  {
-    href: '/platform/cellar/profile',
-    label: 'Your details',
-    icon: IconUserCircle,
-  },
-];
-
-const WHATS_NEW_HREF = '/platform/cellar/whats-new';
-
-const isOn = (pathname: string, href: string) =>
-  href === '/platform/cellar' ? pathname === href : pathname.startsWith(href);
+const { places: coreTabs, account: accountLinks, whatsNew: whatsNewLink } =
+  cellarNav;
+const WHATS_NEW_HREF = whatsNewLink.href;
 
 /**
  * Navigation across a member's cellar
@@ -185,8 +123,8 @@ const CellarTabs = () => {
                     : 'text-text-muted hover:text-text-primary font-medium'
                 }`}
               >
-                <IconStars size={14} />
-                What&rsquo;s New
+                <whatsNewLink.icon size={14} />
+                {whatsNewLink.label}
                 {whatsNew.hasNew && !isOn(pathname, WHATS_NEW_HREF) && (
                   <span
                     className="size-1.5 rounded-full bg-emerald-500"

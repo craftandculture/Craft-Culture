@@ -20,6 +20,8 @@ export interface ConfirmDialogProps {
   cancelLabel?: React.ReactNode;
   /** danger = a red confirm button for anything that removes or undoes work */
   tone?: 'default' | 'danger';
+  /** scanner = large, stacked, full-width buttons for TC27 /wms screens */
+  size?: 'default' | 'scanner';
   onConfirm: () => void;
 }
 
@@ -35,8 +37,14 @@ const ConfirmDialog = ({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   tone = 'default',
+  size = 'default',
   onConfirm,
-}: ConfirmDialogProps) => (
+}: ConfirmDialogProps) => {
+  const isScanner = size === 'scanner';
+  const buttonSize = isScanner ? 'xl' : 'sm';
+  const buttonClass = isScanner ? 'h-14 w-full text-base' : undefined;
+
+  return (
   <AlertDialog open={open} onOpenChange={onOpenChange}>
     <AlertDialogContent>
       <AlertDialogHeader>
@@ -45,15 +53,18 @@ const ConfirmDialog = ({
           <AlertDialogDescription>{description}</AlertDialogDescription>
         )}
       </AlertDialogHeader>
-      <AlertDialogFooter>
+      <AlertDialogFooter
+        className={isScanner ? 'flex-col-reverse gap-3 sm:flex-col-reverse' : undefined}
+      >
         <AlertDialogCancel asChild>
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size={buttonSize} className={buttonClass}>
             <ButtonContent>{cancelLabel}</ButtonContent>
           </Button>
         </AlertDialogCancel>
         <AlertDialogAction asChild>
           <Button
-            size="sm"
+            size={buttonSize}
+            className={buttonClass}
             colorRole={tone === 'danger' ? 'danger' : 'brand'}
             onClick={onConfirm}
           >
@@ -63,6 +74,7 @@ const ConfirmDialog = ({
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>
-);
+  );
+};
 
 export default ConfirmDialog;

@@ -18,6 +18,7 @@ import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
 import Card from '@/app/_ui/components/Card/Card';
 import CardContent from '@/app/_ui/components/Card/CardContent';
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import useTRPC from '@/lib/trpc/browser';
@@ -28,6 +29,7 @@ import useTRPC from '@/lib/trpc/browser';
  */
 const ReconcilePage = () => {
   const api = useTRPC();
+  const { confirm, confirmDialog } = useConfirmDialog();
   const queryClient = useQueryClient();
   const [deleteReason, setDeleteReason] = useState('Duplicate/orphan stock record from receiving retry');
 
@@ -117,11 +119,18 @@ const ReconcilePage = () => {
               <Button
                 variant="default"
                 size="sm"
-                onClick={() => {
+                onClick={async () => {
                   if (
-                    confirm(
-                      'Reconcile records the movements the ledger is missing — a pack re-designation as a repack, and stock that arrived without paperwork as an arrival.\n\nIt never changes a stock quantity and never deletes stock. Under-counts are listed for you to count, not fixed.\n\nContinue?',
-                    )
+                    await confirm({
+                      title: 'Reconcile the ledger?',
+                      description: (
+                        <span className="whitespace-pre-line">
+                          {'Reconcile records the movements the ledger is missing — a pack re-designation as a repack, and stock that arrived without paperwork as an arrival.\n\nIt never changes a stock quantity and never deletes stock. Under-counts are listed for you to count, not fixed.'}
+                        </span>
+                      ),
+                      confirmLabel: 'Reconcile',
+                      size: 'scanner',
+                    })
                   ) {
                     autoFixMutation.mutate();
                   }
@@ -395,8 +404,15 @@ const ReconcilePage = () => {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => {
-                          if (confirm(`Delete ${record.quantityCases} cases of ${record.productName}?`)) {
+                        onClick={async () => {
+                          if (
+                            await confirm({
+                              title: `Delete ${record.quantityCases} cases of ${record.productName}?`,
+                              confirmLabel: 'Delete',
+                              tone: 'danger',
+                              size: 'scanner',
+                            })
+                          ) {
                             deleteMutation.mutate({
                               stockId: record.id,
                               reason: deleteReason,
@@ -469,8 +485,15 @@ const ReconcilePage = () => {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => {
-                          if (confirm(`Delete ${record.quantityCases} cases of ${record.productName}?`)) {
+                        onClick={async () => {
+                          if (
+                            await confirm({
+                              title: `Delete ${record.quantityCases} cases of ${record.productName}?`,
+                              confirmLabel: 'Delete',
+                              tone: 'danger',
+                              size: 'scanner',
+                            })
+                          ) {
                             deleteMutation.mutate({
                               stockId: record.id,
                               reason: deleteReason,
@@ -526,6 +549,7 @@ const ReconcilePage = () => {
           </CardContent>
         </Card>
       </div>
+      {confirmDialog}
     </div>
   );
 };

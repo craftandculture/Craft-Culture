@@ -6,6 +6,7 @@ import {
   IconCheck,
   IconChevronLeft,
   IconChevronRight,
+  IconDots,
   IconHandStop,
   IconLoader2,
   IconPackage,
@@ -24,6 +25,11 @@ import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
 import Card from '@/app/_ui/components/Card/Card';
 import CardContent from '@/app/_ui/components/Card/CardContent';
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
+import DropdownMenu from '@/app/_ui/components/DropdownMenu/DropdownMenu';
+import DropdownMenuContent from '@/app/_ui/components/DropdownMenu/DropdownMenuContent';
+import DropdownMenuItem from '@/app/_ui/components/DropdownMenu/DropdownMenuItem';
+import DropdownMenuTrigger from '@/app/_ui/components/DropdownMenu/DropdownMenuTrigger';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import ClientMark from '@/app/_wms/components/ClientMark';
@@ -67,7 +73,7 @@ const WMSPickListDetailPage = () => {
   const [scanStep, setScanStep] = useState<'location' | 'case'>('location');
   const [scannedBarcodes, setScannedBarcodes] = useState<Set<string>>(new Set());
   const [duplicateScanError, setDuplicateScanError] = useState<string | null>(null);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const { confirm, confirmDialog } = useConfirmDialog();
   const [locationError, setLocationError] = useState<string | null>(null);
   const [isLookingUpLocation, setIsLookingUpLocation] = useState(false);
 
@@ -264,13 +270,15 @@ const WMSPickListDetailPage = () => {
     ...wmsApi.scanLocationMutationOptions(),
   });
 
-  const handleDelete = () => {
-    setShowDeleteModal(true);
-  };
-
-  const confirmDelete = () => {
-    setShowDeleteModal(false);
-    deleteMutation.mutate({ pickListId });
+  const handleDelete = async () => {
+    const ok = await confirm({
+      title: 'Delete pick list?',
+      description: 'The order will be reset so you can release it again.',
+      confirmLabel: 'Delete',
+      tone: 'danger',
+      size: 'scanner',
+    });
+    if (ok) deleteMutation.mutate({ pickListId });
   };
 
   // Auto-focus scan input
@@ -584,16 +592,34 @@ const WMSPickListDetailPage = () => {
         >
           <Icon icon={IconPrinter} size="sm" />
         </a>
+        {/* Destructive actions live behind the overflow menu, away from Print */}
         {!isComplete && (
-          <Button
-            variant="ghost"
-            className="h-10 w-10 shrink-0 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
-            onClick={handleDelete}
-            disabled={deleteMutation.isPending}
-            aria-label="Delete pick list"
-          >
-            <Icon icon={deleteMutation.isPending ? IconLoader2 : IconTrash} size="sm" />
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                className="h-10 w-10 shrink-0 text-text-muted"
+                disabled={deleteMutation.isPending}
+                aria-label="More actions"
+              >
+                <Icon
+                  icon={deleteMutation.isPending ? IconLoader2 : IconDots}
+                  size="sm"
+                />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                colorRole="danger"
+                size="lg"
+                className="min-h-12"
+                onSelect={() => void handleDelete()}
+              >
+                <Icon icon={IconTrash} size="sm" />
+                Delete pick list
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
 
@@ -1377,39 +1403,7 @@ const WMSPickListDetailPage = () => {
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
-      {showDeleteModal && (
-        <>
-          <div className="fixed inset-0 z-50 bg-black/50" onClick={() => setShowDeleteModal(false)} />
-          <div className="fixed inset-x-4 top-1/2 z-50 -translate-y-1/2 max-h-[calc(100svh-2rem)] overflow-y-auto sm:inset-x-auto sm:left-1/2 sm:w-full sm:max-w-sm sm:-translate-x-1/2">
-            <Card>
-              <CardContent className="p-5">
-                <Typography variant="headingSm" className="mb-2">
-                  Delete Pick List?
-                </Typography>
-                <Typography variant="bodySm" colorRole="muted" className="mb-4">
-                  The order will be reset so you can release it again.
-                </Typography>
-                <div className="flex gap-3">
-                  <Button variant="outline" className="h-12 flex-1" onClick={() => setShowDeleteModal(false)}>
-                    Cancel
-                  </Button>
-                  <Button
-                    colorRole="danger"
-                    className="h-12 flex-1"
-                    onClick={confirmDelete}
-                    disabled={deleteMutation.isPending}
-                  >
-                    <ButtonContent iconLeft={deleteMutation.isPending ? IconLoader2 : IconTrash}>
-                      Delete
-                    </ButtonContent>
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </>
-      )}
+      {confirmDialog}
     </div>
   );
 };

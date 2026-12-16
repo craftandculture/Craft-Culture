@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import Badge from '@/app/_ui/components/Badge/Badge';
 import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import Input from '@/app/_ui/components/Input/Input';
 import Select from '@/app/_ui/components/Select/Select';
@@ -45,6 +46,7 @@ const EMPTY_FORM: NewOverrideForm = {
  */
 const PartnerBespokePricingTable = () => {
   const api = useTRPC();
+  const { confirm, confirmDialog } = useConfirmDialog();
   const trpcClient = useTRPCClient();
   const queryClient = useQueryClient();
 
@@ -125,7 +127,14 @@ const PartnerBespokePricingTable = () => {
   };
 
   const handleDelete = async (partnerId: string, partnerName: string) => {
-    if (!confirm(`Remove bespoke pricing for ${partnerName}? They will revert to global defaults.`)) {
+    if (
+      !(await confirm({
+        title: `Remove bespoke pricing for ${partnerName}?`,
+        description: 'They will revert to global defaults.',
+        confirmLabel: 'Remove',
+        tone: 'danger',
+      }))
+    ) {
       return;
     }
 
@@ -408,6 +417,7 @@ const PartnerBespokePricingTable = () => {
           </Typography>
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 };

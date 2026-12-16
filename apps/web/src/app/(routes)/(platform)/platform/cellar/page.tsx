@@ -27,6 +27,7 @@ import type { CellarLocation } from '@/app/_cellar/components/CellarLocationStri
 import CellarPageHeader from '@/app/_cellar/components/CellarPageHeader';
 import CellarState from '@/app/_cellar/components/CellarState';
 import CellarStatTile from '@/app/_cellar/components/CellarStatTile';
+import CellarStatusDot from '@/app/_cellar/components/CellarStatusDot';
 import ConfirmAction from '@/app/_cellar/components/ConfirmAction';
 import CurrencyToggle from '@/app/_cellar/components/CurrencyToggle';
 import DeliveriesPanel from '@/app/_cellar/components/DeliveriesPanel';
@@ -1090,10 +1091,10 @@ const CellarPage = () => {
       {!isViewer && invoices?.state === 'ok' && invoices.due.length > 0 && (
         <Link
           href="/platform/cellar/invoices"
-          className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-gradient-to-b from-amber-50/70 to-transparent px-4 py-3 dark:border-amber-900/50 dark:from-amber-500/10"
+          className="border-border-muted bg-surface-warning/30 mb-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-3"
         >
           <span className="flex items-center gap-2.5">
-            <IconReceipt size={16} className="text-amber-700 dark:text-amber-300" />
+            <IconReceipt size={16} className="text-text-warning" />
             <span className="text-text-primary text-sm font-semibold">
               {invoices.due
                 .map(
@@ -1281,10 +1282,10 @@ const CellarPage = () => {
               variant="bodyXs"
               className="text-text-primary flex items-center gap-1.5 font-semibold uppercase tracking-wider"
             >
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-              </span>
+              <span
+                aria-hidden
+                className="bg-text-muted/60 inline-flex size-1.5 rounded-full"
+              />
               Delivery requests
             </Typography>
             <Typography variant="bodyXs" colorRole="muted">
@@ -1319,9 +1320,9 @@ const CellarPage = () => {
                 <div
                   className={`flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between ${
                     needsDecision
-                      ? 'bg-emerald-50/60'
+                      ? 'bg-surface-muted/60'
                       : needsAction
-                        ? 'bg-amber-50/60'
+                        ? 'bg-surface-warning/30'
                         : ''
                   }`}
                 >
@@ -1358,17 +1359,17 @@ const CellarPage = () => {
                     )}
 
                     {request.delivery?.isGift && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
+                      <CellarStatusDot>
                         Gift for {request.delivery.recipientName}
-                      </span>
+                      </CellarStatusDot>
                     )}
 
                     {needsAction && (
                       <>
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                        <CellarStatusDot tone="attention">
                           Action needed
-                        </span>
-                        <Typography variant="bodyXs" className="text-amber-700">
+                        </CellarStatusDot>
+                        <Typography variant="bodyXs" colorRole="muted">
                           {request.adminNotes ??
                             'A change is required before we can price this request'}
                         </Typography>
@@ -1426,14 +1427,14 @@ const CellarPage = () => {
                 {isOpen && (
                   <div className="border-border-muted bg-background-primary border-t px-3 py-3">
                     {needsAction && request.adminNotes && (
-                      <div className="mb-3 rounded-lg bg-amber-50 px-3 py-2">
+                      <div className="bg-surface-warning/30 mb-3 rounded-lg px-3 py-2">
                         <Typography
                           variant="bodyXs"
-                          className="mb-0.5 block font-semibold uppercase tracking-wider text-amber-800"
+                          className="text-text-warning mb-0.5 block font-semibold uppercase tracking-wider"
                         >
                           What we need changed
                         </Typography>
-                        <Typography variant="bodySm" className="text-amber-900">
+                        <Typography variant="bodySm" className="text-text-primary">
                           {request.adminNotes}
                         </Typography>
                       </div>
@@ -2007,7 +2008,7 @@ const CellarPage = () => {
                     className={`group cursor-pointer transition-colors ${
                       basketBottlesOf(wine) > 0 ||
                       (wine.uk ?? []).some((line) => (moveBasket.get(line.key) ?? 0) > 0)
-                        ? 'bg-emerald-50/50 shadow-[inset_2px_0_0_0] shadow-emerald-500 dark:bg-emerald-500/10'
+                        ? 'bg-fill-muted/50 shadow-[inset_2px_0_0_0] shadow-text-primary'
                         : 'hover:bg-fill-muted/40'
                     }`}
                   >
@@ -2026,12 +2027,12 @@ const CellarPage = () => {
                       {showLocations && location === 'all' && (
                         <span className="mt-0.5 flex flex-wrap gap-1">
                           {bottlesOf(wine) > 0 && (
-                            <span className="rounded-full bg-emerald-50 px-1.5 py-px text-[10px] font-semibold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
+                            <span className="text-text-muted text-[11px] font-medium">
                               UAE · {bottlesOf(wine)} btl
                             </span>
                           )}
                           {ukBottlesOf(wine) > 0 && (
-                            <span className="rounded-full bg-slate-100 px-1.5 py-px text-[10px] font-semibold text-slate-700 dark:bg-slate-500/20 dark:text-slate-200">
+                            <span className="text-text-muted text-[11px] font-medium">
                               UK · {ukBottlesOf(wine)} btl
                             </span>
                           )}
@@ -2298,7 +2299,7 @@ const CellarPage = () => {
                     wine. A border, a ground and an inset say whose they are.
                   */}
                   {isOpen && (
-                    <tr className="bg-fill-muted/50 shadow-[inset_3px_0_0_0] shadow-emerald-400">
+                    <tr className="bg-fill-muted/50 shadow-[inset_3px_0_0_0] shadow-text-primary">
                       <td colSpan={11} className="px-3 py-3 sm:px-6 sm:py-4">
                         <div className="border-border-muted bg-surface-primary rounded-xl border px-3.5 py-3.5 shadow-sm">
                         {wine.locations.length > 0 && location !== 'uk' && (
@@ -2313,7 +2314,7 @@ const CellarPage = () => {
                           variant="bodyXs"
                           className="text-text-muted mb-1.5 block text-[10px] font-semibold uppercase tracking-wider"
                         >
-                          <span className="mr-1.5 inline-block h-2 w-2 rounded-sm bg-emerald-400 align-middle" />
+                          <span className="bg-text-primary mr-1.5 inline-block h-2 w-2 rounded-sm align-middle" />
                           {bottleWording ? 'Holdings' : 'Cases held'}
                         </Typography>
 
@@ -2402,21 +2403,16 @@ const CellarPage = () => {
                                   </td>
                                   <td className="whitespace-nowrap px-3 py-1.5">
                                     {parcel.reservedCases > 0 ? (
-                                      <span
+                                      <CellarStatusDot
+                                        tone="attention"
                                         title="Committed against an order already placed"
-                                        className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700"
                                       >
-                                        <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
                                         {parcel.reservedCases} allocated
-                                      </span>
+                                      </CellarStatusDot>
                                     ) : (
-                                      <span
-                                        title="Stored duty-free in our bonded warehouse"
-                                        className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700"
-                                      >
-                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                                      <CellarStatusDot title="Stored duty-free in our bonded warehouse">
                                         In storage
-                                      </span>
+                                      </CellarStatusDot>
                                     )}
                                   </td>
                                   <td className="whitespace-nowrap px-3 py-1.5 text-right">
@@ -2623,22 +2619,18 @@ const CellarPage = () => {
                                       </td>
                                       <td className="px-3 py-1.5">
                                         {line.moveStatus ? (
-                                          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
+                                          <CellarStatusDot>
                                             {line.moveStatus === 'shipping' ? 'On its way to the UAE' : 'Moving to the UAE'}
-                                          </span>
+                                          </CellarStatusDot>
                                         ) : line.notes.length > 0 ? (
-                                          <span
+                                          <CellarStatusDot
+                                            tone="attention"
                                             title={line.notes.join(' · ')}
-                                            className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800"
                                           >
-                                            <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
                                             Case condition noted
-                                          </span>
+                                          </CellarStatusDot>
                                         ) : (
-                                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-500/20 dark:text-slate-200">
-                                            <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                                            In bond, UK
-                                          </span>
+                                          <CellarStatusDot>In bond, UK</CellarStatusDot>
                                         )}
                                         {line.notes.length > 0 && (
                                           <span className="text-text-muted mt-0.5 block max-w-[260px] text-[11px] normal-case">
@@ -2666,7 +2658,7 @@ const CellarPage = () => {
                                 variant="bodyXs"
                                 className="text-text-muted text-[10px] font-semibold uppercase tracking-wider"
                               >
-                                <span className="mr-1.5 inline-block h-2 w-2 rounded-sm bg-emerald-400/60 align-middle" />
+                                <span className="bg-text-muted/60 mr-1.5 inline-block h-2 w-2 rounded-sm align-middle" />
                                 Movement history
                               </Typography>
                             </div>
@@ -2782,7 +2774,7 @@ const CellarPage = () => {
 
       {basket.size > 0 && (
         <div className="border-border-muted bg-surface-primary sticky bottom-[calc(env(safe-area-inset-bottom,0px)+60px)] z-20 md:bottom-3 mt-6 overflow-hidden rounded-xl border shadow-xl">
-          <div className="h-1 bg-gradient-to-r from-emerald-500 via-emerald-400 to-emerald-200" />
+          <div className="bg-text-primary h-1" />
           <div className="p-3 sm:p-4">
           <div className="flex flex-col gap-3">
             {(() => {

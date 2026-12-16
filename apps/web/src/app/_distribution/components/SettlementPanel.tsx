@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 import Badge from '@/app/_ui/components/Badge/Badge';
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import useTRPC from '@/lib/trpc/browser';
 
@@ -50,6 +51,7 @@ const EXCEPTION_LABELS: Record<string, string> = {
  */
 const SettlementPanel = ({ outletId, month, owners }: SettlementPanelProps) => {
   const api = useTRPC();
+  const { confirm, confirmDialog } = useConfirmDialog();
   const queryClient = useQueryClient();
   const [showLines, setShowLines] = useState(false);
   const [addingAdjustment, setAddingAdjustment] = useState(false);
@@ -193,11 +195,13 @@ const SettlementPanel = ({ outletId, month, owners }: SettlementPanelProps) => {
                   ? `Clear first: ${data?.blockers.join('; ')}`
                   : 'Raise the Zoho drafts and lock the month'
               }
-              onClick={() => {
+              onClick={async () => {
                 if (
-                  window.confirm(
-                    `Approve ${month}? This raises a draft Zoho invoice to City Drinks for ${money(data?.totals.totalDue)} and a draft bill to each owner, then locks the month.`,
-                  )
+                  await confirm({
+                    title: `Approve ${month}?`,
+                    description: `This raises a draft Zoho invoice to City Drinks for ${money(data?.totals.totalDue)} and a draft bill to each owner, then locks the month.`,
+                    confirmLabel: 'Approve and lock',
+                  })
                 ) {
                   approve.mutate({ outletId, month });
                 }
@@ -498,6 +502,7 @@ const SettlementPanel = ({ outletId, month, owners }: SettlementPanelProps) => {
           </div>
         </>
       )}
+      {confirmDialog}
     </div>
   );
 };

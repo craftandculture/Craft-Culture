@@ -3,6 +3,7 @@
 import { IconMail, IconSend, IconUser } from '@tabler/icons-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 
 import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
@@ -141,7 +142,7 @@ const SendToPartnersDialog = ({
     const contactIds = selectedPartners.flatMap((p) => p.contactIds);
 
     if (partnerIds.length === 0) {
-      alert('Please select at least one partner');
+      toast.error('Please select at least one partner');
       return;
     }
 

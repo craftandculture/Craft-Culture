@@ -40,22 +40,22 @@ const CommissionBreakdown = ({
   const [isExpanded, setIsExpanded] = useState(false);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-teal-50 dark:border-emerald-900/50 dark:from-emerald-950/30 dark:to-teal-950/30">
+    <div className="overflow-hidden rounded-xl border border-border-muted bg-surface-muted">
       {/* Accordion Header */}
       <button
         type="button"
         onClick={() => setIsExpanded(!isExpanded)}
-        className="flex w-full items-center justify-between px-4 py-3 transition-colors hover:bg-emerald-100/50 dark:hover:bg-emerald-900/20 sm:px-5 sm:py-4"
+        className="flex w-full items-center justify-between px-4 py-3 transition-colors hover:bg-fill-muted sm:px-5 sm:py-4"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/10 dark:bg-emerald-500/20">
-            <IconCoins className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-fill-muted">
+            <IconCoins className="h-5 w-5 text-text-muted" />
           </div>
           <div className="flex flex-col items-start gap-0.5">
             <div className="flex items-center gap-1.5">
               <Typography
                 variant="bodySm"
-                className="font-semibold text-emerald-900 dark:text-emerald-100 sm:text-base"
+                className="font-semibold text-text-primary sm:text-base"
               >
                 Your Earnings
               </Typography>
@@ -63,7 +63,7 @@ const CommissionBreakdown = ({
             </div>
             <Typography
               variant="bodyXs"
-              className="text-[10px] text-emerald-600/70 dark:text-emerald-400/70 sm:text-xs"
+              className="text-[10px] text-text-muted sm:text-xs"
             >
               Tap to see breakdown
             </Typography>
@@ -72,12 +72,12 @@ const CommissionBreakdown = ({
         <div className="flex items-center gap-2 sm:gap-3">
           <Typography
             variant="bodySm"
-            className="text-lg font-bold text-emerald-700 dark:text-emerald-300 sm:text-xl"
+            className="text-lg font-bold text-text-primary sm:text-xl"
           >
             {formatPrice(totalCommission, currency)}
           </Typography>
           <IconChevronDown
-            className={`h-4 w-4 text-emerald-500 transition-transform sm:h-5 sm:w-5 ${
+            className={`h-4 w-4 text-text-muted transition-transform sm:h-5 sm:w-5 ${
               isExpanded ? 'rotate-180' : ''
             }`}
           />
@@ -86,31 +86,31 @@ const CommissionBreakdown = ({
 
       {/* Accordion Content - Per-line breakdown */}
       {isExpanded && (
-        <div className="border-t border-emerald-200/50 bg-white/50 px-3 py-3 dark:border-emerald-800/30 dark:bg-black/10 sm:px-4 sm:py-3">
+        <div className="border-t border-border-muted bg-surface-primary px-3 py-3 sm:px-4 sm:py-3">
           {/* Product breakdown - scrollable for many items */}
           <div className="max-h-[280px] space-y-1 overflow-y-auto pr-1">
             {lineItems.map((item, index) => (
               <div
                 key={index}
-                className="flex items-center justify-between gap-2 py-1 border-b border-emerald-100/50 last:border-b-0 dark:border-emerald-800/20"
+                className="flex items-center justify-between gap-2 py-1 border-b border-border-muted last:border-b-0"
               >
                 <div className="min-w-0 flex-1 flex items-baseline gap-2">
                   <Typography
                     variant="bodyXs"
-                    className="truncate text-[11px] text-emerald-900 dark:text-emerald-100"
+                    className="truncate text-[11px] text-text-primary"
                   >
                     {item.productName}
                   </Typography>
                   <Typography
                     variant="bodyXs"
-                    className="shrink-0 text-[10px] text-emerald-600/60 dark:text-emerald-400/50"
+                    className="shrink-0 text-[10px] text-text-muted"
                   >
                     {item.quantity}× {formatPrice(item.commissionPerCase, currency)}
                   </Typography>
                 </div>
                 <Typography
                   variant="bodyXs"
-                  className="shrink-0 tabular-nums text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+                  className="shrink-0 tabular-nums text-[11px] font-semibold text-text-primary"
                 >
                   {formatPrice(item.lineCommission, currency)}
                 </Typography>
@@ -119,16 +119,16 @@ const CommissionBreakdown = ({
           </div>
 
           {/* Total */}
-          <div className="mt-2 flex items-center justify-between border-t border-emerald-200/50 pt-2 dark:border-emerald-800/30">
+          <div className="mt-2 flex items-center justify-between border-t border-border-muted pt-2">
             <Typography
               variant="bodyXs"
-              className="font-medium text-emerald-800 dark:text-emerald-200"
+              className="font-medium text-text-primary"
             >
               Total Earnings
             </Typography>
             <Typography
               variant="bodySm"
-              className="tabular-nums font-bold text-emerald-700 dark:text-emerald-300"
+              className="tabular-nums font-bold text-text-primary"
             >
               {formatPrice(totalCommission, currency)}
             </Typography>

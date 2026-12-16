@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Dialog from '@/app/_ui/components/Dialog/Dialog';
 import DialogBody from '@/app/_ui/components/Dialog/DialogBody';
 import DialogContent from '@/app/_ui/components/Dialog/DialogContent';
@@ -61,6 +62,7 @@ const when = (value: Date | string | null) =>
  */
 const MemberEmailsAdmin = () => {
   const api = useTRPC();
+  const { confirm: askConfirm, confirmDialog } = useConfirmDialog();
   const queryClient = useQueryClient();
   const [confirm, setConfirm] = useState<Mode | null>(null);
 
@@ -158,9 +160,17 @@ const MemberEmailsAdmin = () => {
                 disabled={!wording || wording.mode === option.mode || setWording.isPending}
                 aria-pressed={wording?.mode === option.mode}
                 className={wording?.mode === option.mode ? primaryButton : smallButton}
-                onClick={() => {
+                onClick={async () => {
                   // Live changes what every member reads; ask once
-                  if (option.mode === 'live' && !window.confirm('Show every member their cellar in bottles?')) return;
+                  if (
+                    option.mode === 'live' &&
+                    !(await askConfirm({
+                      title: 'Show every member their cellar in bottles?',
+                      confirmLabel: 'Go live',
+                    }))
+                  ) {
+                    return;
+                  }
                   setWording.mutate({ mode: option.mode });
                 }}
               >
@@ -251,6 +261,7 @@ const MemberEmailsAdmin = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </div>
   );
 };

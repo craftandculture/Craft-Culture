@@ -6,7 +6,7 @@ import ConfirmDialog, { type ConfirmDialogProps } from './ConfirmDialog';
 
 export type ConfirmOptions = Pick<
   ConfirmDialogProps,
-  'title' | 'description' | 'confirmLabel' | 'cancelLabel' | 'tone'
+  'title' | 'description' | 'confirmLabel' | 'cancelLabel' | 'tone' | 'size'
 >;
 
 /**
@@ -51,6 +51,7 @@ const useConfirmDialog = () => {
       confirmLabel={options?.confirmLabel}
       cancelLabel={options?.cancelLabel}
       tone={options?.tone}
+      size={options?.size}
       onConfirm={() => settle(true)}
     />
   );

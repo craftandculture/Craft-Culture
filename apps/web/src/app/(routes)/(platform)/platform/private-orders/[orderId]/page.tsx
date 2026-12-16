@@ -44,6 +44,7 @@ import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
 import Card from '@/app/_ui/components/Card/Card';
 import CardContent from '@/app/_ui/components/Card/CardContent';
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Divider from '@/app/_ui/components/Divider/Divider';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import Input from '@/app/_ui/components/Input/Input';
@@ -203,6 +204,7 @@ const PrivateOrderDetailPage = () => {
   const params = useParams();
   const orderId = params.orderId as string;
   const api = useTRPC();
+  const { confirm, confirmDialog } = useConfirmDialog();
   const trpcClient = useTRPCClient();
   const queryClient = useQueryClient();
   const [currency, setCurrency] = useState<Currency>('USD');
@@ -440,8 +442,14 @@ const PrivateOrderDetailPage = () => {
     });
   };
 
-  const handleRemoveItem = (itemId: string) => {
-    if (confirm('Are you sure you want to remove this item?')) {
+  const handleRemoveItem = async (itemId: string) => {
+    if (
+      await confirm({
+        title: 'Remove this item?',
+        confirmLabel: 'Remove',
+        tone: 'danger',
+      })
+    ) {
       removeItem({ itemId });
     }
   };
@@ -1689,6 +1697,7 @@ const PrivateOrderDetailPage = () => {
             </CardContent>
           </Card>
       </div>
+      {confirmDialog}
     </div>
   );
 };
