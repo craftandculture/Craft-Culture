@@ -134,7 +134,8 @@ const authServerClient = betterAuth({
     cookiePrefix: clientConfig.cookiePrefix,
     defaultCookieAttributes: {
       sameSite: 'lax',
-      secure: isVercelProduction,
+      // Secure on every deployed build, previews included; only local dev is plain http
+      secure: process.env.NODE_ENV === 'production',
       httpOnly: true,
       // Explicit path ensures cookies are available site-wide
       path: '/',

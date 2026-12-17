@@ -93,9 +93,7 @@ const refreshAccessToken = async (): Promise<string> => {
   const clientSecret = clean(serverConfig.zohoClientSecret!);
   const refreshToken = clean(serverConfig.zohoRefreshToken!);
 
-  logger.info('Zoho token refresh starting', {
-    clientIdPreview: `${clientId.slice(0, 10)}...${clientId.slice(-4)}`,
-  });
+  logger.info('Zoho token refresh starting');
 
   const params = new URLSearchParams({
     grant_type: 'refresh_token',
