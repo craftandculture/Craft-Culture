@@ -1,3 +1,9 @@
+## [2.1.270](https://github.com/craftandculture/Craft-Culture/compare/v2.1.269...v2.1.270) (2026-12-17)
+
+### Features
+
+* the catalogue feed carries each wine's colour, sub-region and the date it first came in, for the new price lists ([0829ccd](https://github.com/craftandculture/Craft-Culture/commit/0829ccd740692538af83e519a78731a24368afdd))
+
 ## [2.1.269](https://github.com/craftandculture/Craft-Culture/compare/v2.1.268...v2.1.269) (2026-12-16)
 
 ### Bug Fixes
