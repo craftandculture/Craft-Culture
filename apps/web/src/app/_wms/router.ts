@@ -139,6 +139,7 @@ import adminSetSellMargin from './controller/adminSetSellMargin';
 import adminSetStockForSale from './controller/adminSetStockForSale';
 import adminSetTransferPrice from './controller/adminSetTransferPrice';
 import adminSetWineColour from './controller/adminSetWineColour';
+import adminSetWineDetails from './controller/adminSetWineDetails';
 import adminShipShortRemainder from './controller/adminShipShortRemainder';
 import adminStartCycleCount from './controller/adminStartCycleCount';
 import adminSyncStockToZoho from './controller/adminSyncStockToZoho';
@@ -297,6 +298,8 @@ const stockRouter = createTRPCRouter({
   syncToZoho: adminSyncStockToZoho,
   updateBoe: adminUpdateStockBoe,
   updateProductName: adminUpdateProductName,
+  // Region/country on the product record and wine/spirits category, for the price lists
+  setWineDetails: adminSetWineDetails,
   pricing: stockPricingRouter,
 });
 
