@@ -39,6 +39,15 @@ const insertRows = async <T extends Record<string, unknown>>(
     return [] as T[];
   }
 
+  // The table and column names go into the SQL text, so only plain identifiers
+  // are accepted, whatever a future caller passes
+  const identifier = /^[a-z_][a-z0-9_]*$/;
+  for (const name of [table, ...columns]) {
+    if (!identifier.test(name)) {
+      throw new Error(`insertRows: "${name}" is not a plain table or column name`);
+    }
+  }
+
   const jsonbColumns = new Set(options?.jsonbColumns ?? []);
   const chunkSize = Math.max(1, Math.floor(MAX_PARAMETERS / columns.length));
   const returned: T[] = [];

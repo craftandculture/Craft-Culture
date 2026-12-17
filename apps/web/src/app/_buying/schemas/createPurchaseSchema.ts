@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import isVercelBlobUrl from '@/utils/isVercelBlobUrl';
+
 /**
  * A supplier invoice as read by the document parser, checked by a person
  */
@@ -9,7 +11,12 @@ const createPurchaseSchema = z.object({
   invoiceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
   currency: z.string().length(3).nullish(),
   invoiceTotal: z.number().finite().nullish(),
-  documentUrl: z.string().url().max(2000).nullish(),
+  documentUrl: z
+    .string()
+    .url()
+    .max(2000)
+    .refine((url) => isVercelBlobUrl(url), 'The invoice must be a file uploaded to C&C')
+    .nullish(),
   documentName: z.string().max(300).nullish(),
   route: z.enum(['coterie', 'direct_rak']).default('direct_rak'),
   expectedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),

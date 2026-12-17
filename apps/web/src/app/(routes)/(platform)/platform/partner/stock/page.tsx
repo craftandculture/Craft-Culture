@@ -24,6 +24,7 @@ import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { resolveAccessProfile } from '@/app/_auth/constants/accessProfiles';
+import csvCell from '@/app/_cellar/utils/csvCell';
 import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
 import Icon from '@/app/_ui/components/Icon/Icon';
@@ -175,9 +176,9 @@ const PartnerStockPage = () => {
 
     const headers = ['Product', 'Producer', 'LWIN-18', 'Vintage', 'Pack', 'Unit', 'Total Cases', 'Available'];
     const rows = data.products.map((p) => [
-      `"${(p.productName ?? '').replace(/"/g, '""')}"`,
-      `"${(p.producer ?? '').replace(/"/g, '""')}"`,
-      p.lwin18,
+      csvCell(p.productName ?? '', { alwaysQuote: true }),
+      csvCell(p.producer ?? '', { alwaysQuote: true }),
+      csvCell(p.lwin18),
       p.vintage ?? '',
       `${p.caseConfig}x${p.bottleSize}`,
       p.caseConfig === 1 ? 'Bottle' : 'Case',

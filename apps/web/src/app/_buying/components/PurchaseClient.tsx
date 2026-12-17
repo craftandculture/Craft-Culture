@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 
 import useTRPC, { useTRPCClient } from '@/lib/trpc/browser';
 import fileHref from '@/utils/fileHref';
+import safeHref from '@/utils/safeHref';
 
 import EffectsPanel from './EffectsPanel';
 import LinePurposes from './LinePurposes';
@@ -122,7 +123,7 @@ const PurchaseClient = ({ number }: { number: string }) => {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {purchase.documentUrl && <a href={fileHref(purchase.documentUrl)} target="_blank" rel="noreferrer" className={button2}>View invoice</a>}
+          {purchase.documentUrl && <a href={safeHref(fileHref(purchase.documentUrl))} target="_blank" rel="noreferrer" className={button2}>View invoice</a>}
           {purchase.zohoBillId === 'pending' && !purchase.zohoBillStale ? (
             <span className={`${pill} bg-amber-50 text-amber-700 ring-amber-200`}>Zoho bill being created</span>
           ) : purchase.zohoBillId && purchase.zohoBillId !== 'pending' ? (
