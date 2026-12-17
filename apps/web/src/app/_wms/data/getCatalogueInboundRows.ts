@@ -351,6 +351,8 @@ const getCatalogueInboundRows = async (
       ibPerCase: round2(ibPerBottle * cc),
       pcPerBottle: round2(pcPerBottle),
       pcPerCase: round2(pcPerBottle * cc),
+      /* Not received yet */
+      firstReceivedAt: null,
       eta: r.eta,
     };
   });

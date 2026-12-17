@@ -66,6 +66,7 @@ const ownerRow = (overrides: Record<string, unknown>) => ({
   caseConfig: 6,
   bottleSize: '75cl',
   availableCases: 2,
+  firstReceivedAt: null,
   ...overrides,
 });
 
@@ -120,6 +121,23 @@ describe('getCatalogueRows', () => {
       // 12 bottles at C&C's price, 18 at Crurated's
       ibPerBottle: round2((12 * (522.5 / 0.9) + 18 * (575 / 0.9)) / 30),
     });
+  });
+
+  it('dates a wine from its earliest receipt across every holder', async () => {
+    const early = new Date('2026-03-01T00:00:00Z');
+    queued.push(
+      [
+        ownerRow({ firstReceivedAt: new Date('2026-06-01T00:00:00Z') }),
+        ownerRow({ ownerId: 'owner-crurated', firstReceivedAt: early }),
+        ownerRow({ ownerId: 'owner-ihab', firstReceivedAt: null }),
+      ],
+      [],
+    );
+
+    const rows = await getCatalogueRows();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.firstReceivedAt).toEqual(early);
   });
   it('lists only the bottles a member offered, not the whole case', async () => {
     /* Ihab offered 2 of a 3 x 75cl; listing opened the row's single case */

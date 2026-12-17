@@ -1,17 +1,42 @@
+import { inArray } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 import getCatalogueInboundRows from '@/app/_wms/data/getCatalogueInboundRows';
 import getCatalogueRows from '@/app/_wms/data/getCatalogueRows';
 import type { CatalogueRow } from '@/app/_wms/data/getCatalogueRows';
+import getWineColours, { WINE_KEY_PATTERN } from '@/app/_wms/data/getWineColours';
+import type { WineColour } from '@/app/_wms/utils/wineColour';
+import wineKeyOf from '@/app/_wms/utils/wineKeyOf';
+import db from '@/database/client';
+import { lwinWines } from '@/database/schema';
 import logger from '@/utils/logger';
 
-import type { CatalogueResponse, CatalogueResponseItem } from './schema';
+import type {
+  CatalogueColour,
+  CatalogueResponse,
+  CatalogueResponseItem,
+} from './schema';
 import { catalogueQuerySchema } from './schema';
 import checkRateLimit from '../_middleware/checkRateLimit';
 import validateApiKey from '../_middleware/validateApiKey';
 import isPartnerFeed from '../_utils/isPartnerFeed';
 import logApiRequest from '../_utils/logApiRequest';
+
+/**
+ * The feed's colour for the colour the Stock Explorer badge shows. Orange and
+ * spirit have no place in the feed's set, so they go out as null rather than
+ * be filed under a colour they are not.
+ */
+const FEED_COLOUR: Record<WineColour, CatalogueColour | null> = {
+  red: 'red',
+  white: 'white',
+  rose: 'rose',
+  sparkling: 'sparkling',
+  fortified: 'fortified',
+  orange: null,
+  spirit: null,
+};
 
 /**
  * GET /api/v1/catalogue
@@ -163,6 +188,41 @@ export const GET = async (request: NextRequest) => {
       });
     }
 
+    /*
+      Colour and sub-region are properties of the wine, so both are looked up
+      by its wine code (LWIN7) after the rows are built: no join is added to the
+      priced queries, and no row can be multiplied or dropped by a lookup.
+      Colour is the Stock Explorer badge's own (a colour set by staff, else
+      Liv-ex); sub-region is Liv-ex's, one lwin_wines row per LWIN7.
+    */
+    const wineKeys = [
+      ...new Set(
+        [...merged.keys()]
+          .map(wineKeyOf)
+          .filter((key) => WINE_KEY_PATTERN.test(key)),
+      ),
+    ];
+    // Both lookups are extras: a failure leaves the fields null, never the feed empty
+    const [colours, subRegionRows] = await Promise.all([
+      getWineColours(wineKeys).catch((error: unknown) => {
+        logger.error('Catalogue colour lookup failed', { error });
+        return { byLwin7: {} as Record<string, WineColour | undefined> };
+      }),
+      wineKeys.length === 0
+        ? Promise.resolve([])
+        : db
+            .select({ lwin: lwinWines.lwin, subRegion: lwinWines.subRegion })
+            .from(lwinWines)
+            .where(inArray(lwinWines.lwin, wineKeys))
+            .catch((error: unknown) => {
+              logger.error('Catalogue sub-region lookup failed', { error });
+              return [] as { lwin: string; subRegion: string | null }[];
+            }),
+    ]);
+    const subRegionByKey = new Map(
+      subRegionRows.map((row) => [row.lwin, row.subRegion || null]),
+    );
+
     const data: CatalogueResponseItem[] = [...merged.values()].map((r) => {
       const useRetail = feed === 'retail' && !partnerFeed;
       const status =
@@ -172,14 +232,19 @@ export const GET = async (request: NextRequest) => {
             ? 'in_transit'
             : 'unavailable';
 
+      const wineKey = wineKeyOf(r.lwin18);
+      const colour = colours.byLwin7[wineKey];
+
       return {
         lwin18: r.lwin18,
         product: r.product,
         producer: r.producer,
         vintage: r.vintage,
         region: r.region,
+        subRegion: subRegionByKey.get(wineKey) ?? null,
         country: r.country,
         category: r.category,
+        colour: colour ? FEED_COLOUR[colour] : null,
         owner: partnerFeed ? 'Craft & Culture' : r.owner,
         format: `${r.caseConfig}×${r.bottleSize ?? ''}`,
         caseConfig: r.caseConfig,
@@ -199,6 +264,9 @@ export const GET = async (request: NextRequest) => {
           : { pc: { perBottle: r.pcPerBottle, perCase: r.pcPerCase } }),
         // Only meaningful while something is still coming.
         eta: r.inTransitBottles > 0 && r.eta ? r.eta.toISOString() : null,
+        firstReceivedAt: r.firstReceivedAt
+          ? new Date(r.firstReceivedAt).toISOString()
+          : null,
       };
     });
 

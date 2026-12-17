@@ -40,6 +40,12 @@ export interface CatalogueRow {
   /** Private-Client (retail, home-delivery) price */
   pcPerBottle: number;
   pcPerCase: number;
+  /**
+   * When the wine first came into the warehouse: the earliest received date
+   * (or, where none was recorded, the date the stock row was booked) across
+   * the stock rows listed for it. Null for wine still in transit.
+   */
+  firstReceivedAt: Date | null;
 }
 
 export interface CatalogueFilters {
@@ -171,6 +177,13 @@ const getCatalogueRows = async (
         string | null
       >`MAX(MAX(${wmsStock.bottleSize})) OVER (PARTITION BY ${wmsStock.lwin18})`,
       availableCases: sql<number>`${sumAcrossPricingRows(wmsStock.availableCases)}::int`,
+      /*
+        Decoded as the column is: a bare MIN() comes back from the driver as
+        text. MIN is unaffected by the pricing joins repeating a stock row.
+      */
+      firstReceivedAt: sql<Date | null>`MIN(COALESCE(${wmsStock.receivedAt}, ${wmsStock.createdAt}))`.mapWith(
+        wmsStock.receivedAt,
+      ),
     })
     .from(wmsStock)
     .leftJoin(
@@ -263,6 +276,12 @@ const getCatalogueRows = async (
     line.mandateAsk = maxOf(line.mandateAsk, row.mandateAsk);
     line.vintage = maxOf(line.vintage, row.vintage);
     line.caseConfig = maxOf(line.caseConfig, row.caseConfig) ?? line.caseConfig;
+    line.firstReceivedAt =
+      line.firstReceivedAt == null
+        ? row.firstReceivedAt
+        : row.firstReceivedAt == null || line.firstReceivedAt <= row.firstReceivedAt
+          ? line.firstReceivedAt
+          : row.firstReceivedAt;
   }
 
   const rows = [...byLwin.values()];
@@ -333,6 +352,7 @@ const getCatalogueRows = async (
       ibPerCase: round2(ibPerBottle * cc),
       pcPerBottle: round2(pcPerBottle),
       pcPerCase: round2(pcPerBottle * cc),
+      firstReceivedAt: r.firstReceivedAt ?? null,
     };
   });
 

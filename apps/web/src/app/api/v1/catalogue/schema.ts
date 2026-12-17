@@ -17,14 +17,27 @@ export const catalogueQuerySchema = z.object({
 
 export type CatalogueQuery = z.infer<typeof catalogueQuerySchema>;
 
+/** A wine's colour as the feed gives it */
+export type CatalogueColour =
+  | 'red'
+  | 'white'
+  | 'rose'
+  | 'sparkling'
+  | 'fortified'
+  | 'sweet';
+
 export interface CatalogueResponseItem {
   lwin18: string;
   product: string;
   producer: string | null;
   vintage: number | null;
   region: string | null;
+  /** Liv-ex sub-region (e.g. "Pauillac"), null where Liv-ex has none */
+  subRegion: string | null;
   country: string | null;
   category: string | null;
+  /** The Stock Explorer colour badge's colour; null where none is known */
+  colour: CatalogueColour | null;
   owner: string | null;
   format: string;
   caseConfig: number;
@@ -46,6 +59,11 @@ export interface CatalogueResponseItem {
   pc?: { perBottle: number; perCase: number };
   /** Estimated arrival, ISO date — inbound stock only, null otherwise */
   eta?: string | null;
+  /**
+   * When the wine first came into the warehouse, ISO date: the earliest
+   * receipt across the stock rows listed. Null for wine not yet received.
+   */
+  firstReceivedAt: string | null;
 }
 
 export interface CatalogueResponse {
