@@ -55,7 +55,10 @@ const distributorPartner = alias(partners, 'distributor_partner');
 
 const adminGetMany = wmsOperatorProcedure
   .input(adminGetOrdersSchema)
-  .query(async ({ input }) => {
+  .query(async ({ input, ctx }) => {
+    // The shared warehouse login does not get clients' phone numbers or emails
+    const isOperator = ctx.user.role !== 'admin';
+
     const { limit, cursor, search, status, partnerId, box, distributor, stage, skuMissing, idle, invoice } = input;
     const invoicingReady = await pcoInvoicingReady();
 
@@ -212,6 +215,7 @@ const adminGetMany = wmsOperatorProcedure
     // Flatten the response
     const ordersWithPartner = ordersList.map((row) => ({
       ...row.order,
+      ...(isOperator ? { clientEmail: null, clientPhone: null } : {}),
       partner: row.partner,
       client: row.client,
       distributor: row.distributor?.id ? row.distributor : null,

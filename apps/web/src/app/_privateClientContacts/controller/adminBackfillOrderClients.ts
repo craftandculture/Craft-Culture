@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import db from '@/database/client';
 import { partners, privateClientOrders } from '@/database/schema';
-import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
+import { adminProcedure } from '@/lib/trpc/procedures';
 
 import findOrCreateClientForPartner from '../utils/findOrCreateClientForPartner';
 
@@ -26,7 +26,7 @@ import findOrCreateClientForPartner from '../utils/findOrCreateClientForPartner'
  * @param input - Whether to apply the changes, or only report them
  * @returns What was done, or would be, grouped by client
  */
-const adminBackfillOrderClients = wmsOperatorProcedure
+const adminBackfillOrderClients = adminProcedure
   .input(
     z.object({
       apply: z.boolean().optional().default(false),

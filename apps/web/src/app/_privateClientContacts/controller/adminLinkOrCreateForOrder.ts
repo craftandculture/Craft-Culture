@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import db from '@/database/client';
 import { privateClientOrders } from '@/database/schema';
-import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
+import { adminProcedure } from '@/lib/trpc/procedures';
 
 import findOrCreateClientForPartner from '../utils/findOrCreateClientForPartner';
 
@@ -29,7 +29,7 @@ import findOrCreateClientForPartner from '../utils/findOrCreateClientForPartner'
  * @param input - The order to give a client record to
  * @returns The client, whether it was created, and how many other orders match
  */
-const adminLinkOrCreateForOrder = wmsOperatorProcedure
+const adminLinkOrCreateForOrder = adminProcedure
   .input(
     z.object({
       orderId: z.string().uuid(),

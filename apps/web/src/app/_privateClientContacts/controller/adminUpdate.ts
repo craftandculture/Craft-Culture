@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import db from '@/database/client';
 import { privateClientContacts, privateClientOrders } from '@/database/schema';
-import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
+import { adminProcedure } from '@/lib/trpc/procedures';
 
 import buildOrderClientPatch, {
   OPEN_ORDER_STATUSES,
@@ -43,7 +43,7 @@ const adminUpdateSchema = z.object({
  * @param input - The client and the fields being corrected
  * @returns The updated client and how many orders were brought with it
  */
-const adminUpdate = wmsOperatorProcedure
+const adminUpdate = adminProcedure
   .input(adminUpdateSchema)
   .mutation(async ({ input }) => {
     const { id, ...data } = input;

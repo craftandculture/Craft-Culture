@@ -30,7 +30,15 @@ import getFeedBundleSku from '../data/getFeedBundleSku';
  */
 const adminGetOne = wmsOperatorProcedure
   .input(z.object({ id: z.string().uuid() }))
-  .query(async ({ input }) => {
+  .query(async ({ input, ctx }) => {
+    /*
+      The warehouse login sees what picking and dispatch need (client name and
+      address, lines, quantities) but not C&C's rates and margin or the
+      client's phone and email. That login is shared on the floor and opened
+      with a PIN, so it is treated as the least trusted staff account.
+    */
+    const isOperator = ctx.user.role !== 'admin';
+
     // Get the order with partner info
     const [orderResult] = await db
       .select({
@@ -161,14 +169,19 @@ const adminGetOne = wmsOperatorProcedure
         )
       : null;
 
+    const client = orderResult.client && isOperator
+      ? { ...orderResult.client, email: null, phone: null }
+      : orderResult.client;
+
     return {
       ...orderResult.order,
+      ...(isOperator ? { clientEmail: null, clientPhone: null } : {}),
       cellarRelease: cellarRelease ?? null,
       /* 'house' or 'bespoke' when the rates come from a cellar rate card */
-      cellarRateSource: memberRates?.source ?? null,
-      ccMarginPercent: pricingVariables?.ccMarginPercent ?? null,
+      cellarRateSource: isOperator ? null : (memberRates?.source ?? null),
+      ccMarginPercent: isOperator ? null : (pricingVariables?.ccMarginPercent ?? null),
       /* Every rate the order is priced at, and whether they are its own */
-      pricingVariables,
+      pricingVariables: isOperator ? null : pricingVariables,
       /* Rates set for this order alone, rather than a snapshot of standard ones */
       hasPricingOverride: await getOrderPricingOverrides(input.id)
         .then(
@@ -180,7 +193,7 @@ const adminGetOne = wmsOperatorProcedure
       partner: orderResult.partner,
       distributor,
       feedBundle,
-      client: orderResult.client,
+      client,
       items,
       activityLogs: activityLogs.map((row) => ({
         ...row.log,
