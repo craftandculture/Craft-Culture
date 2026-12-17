@@ -1,3 +1,9 @@
+## [2.1.271](https://github.com/craftandculture/Craft-Culture/compare/v2.1.270...v2.1.271) (2026-12-17)
+
+### Bug Fixes
+
+* the catalogue feed takes a wine's region and country from the wine register when its product record has none ([f464825](https://github.com/craftandculture/Craft-Culture/commit/f46482533ad8af59be8dbc036497b32dd02ed97e))
+
 ## [2.1.270](https://github.com/craftandculture/Craft-Culture/compare/v2.1.269...v2.1.270) (2026-12-17)
 
 ### Features
