@@ -72,7 +72,7 @@ const none: AccessCapabilities = {
   administers: false,
 };
 
-export const ACCESS_PROFILES: Record<AccountKind, AccessProfile> = {
+const ACCESS_PROFILES: Record<AccountKind, AccessProfile> = {
   admin: {
     kind: 'admin',
     inventoryLabel: 'Stock',

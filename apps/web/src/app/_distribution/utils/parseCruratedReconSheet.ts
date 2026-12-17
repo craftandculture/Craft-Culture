@@ -16,7 +16,7 @@ export interface OwnerCostRow {
  * Not the 3.6725 peg: the workbook divides by 3.67, and the September run it
  * reproduces ($21,446.84, 397 bottles) is only matched to the cent at 3.67.
  */
-export const RECON_AED_PER_USD = 3.67;
+const RECON_AED_PER_USD = 3.67;
 
 interface TabRule {
   /** Recognises the tab by name */

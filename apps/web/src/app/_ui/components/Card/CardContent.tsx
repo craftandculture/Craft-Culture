@@ -1,6 +1,6 @@
 import { VariantProps, tv } from 'tailwind-variants';
 
-export const cardContentStyles = tv({
+const cardContentStyles = tv({
   base: 'relative flex flex-col',
   variants: {
     size: {

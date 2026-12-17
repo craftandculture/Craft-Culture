@@ -16,7 +16,7 @@ export interface EarlierSales {
 }
 
 /** Oldest invoice first; on one invoice, the dearer line first */
-export const startingOrder = (a: StartingLayer, b: StartingLayer) => {
+const startingOrder = (a: StartingLayer, b: StartingLayer) => {
   const byDate = (a.docDate ?? '').localeCompare(b.docDate ?? '');
 
   if (byDate !== 0) return byDate;

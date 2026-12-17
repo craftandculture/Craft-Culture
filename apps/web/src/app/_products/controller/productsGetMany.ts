@@ -9,7 +9,7 @@ import { productOffers, products } from '@/database/schema';
 import { approvedProcedure } from '@/lib/trpc/procedures';
 
 /** Largest page a caller may ask for; the catalogue export pages through */
-export const PRODUCTS_MAX_PAGE_SIZE = 500;
+const PRODUCTS_MAX_PAGE_SIZE = 500;
 
 interface PreparedSearch {
   trimmedSearch: string;

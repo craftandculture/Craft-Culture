@@ -6,7 +6,7 @@ import { VariantProps, tv } from 'tailwind-variants';
 import SheetOverlay from './SheetOverlay';
 import SheetPortal from './SheetPortal';
 
-export const sheetContentStyles = tv({
+const sheetContentStyles = tv({
   base: 'border-border-primary bg-surface-primary data-[state=open]:animate-in data-[state=closed]:animate-out fixed z-50 gap-4 transition ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-300',
   variants: {
     side: {

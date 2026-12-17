@@ -1,7 +1,7 @@
 import { Command as CommandPrimitive } from 'cmdk';
 import { VariantProps, tv } from 'tailwind-variants';
 
-export const commandListStyles = tv({
+const commandListStyles = tv({
   base: 'max-h-[300px]',
 });
 

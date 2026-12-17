@@ -3,7 +3,7 @@ import { type VariantProps, tv } from 'tailwind-variants';
 
 import Icon, { type IconProp } from '../Icon/Icon';
 
-export const textAreaStyles = tv({
+const textAreaStyles = tv({
   slots: {
     root: 'box-border flex shrink-0 items-center font-sans text-sm font-medium tracking-tight ring-2 ring-transparent transition-all dark:bg-white/10',
     input:

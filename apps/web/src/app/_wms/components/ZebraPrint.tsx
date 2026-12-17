@@ -86,22 +86,3 @@ const ZebraPrint = () => {
 };
 
 export default ZebraPrint;
-
-/**
- * Legacy hook for backward compatibility.
- * Prefer usePrint() from hooks/usePrint.ts for new code.
- */
-export const useZebraPrint = () => {
-  if (typeof window === 'undefined') {
-    return { print: async () => false, isConnected: () => false };
-  }
-  const zebraPrint = (
-    window as unknown as {
-      zebraPrint?: { print: (zpl: string) => Promise<boolean>; isConnected: () => boolean };
-    }
-  ).zebraPrint;
-  return {
-    print: zebraPrint?.print ?? (async () => false),
-    isConnected: zebraPrint?.isConnected ?? (() => false),
-  };
-};

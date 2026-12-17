@@ -2,7 +2,7 @@
 export const LOW_COVER_DAYS = 14;
 
 /** A suggested order brings them back up to this many days */
-export const TARGET_COVER_DAYS = 30;
+const TARGET_COVER_DAYS = 30;
 
 /** A full case is suggested only when it sells within this many days */
 const CASE_WITHIN_DAYS = 60;

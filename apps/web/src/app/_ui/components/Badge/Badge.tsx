@@ -1,6 +1,6 @@
 import { VariantProps, tv } from 'tailwind-variants';
 
-export const badgeStyles = tv({
+const badgeStyles = tv({
   base: 'focus:outline-hidden focus:ring-border-primary inline-flex items-center rounded-full border text-xs transition-colors focus:ring-2 focus:ring-offset-2',
   variants: {
     colorRole: {

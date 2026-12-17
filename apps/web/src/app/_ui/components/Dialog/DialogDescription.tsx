@@ -5,7 +5,7 @@ import { VariantProps, tv } from 'tailwind-variants';
 
 import Typography, { TypographyProps } from '../Typography/Typography';
 
-export const dialogDescriptionStyles = tv({
+const dialogDescriptionStyles = tv({
   base: 'max-w-prose',
 });
 

@@ -4,7 +4,7 @@ import { VariantProps, tv } from 'tailwind-variants';
 
 import Icon from '../Icon/Icon';
 
-export const commandInputStyles = tv({
+const commandInputStyles = tv({
   slots: {
     wrapper: 'border-b-border-muted flex items-center border-b px-3',
     icon: 'mr-2 size-4 shrink-0 opacity-50',

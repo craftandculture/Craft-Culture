@@ -13,7 +13,7 @@ const NOISE = new Set([
  * in the name they would make "Barolo 2018 75CL" and "Barolo 2018 (6x75cl)"
  * look like different wines.
  */
-export const nameTokens = (name: string) =>
+const nameTokens = (name: string) =>
   new Set(
     name
       .normalize('NFD')
@@ -37,7 +37,7 @@ export const nameScore = (a: string, b: string) => {
 };
 
 /** Below this, two names are not taken to be the same wine */
-export const MIN_NAME_SCORE = 0.5;
+const MIN_NAME_SCORE = 0.5;
 
 /**
  * Pair each line of one document with the same wine on another

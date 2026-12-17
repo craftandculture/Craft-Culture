@@ -1,7 +1,7 @@
 import escapeSlackText from '@/lib/slack/escapeSlackText';
 
 /** What the team needs to read about a status, in plain words */
-export const ORDER_FEED_STATUS: Record<string, string> = {
+const ORDER_FEED_STATUS: Record<string, string> = {
   draft: 'Draft',
   submitted: 'Submitted, waiting for C&C review',
   under_cc_review: 'Under C&C review',

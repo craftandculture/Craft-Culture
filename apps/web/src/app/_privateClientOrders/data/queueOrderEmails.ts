@@ -14,7 +14,7 @@ import { isDigestUpdate, nextDigestAt } from '../utils/orderEmailDigest';
 import type { OrderEmailAudience, OrderEmailEvent, OrderStatus } from '../utils/orderEmailTypes';
 
 /** How far the queue has read the activity log */
-export const ORDER_EMAIL_CURSOR_SETTING = 'pco_emails.cursor';
+const ORDER_EMAIL_CURSOR_SETTING = 'pco_emails.cursor';
 
 /** Events this recent are left for the next run, so a burst lands together */
 const SETTLE_MS = 60 * 1000;

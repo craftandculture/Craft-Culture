@@ -1,6 +1,6 @@
 import { type VariantProps, tv } from 'tailwind-variants';
 
-export const dividerStyles = tv({
+const dividerStyles = tv({
   slots: {
     wrapper: 'flex h-1 w-full items-center',
     line: 'h-px grow',

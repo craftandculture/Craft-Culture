@@ -33,7 +33,7 @@ const DAY = 24 * 60 * 60 * 1000;
  * Slack member ids to mention when something needs action, comma separated
  * (Slack profile › ⋯ › Copy member ID). Unset, nobody is mentioned.
  */
-export const LOGISTICS_MENTION_ENV = 'SLACK_LOGISTICS_MENTION_IDS';
+const LOGISTICS_MENTION_ENV = 'SLACK_LOGISTICS_MENTION_IDS';
 
 const mentionText = () =>
   (process.env[LOGISTICS_MENTION_ENV] ?? '')
@@ -57,7 +57,7 @@ const isFridayInDubai = (now: Date) =>
  * @param now - The end of the week
  * @returns The week's totals
  */
-export const getWeeklySummary = async (now = new Date()): Promise<WeeklySummary> => {
+const getWeeklySummary = async (now = new Date()): Promise<WeeklySummary> => {
   const from = new Date(now.getTime() - 7 * DAY);
   const movedAt = sql`CASE WHEN ${logisticsShipments.type} = 'inbound'
     THEN COALESCE(${logisticsShipments.ata}, ${logisticsShipments.deliveredAt})
@@ -118,7 +118,7 @@ export const getWeeklySummary = async (now = new Date()): Promise<WeeklySummary>
  * @param now - The moment to judge by
  * @returns The sections, in the order they are shown
  */
-export const getDigestSections = async (now = new Date()): Promise<DigestSection[]> => {
+const getDigestSections = async (now = new Date()): Promise<DigestSection[]> => {
   const in7Days = new Date(now.getTime() + 7 * DAY);
 
   const [groups, arriving, quotes, awaitingDocs, requestSteps, waiting] = await Promise.all([

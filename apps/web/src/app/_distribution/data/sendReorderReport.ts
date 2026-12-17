@@ -5,7 +5,7 @@ import getOutletReorderList from './getOutletReorderList';
 import formatReorderForSlack from '../utils/formatReorderForSlack';
 
 /** The C&C-only reorder channel's incoming webhook */
-export const REORDER_WEBHOOK_ENV = 'SLACK_CD_REORDER_WEBHOOK_URL';
+const REORDER_WEBHOOK_ENV = 'SLACK_CD_REORDER_WEBHOOK_URL';
 
 /**
  * Post each API outlet's low and out-of-stock wines to the reorder channel

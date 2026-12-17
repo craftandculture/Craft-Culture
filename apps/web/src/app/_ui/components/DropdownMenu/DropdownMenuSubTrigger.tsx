@@ -7,7 +7,7 @@ import { VariantProps, tv } from 'tailwind-variants';
 import Icon from '../Icon/Icon';
 import Typography from '../Typography/Typography';
 
-export const dropdownMenuSubTriggerStyles = tv({
+const dropdownMenuSubTriggerStyles = tv({
   slots: {
     wrapper:
       'outline-hidden bg-fill-primary hover:bg-fill-primary-hover focus:bg-fill-primary-hover data-[state=open]:bg-fill-primary-active flex cursor-pointer select-none items-center gap-1.5 rounded-lg px-2.5 py-1.5',

@@ -1,6 +1,6 @@
 import { VariantProps, tv } from 'tailwind-variants';
 
-export const tableRowStyles = tv({
+const tableRowStyles = tv({
   base: 'transition-colors',
   variants: {
     isHeaderRow: {

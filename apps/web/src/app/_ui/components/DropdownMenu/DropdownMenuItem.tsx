@@ -5,7 +5,7 @@ import { VariantProps, tv } from 'tailwind-variants';
 
 import Typography from '../Typography/Typography';
 
-export const dropdownMenuItemStyles = tv({
+const dropdownMenuItemStyles = tv({
   base: 'outline-hidden data-disabled:pointer-events-none data-disabled:opacity-50 bg-fill-primary hover:bg-fill-primary-hover active:bg-fill-primary-active relative flex cursor-pointer select-none items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm transition-colors',
   variants: {
     colorRole: {

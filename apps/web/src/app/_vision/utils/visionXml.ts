@@ -6,7 +6,7 @@
  * not used, and some fields fail validation when sent empty.
  */
 
-export const escapeXml = (value: string) =>
+const escapeXml = (value: string) =>
   value
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

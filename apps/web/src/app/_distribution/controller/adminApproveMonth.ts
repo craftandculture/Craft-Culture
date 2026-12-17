@@ -18,7 +18,7 @@ import assertMonthOpen from '../utils/assertMonthOpen';
 import tableReady from '../utils/tableReady';
 
 /** The reference every settlement document carries, so the Zoho sync can tell them from stock invoices */
-export const settlementReference = (month: string) => `SETTLEMENT ${month}`;
+const settlementReference = (month: string) => `SETTLEMENT ${month}`;
 
 const squash = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
 

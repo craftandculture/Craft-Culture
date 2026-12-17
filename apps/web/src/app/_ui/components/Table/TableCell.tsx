@@ -2,7 +2,7 @@ import { VariantProps, tv } from 'tailwind-variants';
 
 import Typography from '../Typography/Typography';
 
-export const tableCellStyles = tv({
+const tableCellStyles = tv({
   base: 'px-1.5 py-2.5 align-middle first:pl-3.5 last:pr-3.5',
 });
 

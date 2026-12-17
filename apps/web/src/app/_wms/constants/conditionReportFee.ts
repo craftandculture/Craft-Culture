@@ -11,7 +11,7 @@
 const CONDITION_REPORT_FEE_AED = 100;
 
 /** Loose bottles (a pack of one) are reported, and charged, by the bottle */
-export const CONDITION_REPORT_FEE_PER_BOTTLE_AED = 50;
+const CONDITION_REPORT_FEE_PER_BOTTLE_AED = 50;
 
 /**
  * What a condition report on one parcel costs, and in what unit

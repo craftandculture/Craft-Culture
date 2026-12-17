@@ -41,7 +41,7 @@ export interface PricingManagerRates {
  * @example
  *   pricingMargin(80, 100); // 20
  */
-export const pricingMargin = (cost: number | null, sell: number | null) => {
+const pricingMargin = (cost: number | null, sell: number | null) => {
   if (!cost || !sell || cost <= 0 || sell <= 0) return null;
   return (1 - cost / sell) * 100;
 };

@@ -20,7 +20,7 @@ const BATCH = 100;
 const LOOPS_FREE_LIMIT = 4000;
 const WARN_AT = 3000;
 
-export const MEMBER_EMAILS_WEBHOOK_ENV = 'SLACK_CELLAR_WEBHOOK_URL';
+const MEMBER_EMAILS_WEBHOOK_ENV = 'SLACK_CELLAR_WEBHOOK_URL';
 const WARNED_SETTING = 'cellar_emails.limit_warned_on';
 
 /**

@@ -180,14 +180,4 @@ ${moreProductsLine}
   return zpl;
 };
 
-/**
- * Generate ZPL for multiple pallet labels (batch printing)
- *
- * @param labels - Array of pallet label data
- * @returns Combined ZPL string for all labels
- */
-export const generateBatchPalletLabelsZpl = (labels: PalletLabelData[]) => {
-  return labels.map(generatePalletLabelZpl).join('\n');
-};
-
 export default generatePalletLabelZpl;

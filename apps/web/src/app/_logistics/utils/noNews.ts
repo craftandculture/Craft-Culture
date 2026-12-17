@@ -5,7 +5,7 @@ import { logisticsShipments } from '@/database/schema';
 import NOT_ARRIVED_STATUSES from './notArrivedStatuses';
 
 /** A shipment not yet at the warehouse with no news for this long needs chasing */
-export const NO_NEWS_HOURS = 48;
+const NO_NEWS_HOURS = 48;
 
 /** When news was last logged, or when the shipment was opened if never */
 export const lastNewsSql = sql<Date>`COALESCE(${logisticsShipments.lastUpdateAt}, ${logisticsShipments.createdAt})`;

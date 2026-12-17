@@ -1,6 +1,6 @@
 import { VariantProps, tv } from 'tailwind-variants';
 
-export const dialogBodyStyles = tv({
+const dialogBodyStyles = tv({
   base: 'flex max-h-full grow flex-col gap-4 overflow-y-auto p-4',
 });
 

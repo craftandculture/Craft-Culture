@@ -4,7 +4,7 @@ import type {
 } from '@tabler/icons-react';
 import { type VariantProps, tv } from 'tailwind-variants';
 
-export const iconStyles = tv({
+const iconStyles = tv({
   base: 'shrink-0',
   variants: {
     size: {

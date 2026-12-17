@@ -1,6 +1,6 @@
 import { type VariantProps, tv } from 'tailwind-variants';
 
-export const iconSpinnerStyles = tv({
+const iconSpinnerStyles = tv({
   base: 'animate-spin',
   variants: {
     size: {

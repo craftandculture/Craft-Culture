@@ -7,7 +7,7 @@ import { VariantProps, tv } from 'tailwind-variants';
 import Icon from '../Icon/Icon';
 import Typography from '../Typography/Typography';
 
-export const dropdownMenuRadioItemStyles = tv({
+const dropdownMenuRadioItemStyles = tv({
   slots: {
     wrapper:
       'outline-hidden data-disabled:pointer-events-none data-disabled:opacity-50 bg-fill-primary hover:bg-fill-primary-hover focus:bg-fill-primary-hover focus:text-text-primary active:bg-fill-primary-active relative flex cursor-pointer select-none items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition-colors',

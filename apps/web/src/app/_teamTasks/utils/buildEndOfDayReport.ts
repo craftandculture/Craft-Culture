@@ -3,7 +3,7 @@ import escapeSlackText from '@/lib/slack/escapeSlackText';
 import shortDate from './shortDate';
 
 /** Who decides; a job waiting on one of them is a decision, not a blocker */
-export const DECISION_MAKERS = ['kevin', 'sophie'];
+const DECISION_MAKERS = ['kevin', 'sophie'];
 
 export interface EndOfDayInput {
   today: string;

@@ -7,7 +7,7 @@ import { logisticsJobs, logisticsMovementBonds, logisticsShipments } from '@/dat
 import { bondStatus } from '../utils/bondStatus';
 
 /** Days before the claim deadline from which a bond is flagged on the board and in Slack */
-export const BOND_ATTENTION_DAYS = 14;
+const BOND_ATTENTION_DAYS = 14;
 
 /**
  * Bonded export jobs whose movement bond claim is due within 14 days, or missed

@@ -94,38 +94,6 @@ const getStatusLabel = (status: Quote['status']) => {
 };
 
 /**
- * Get a descriptive subtitle for the status
- */
-export const getStatusDescription = (status: Quote['status']): string => {
-  switch (status) {
-    case 'draft':
-      return 'Not yet submitted';
-    case 'sent':
-      return 'Ready to submit';
-    case 'buy_request_submitted':
-      return 'C&C is reviewing your order';
-    case 'under_cc_review':
-      return 'Being processed by our team';
-    case 'revision_requested':
-      return 'Please review and resubmit';
-    case 'cc_confirmed':
-      return 'Submit your PO to proceed';
-    case 'awaiting_payment':
-      return 'Complete payment to proceed';
-    case 'paid':
-      return 'Preparing your order';
-    case 'po_submitted':
-      return 'Confirming with supplier';
-    case 'po_confirmed':
-      return 'On its way to you';
-    case 'delivered':
-      return 'Order complete';
-    default:
-      return '';
-  }
-};
-
-/**
  * Check if a status requires user action
  *
  * @param status - The quote status

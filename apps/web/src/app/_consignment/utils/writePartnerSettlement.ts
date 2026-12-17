@@ -11,7 +11,7 @@ import generateSettlementNumber from './generateSettlementNumber';
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** Written into the notes of a settlement whose amount is still to be found */
-export const COST_TO_CONFIRM = 'Landed cost not set in the Pricing Manager — amount to confirm';
+const COST_TO_CONFIRM = 'Landed cost not set in the Pricing Manager — amount to confirm';
 
 export interface WritePartnerSettlementParams {
   tx: Tx;

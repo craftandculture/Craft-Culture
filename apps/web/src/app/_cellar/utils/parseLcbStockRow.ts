@@ -27,7 +27,7 @@ const COLUMN_ALIASES: Record<string, string[]> = {
  * reserve to it, the member reference quoted on the paperwork comes through
  * and the rotation can be placed without anyone matching it by hand.
  */
-export const LCB_REFERENCE_COLUMNS = [
+const LCB_REFERENCE_COLUMNS = [
   'Your Ref',
   'PO Ref',
   'Customer Ref',

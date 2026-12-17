@@ -9,7 +9,7 @@ import formatOrderFeedLine from '../utils/formatOrderFeedLine';
 import type { OrderFeedEvent } from '../utils/formatOrderFeedLine';
 
 /** The environment variable holding the #private-orders incoming webhook */
-export const ORDER_FEED_WEBHOOK_ENV = 'SLACK_PRIVATE_ORDERS_WEBHOOK_URL';
+const ORDER_FEED_WEBHOOK_ENV = 'SLACK_PRIVATE_ORDERS_WEBHOOK_URL';
 
 /** Where the feed has read up to: the last event's time, as Postgres wrote it */
 const CURSOR_KEY = 'pco_slack_feed_cursor';

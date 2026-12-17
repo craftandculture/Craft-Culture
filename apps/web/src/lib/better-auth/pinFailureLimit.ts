@@ -14,7 +14,7 @@ const KEY = 'global:/warehouse/sign-in:pin-failures';
 export const GLOBAL_PIN_FAILURES = 30;
 
 /** How long the count runs, and how long PIN sign-in stays closed once it is reached */
-export const GLOBAL_PIN_WINDOW_SECONDS = 60 * 60;
+const GLOBAL_PIN_WINDOW_SECONDS = 60 * 60;
 
 const windowMs = GLOBAL_PIN_WINDOW_SECONDS * 1000;
 

@@ -35,7 +35,7 @@ import partnerReferenceColumns, {
  * history of the merge is legible.
  */
 /** What the person merging must type before anything moves */
-export const MERGE_CONFIRM_TEXT = 'MERGE';
+const MERGE_CONFIRM_TEXT = 'MERGE';
 
 const partnersMerge = adminProcedure
   .input(

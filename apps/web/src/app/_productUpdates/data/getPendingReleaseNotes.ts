@@ -8,7 +8,7 @@ import RELEASE_NOTES from '@/generated/releaseNotes';
  * Changelog items from on or after this date are read for members. Earlier
  * ones predate the Private Cellar portal members use today.
  */
-export const DRAFT_FROM_DATE = '2026-10-16';
+const DRAFT_FROM_DATE = '2026-10-16';
 
 /**
  * The changelog items the AI has not read yet, oldest first

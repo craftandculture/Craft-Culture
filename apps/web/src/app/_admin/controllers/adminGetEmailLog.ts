@@ -11,7 +11,7 @@ import emailTemplateName from '../utils/emailTemplateName';
 /** The team's own addresses: a copy to one of them is not an email to a client or partner */
 const TEAM_DOMAIN = '%@craftculture.xyz';
 
-export const EMAIL_LOG_FILTERS = ['all', 'people', 'team', 'failed'] as const;
+const EMAIL_LOG_FILTERS = ['all', 'people', 'team', 'failed'] as const;
 
 /**
  * The Sent Emails feed: every email the app has handed to Loops, newest first

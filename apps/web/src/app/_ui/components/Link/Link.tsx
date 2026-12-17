@@ -5,7 +5,7 @@ import SearchAwareLink, {
 } from '../SearchAwareLink/SearchAwareLink';
 import Typography, { type TypographyProps } from '../Typography/Typography';
 
-export const linkStyles = tv({
+const linkStyles = tv({
   base: 'inline-flex align-top underline-offset-4 hover:underline',
   variants: {
     colorRole: {

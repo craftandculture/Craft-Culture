@@ -97,7 +97,7 @@ interface ProfitSummary {
  *   //   losingItemCount: 1,
  *   // }
  */
-export const calculateProfitSummary = (items: ProfitItem[]): ProfitSummary => {
+const calculateProfitSummary = (items: ProfitItem[]): ProfitSummary => {
   let totalSellPriceUsd = 0;
   let totalBuyPriceUsd = 0;
   let itemCount = 0;

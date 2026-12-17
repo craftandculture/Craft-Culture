@@ -11,7 +11,7 @@ import {
 import COTERIE_ACCOUNT from '../constants/coterieAccount';
 
 /** Vision versions SO and PA separately; the PA page states no number, so the SO's is used */
-export const VISION_PREADVICE_SCHEMA = 49;
+const VISION_PREADVICE_SCHEMA = 49;
 
 /**
  * Pre-advice types C&C sends. Vision's list has more, but only these can be

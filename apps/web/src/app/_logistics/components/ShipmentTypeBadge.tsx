@@ -43,8 +43,6 @@ export const shipmentTypeConfig: Record<
   },
 };
 
-export const shipmentTypeLabel = (type: ShipmentType) => shipmentTypeConfig[type]?.label ?? 'Export';
-
 const ShipmentTypeBadge = ({ type }: { type: ShipmentType }) => {
   const config = shipmentTypeConfig[type] ?? shipmentTypeConfig.outbound;
   const TypeIcon = config.icon;

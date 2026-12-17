@@ -6,7 +6,7 @@
  * flight costs a sale and an apology. Extending doubles it once — beyond that
  * it is a conversation, not a button.
  */
-export const RESERVATION_HOURS = 48;
+const RESERVATION_HOURS = 48;
 
 /** One extension, of the same length, and no more without an admin */
 export const EXTENSION_HOURS = 48;

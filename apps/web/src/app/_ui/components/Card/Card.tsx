@@ -1,7 +1,7 @@
 import { Slot } from '@radix-ui/react-slot';
 import { VariantProps, tv } from 'tailwind-variants';
 
-export const cardStyles = tv({
+const cardStyles = tv({
   base: 'relative overflow-hidden rounded-xl transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]',
   variants: {
     colorRole: {

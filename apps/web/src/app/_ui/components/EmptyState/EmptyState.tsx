@@ -2,7 +2,7 @@ import { tv } from 'tailwind-variants';
 
 import Icon, { type IconProp } from '../Icon/Icon';
 
-export const emptyStateStyles = tv({
+const emptyStateStyles = tv({
   slots: {
     wrapper: 'flex flex-col items-center justify-center px-4 text-center',
     iconTile:

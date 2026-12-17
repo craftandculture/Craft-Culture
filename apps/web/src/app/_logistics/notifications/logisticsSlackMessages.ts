@@ -8,7 +8,7 @@
 
 import escapeSlackText from '@/lib/slack/escapeSlackText';
 
-export const LOGISTICS_BOARD_URL = 'https://wine.craftculture.xyz/platform/admin/logistics';
+const LOGISTICS_BOARD_URL = 'https://wine.craftculture.xyz/platform/admin/logistics';
 
 const shipmentUrl = (id: string) => `${LOGISTICS_BOARD_URL}/shipments/${id}`;
 const exportUrl = (id: string) => `${LOGISTICS_BOARD_URL}/exports/${id}`;

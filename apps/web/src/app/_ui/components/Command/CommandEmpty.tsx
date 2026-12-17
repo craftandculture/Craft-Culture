@@ -1,7 +1,7 @@
 import { Command as CommandPrimitive } from 'cmdk';
 import { VariantProps, tv } from 'tailwind-variants';
 
-export const commandEmptyStyles = tv({
+const commandEmptyStyles = tv({
   base: 'py-6 text-center text-sm',
 });
 

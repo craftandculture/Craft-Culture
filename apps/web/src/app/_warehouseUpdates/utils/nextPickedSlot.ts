@@ -1,7 +1,7 @@
 import gulfTime from './gulfTime';
 
 /** Gulf-time hours at which grouped picked & packed updates go */
-export const PICKED_SLOT_HOURS = [11, 16];
+const PICKED_SLOT_HOURS = [11, 16];
 
 /**
  * When a grouped picked & packed update is next sent: 11:00 or 16:00 Gulf

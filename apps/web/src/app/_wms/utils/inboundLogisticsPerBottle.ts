@@ -2,7 +2,7 @@
  * Standing air-freight estimate per bottle, used for in-transit wine until the
  * freight invoice is allocated against the shipment. Most C&C stock flies.
  */
-export const DEFAULT_AIR_FREIGHT_PER_BOTTLE = 20;
+const DEFAULT_AIR_FREIGHT_PER_BOTTLE = 20;
 
 /**
  * Logistics per bottle for wine still in transit — the one rule the Pricing

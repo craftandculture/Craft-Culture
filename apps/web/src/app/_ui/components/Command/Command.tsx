@@ -1,7 +1,7 @@
 import { Command as CommandPrimitive } from 'cmdk';
 import { VariantProps, tv } from 'tailwind-variants';
 
-export const commandStyles = tv({
+const commandStyles = tv({
   base: 'text-text-primary flex size-full flex-col rounded-md',
 });
 

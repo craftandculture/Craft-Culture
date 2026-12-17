@@ -10,7 +10,7 @@ import {
 import COTERIE_ACCOUNT from '../constants/coterieAccount';
 
 /** The Vision sales order (1501) schema this builder writes */
-export const VISION_ORDER_SCHEMA = 49;
+const VISION_ORDER_SCHEMA = 49;
 
 export interface VisionAddress {
   name: string;

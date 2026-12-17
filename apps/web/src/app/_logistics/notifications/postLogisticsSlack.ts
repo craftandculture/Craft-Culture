@@ -6,7 +6,7 @@ import logger from '@/utils/logger';
  * the craft-culture project in the CraftCulture Pro team (the one serving
  * wine.craftculture.xyz); a changed value needs a fresh deployment.
  */
-export const LOGISTICS_WEBHOOK_ENV = 'SLACK_LOGISTICS_WEBHOOK_URL';
+const LOGISTICS_WEBHOOK_ENV = 'SLACK_LOGISTICS_WEBHOOK_URL';
 
 /**
  * Post to #logistics without ever failing the action behind it

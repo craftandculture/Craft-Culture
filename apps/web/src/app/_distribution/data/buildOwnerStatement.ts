@@ -95,7 +95,7 @@ const keyOf = (lwin18: string | null | undefined, name?: string | null) =>
  * @returns The lines, their totals, and the arrangement they belong to
  */
 /** Where bottles sold beyond our stock came from, once an opening applies */
-export const CD_OWN_STOCK = 'CD own stock';
+const CD_OWN_STOCK = 'CD own stock';
 
 const buildOwnerStatement = async (input: {
   ownerId: string;

@@ -21,7 +21,7 @@ import describePreferredDelivery from '../utils/describePreferredDelivery';
 import formatReleaseStaffEmail from '../utils/formatReleaseStaffEmail';
 
 /** Who is emailed when a member's release needs the team: Sophie prices it, Laraine backs her up */
-export const RELEASE_ALERT_EMAILS = ['sophie@craftculture.xyz', 'laraine@craftculture.xyz'];
+const RELEASE_ALERT_EMAILS = ['sophie@craftculture.xyz', 'laraine@craftculture.xyz'];
 
 /**
  * Email the team, and tag them in #tasks, when a member's release request needs them

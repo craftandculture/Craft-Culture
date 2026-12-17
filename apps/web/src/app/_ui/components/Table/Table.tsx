@@ -1,6 +1,6 @@
 import { VariantProps, tv } from 'tailwind-variants';
 
-export const tableStyles = tv({
+const tableStyles = tv({
   slots: {
     // Scrolls sideways when the table is wider than the screen, as on a phone
     wrapper: 'w-full overflow-x-auto',

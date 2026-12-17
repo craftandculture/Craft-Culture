@@ -1,6 +1,6 @@
 import { VariantProps, tv } from 'tailwind-variants';
 
-export const tableHeaderStyles = tv({
+const tableHeaderStyles = tv({
   base: 'border-border-primary bg-surface-primary relative z-10 [&_tr]:border-b',
 });
 

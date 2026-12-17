@@ -98,35 +98,4 @@ const buildLwin18 = (components: Lwin18Components): Lwin18Result => {
   };
 };
 
-/**
- * Parse LWIN18 back into components
- */
-export const parseLwin18 = (lwin18: string): Lwin18Components | null => {
-  // Try dashed format first: 1013573-2020-06-00750
-  const dashedMatch = lwin18.match(/^(\d{7})-(\d{4})-(\d{2})-(\d{5})$/);
-  if (dashedMatch) {
-    const [, lwin7, vintage, caseSize, bottleSize] = dashedMatch;
-    return {
-      lwin7,
-      vintage: vintage === '0000' ? null : parseInt(vintage, 10),
-      caseSize: parseInt(caseSize, 10),
-      bottleSizeMl: parseInt(bottleSize, 10),
-    };
-  }
-
-  // Try compact format: 101357320200600750
-  const compactMatch = lwin18.match(/^(\d{7})(\d{4})(\d{2})(\d{5})$/);
-  if (compactMatch) {
-    const [, lwin7, vintage, caseSize, bottleSize] = compactMatch;
-    return {
-      lwin7,
-      vintage: vintage === '0000' ? null : parseInt(vintage, 10),
-      caseSize: parseInt(caseSize, 10),
-      bottleSizeMl: parseInt(bottleSize, 10),
-    };
-  }
-
-  return null;
-};
-
 export default buildLwin18;

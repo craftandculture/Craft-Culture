@@ -3,7 +3,7 @@ import { type VariantProps, tv } from 'tailwind-variants';
 import Icon, { type IconProp } from '../Icon/Icon';
 import IconSpinner from '../Icon/IconSpinner';
 
-export const contentWrapperStyles = tv({
+const contentWrapperStyles = tv({
   slots: {
     wrapper: 'inline-flex grow items-center truncate',
     leftFiller: 'shrink grow basis-0',

@@ -1,6 +1,6 @@
 import { VariantProps, tv } from 'tailwind-variants';
 
-export const tableBodyStyles = tv({
+const tableBodyStyles = tv({
   base: '[&_tr:last-child]:border-0',
 });
 

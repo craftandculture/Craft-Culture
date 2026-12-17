@@ -12,7 +12,7 @@ import dubaiToday from '../utils/dubaiToday';
 import shortDate from '../utils/shortDate';
 
 /** Environment variable for an optional Slack bot token (chat:write) used for private messages */
-export const TASKS_BOT_TOKEN_ENV = 'SLACK_TASKS_BOT_TOKEN';
+const TASKS_BOT_TOKEN_ENV = 'SLACK_TASKS_BOT_TOKEN';
 
 /**
  * Each person's own morning list: what is overdue and what is due today

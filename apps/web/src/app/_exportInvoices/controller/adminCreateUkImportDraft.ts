@@ -13,7 +13,7 @@ import { UK_BONDS } from '../constants';
 import buildUkImportDocument from '../utils/buildUkImportDocument';
 
 /** Stands in for a Zoho customer: a UK import has none, and the column is required */
-export const UK_IMPORT_CUSTOMER_ID = 'uk-import';
+const UK_IMPORT_CUSTOMER_ID = 'uk-import';
 
 const SPREADSHEET_TYPES = [
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

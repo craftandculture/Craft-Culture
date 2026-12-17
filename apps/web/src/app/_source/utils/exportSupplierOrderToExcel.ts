@@ -147,18 +147,6 @@ const exportSupplierOrderToExcel = (order: SupplierOrderData) => {
 };
 
 /**
- * Export Supplier Order to Excel buffer for email/upload
- *
- * @example
- *   const buffer = exportSupplierOrderToBuffer(orderData);
- */
-export const exportSupplierOrderToBuffer = (order: SupplierOrderData) => {
-  const { workbook, filename } = exportSupplierOrderToExcel(order);
-  const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
-  return { buffer, filename };
-};
-
-/**
  * Export Supplier Order to base64 string for API responses
  *
  * @example
