@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 
+import assertReleaseLinesFree from '@/app/_cellar/data/assertReleaseLinesFree';
 import getClaimedBottles from '@/app/_cellar/data/getClaimedBottles';
 import assertActivated from '@/app/_onboarding/data/assertActivated';
 import db from '@/database/client';
@@ -467,6 +468,10 @@ const memberSaveRelease = stockOwnerProcedure
       }
 
       const itemsRequestId = savedId;
+
+      // Checked again behind the member's lock, so a parallel offer or request
+      // cannot take the same bottles between the check above and this write
+      await assertReleaseLinesFree(tx, ctx.partner.id, itemsRequestId, input.lines);
 
       await tx.insert(cellarReleaseRequestItems).values(
         input.lines.map((line) => {

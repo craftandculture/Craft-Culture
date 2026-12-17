@@ -3,6 +3,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 
 import CELLAR_CURRENCIES from '@/app/_cellar/constants/cellarCurrencies';
+import { lockMemberClaims } from '@/app/_cellar/data/assertReleaseLinesFree';
 import getClaimedBottles from '@/app/_cellar/data/getClaimedBottles';
 import withNumberRetry from '@/app/_cellar/utils/withNumberRetry';
 import resolveFxToUsd from '@/app/_logistics/utils/resolveFxToUsd';
@@ -124,40 +125,42 @@ const memberOfferForSale = collectorProcedure
       nothing moves and nothing is reserved — so without this the same six
       bottles can be offered twice, accepted twice, and listed twice.
     */
-    const committed = await getClaimedBottles(stockIds);
+    const assertFree = (committed: Map<string, number>) => {
+      for (const line of input.lines) {
+        const stock = ownedById.get(line.stockId);
 
-    for (const line of input.lines) {
-      const stock = ownedById.get(line.stockId);
+        if (!stock) {
+          throw new TRPCError({
+            code: 'NOT_FOUND',
+            message: 'One of those wines is not held in your cellar.',
+          });
+        }
 
-      if (!stock) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'One of those wines is not held in your cellar.',
-        });
+        /*
+          Availability, not the total. Cases already committed to somebody's order
+          are not the member's to offer, and finding that out at the point of sale
+          would mean withdrawing an offer a buyer had already accepted.
+        */
+        const spokenFor = committed.get(line.stockId) ?? 0;
+
+        const available =
+          stock.availableCases * (stock.caseConfig ?? 1) +
+          (stock.openBottles ?? 0) -
+          spokenFor;
+
+        if (line.bottles > available) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message:
+              available <= 0
+                ? `All of your ${stock.productName} is already under offer or due for delivery. Withdraw that first if you want to change it.`
+                : `${available} ${available === 1 ? 'bottle' : 'bottles'} of ${stock.productName} ${available === 1 ? 'is' : 'are'} free to offer${spokenFor > 0 ? ` — the rest is already under offer or due for delivery` : ''}.`,
+          });
+        }
       }
+    };
 
-      /*
-        Availability, not the total. Cases already committed to somebody's order
-        are not the member's to offer, and finding that out at the point of sale
-        would mean withdrawing an offer a buyer had already accepted.
-      */
-      const spokenFor = committed.get(line.stockId) ?? 0;
-
-      const available =
-        stock.availableCases * (stock.caseConfig ?? 1) +
-        (stock.openBottles ?? 0) -
-        spokenFor;
-
-      if (line.bottles > available) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message:
-            available <= 0
-              ? `All of your ${stock.productName} is already under offer or due for delivery. Withdraw that first if you want to change it.`
-              : `${available} ${available === 1 ? 'bottle' : 'bottles'} of ${stock.productName} ${available === 1 ? 'is' : 'are'} free to offer${spokenFor > 0 ? ` — the rest is already under offer or due for delivery` : ''}.`,
-        });
-      }
-    }
+    assertFree(await getClaimedBottles(stockIds));
 
     const first = owned[0];
 
@@ -173,6 +176,14 @@ const memberOfferForSale = collectorProcedure
     const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
 
     const { mandateId, mandateNumber } = await db.transaction(async (tx) => {
+      /*
+        One offer, release or amendment per member at a time. Two requests sent
+        together would otherwise both pass the check above and commit the same
+        bottles twice, so the check runs again behind the lock.
+      */
+      await lockMemberClaims(tx, ctx.partner.id);
+      assertFree(await getClaimedBottles(stockIds));
+
       // Numbered inside the transaction, and retried on a clash
       const mandate = await withNumberRetry((attempt) =>
         tx.transaction(async (savepoint) => {

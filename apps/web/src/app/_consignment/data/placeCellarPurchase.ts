@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { eq } from 'drizzle-orm';
+import { and, count, eq, inArray, sql } from 'drizzle-orm';
 
 import db from '@/database/client';
 import {
@@ -35,6 +35,8 @@ export interface PlaceCellarPurchaseParams {
     pricePerBottleUsd: number;
   }[];
   notes?: string;
+  /** Refuse when the buyer already has this many purchases waiting to be settled */
+  maxOpenPurchases?: number;
 }
 
 /**
@@ -53,6 +55,7 @@ const placeCellarPurchase = async ({
   userId,
   priced,
   notes,
+  maxOpenPurchases,
 }: PlaceCellarPurchaseParams) => {
   /*
     Never hold a member's wine at no price. An unpriced wine reads as $0 and
@@ -72,6 +75,35 @@ const placeCellarPurchase = async ({
 
   const placeOrder = async (purchaseNumber: string) =>
     db.transaction(async (tx) => {
+      /*
+        The open-purchase cap is counted behind a per-buyer lock. Counted
+        outside it, twenty requests sent together all saw fewer than five and
+        all went through, holding the pool for one unpaid buyer.
+      */
+      if (maxOpenPurchases !== undefined) {
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtext(${`cellar-purchase:${partnerId}`}))`,
+        );
+
+        const [open] = await tx
+          .select({ value: count() })
+          .from(cellarPurchases)
+          .where(
+            and(
+              eq(cellarPurchases.buyerPartnerId, partnerId),
+              inArray(cellarPurchases.status, ['reserved', 'payment_claimed']),
+            ),
+          );
+
+        if ((open?.value ?? 0) >= maxOpenPurchases) {
+          throw new TRPCError({
+            code: 'CONFLICT',
+            message:
+              'You have several purchases waiting to be settled. Please complete or cancel one of those first, or contact us and we will help.',
+          });
+        }
+      }
+
       const [purchase] = await tx
         .insert(cellarPurchases)
         .values({

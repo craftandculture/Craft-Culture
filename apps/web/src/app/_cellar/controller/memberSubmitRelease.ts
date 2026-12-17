@@ -10,6 +10,7 @@ import {
 } from '@/database/schema';
 import { stockOwnerProcedure } from '@/lib/trpc/procedures';
 
+import assertReleaseLinesFree from '../data/assertReleaseLinesFree';
 import EDITABLE_STATUSES from '../utils/editableStatuses';
 import notifyReleaseUpdate from '../utils/notifyReleaseUpdate';
 
@@ -56,7 +57,11 @@ const memberSubmitRelease = stockOwnerProcedure
     }
 
     const lines = await db
-      .select({ id: cellarReleaseRequestItems.id })
+      .select({
+        id: cellarReleaseRequestItems.id,
+        stockId: cellarReleaseRequestItems.stockId,
+        bottles: cellarReleaseRequestItems.bottles,
+      })
       .from(cellarReleaseRequestItems)
       .where(eq(cellarReleaseRequestItems.requestId, request.id));
 
@@ -67,20 +72,38 @@ const memberSubmitRelease = stockOwnerProcedure
       });
     }
 
-    const [submitted] = await db
-      .update(cellarReleaseRequests)
-      .set({
-        status: 'submitted',
-        submittedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(cellarReleaseRequests.id, request.id),
-          inArray(cellarReleaseRequests.status, [...EDITABLE_STATUSES]),
+    /*
+      A draft does not hold bottles, so they may have been offered for sale or
+      put on another delivery since it was saved. Checked behind the member's
+      lock, in the same transaction that submits it.
+    */
+    const [submitted] = await db.transaction(async (tx) => {
+      await assertReleaseLinesFree(
+        tx,
+        ctx.partner.id,
+        request.id,
+        lines.flatMap((line) =>
+          line.stockId
+            ? [{ stockId: line.stockId, bottles: line.bottles }]
+            : [],
         ),
-      )
-      .returning({ id: cellarReleaseRequests.id });
+      );
+
+      return tx
+        .update(cellarReleaseRequests)
+        .set({
+          status: 'submitted',
+          submittedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(cellarReleaseRequests.id, request.id),
+            inArray(cellarReleaseRequests.status, [...EDITABLE_STATUSES]),
+          ),
+        )
+        .returning({ id: cellarReleaseRequests.id });
+    });
 
     if (!submitted) {
       throw new TRPCError({

@@ -112,6 +112,7 @@ const memberCreatePurchase = collectorProcedure
       userId: ctx.user.id,
       priced,
       notes: input.notes,
+      maxOpenPurchases: MAX_OPEN_PURCHASES,
     });
   });
 

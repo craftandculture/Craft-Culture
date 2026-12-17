@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 
 import db from '@/database/client';
 import { quotes } from '@/database/schema';
@@ -31,10 +31,30 @@ const quotesDelete = approvedProcedure
       });
     }
 
+    /*
+      Only quotes that never went anywhere can be deleted. Once a buy request,
+      payment or PO is under way the quote is the commercial record of it.
+    */
+    const DELETABLE = ['draft', 'sent', 'rejected', 'expired'] as const;
+
+    if (!DELETABLE.includes(existingQuote[0]!.status as (typeof DELETABLE)[number])) {
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message:
+          'This quote is already with us as an order, so it cannot be deleted. Contact us if it needs cancelling.',
+      });
+    }
+
     try {
       await db
         .delete(quotes)
-        .where(and(eq(quotes.id, input.id), eq(quotes.userId, user.id))!);
+        .where(
+          and(
+            eq(quotes.id, input.id),
+            eq(quotes.userId, user.id),
+            inArray(quotes.status, [...DELETABLE]),
+          ),
+        );
 
       return { success: true };
     } catch (error) {

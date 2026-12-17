@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import assertActivated from '@/app/_onboarding/data/assertActivated';
@@ -83,6 +83,11 @@ const memberRespondAllocation = collectorProcedure
           eq(cellarAllocationInterests.id, input.interestId),
           eq(cellarAllocationInterests.partnerId, ctx.partner.id),
           eq(cellarAllocationInterests.status, 'allocated'),
+          // Still at the price checked above, as it is written: a re-price
+          // landing in between refuses instead of confirming at the new figure
+          input.response === 'confirm' && input.pricePerBottleUsd !== undefined
+            ? sql`EXISTS (SELECT 1 FROM ${cellarAllocations} WHERE ${cellarAllocations.id} = ${cellarAllocationInterests.allocationId} AND ${cellarAllocations.pricePerBottleUsd} = ${input.pricePerBottleUsd})`
+            : undefined,
         ),
       )
       .returning();

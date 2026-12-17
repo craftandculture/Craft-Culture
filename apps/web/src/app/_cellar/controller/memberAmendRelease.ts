@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 
+import assertReleaseLinesFree from '@/app/_cellar/data/assertReleaseLinesFree';
 import getClaimedBottles from '@/app/_cellar/data/getClaimedBottles';
 import assertActivated from '@/app/_onboarding/data/assertActivated';
 import db from '@/database/client';
@@ -142,6 +143,9 @@ const memberAmendRelease = stockOwnerProcedure
       that changed underneath it.
     */
     await db.transaction(async (tx) => {
+      // Checked again behind the member's lock (see assertReleaseLinesFree)
+      await assertReleaseLinesFree(tx, ctx.partner.id, request.id, input.lines);
+
       const [touched] = await tx
         .update(cellarReleaseRequests)
         .set({ updatedAt: new Date() })

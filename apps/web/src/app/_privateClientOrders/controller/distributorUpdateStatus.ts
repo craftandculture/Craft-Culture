@@ -157,8 +157,22 @@ const distributorUpdateStatus = distributorProcedure
     const [updatedOrder] = await db
       .update(privateClientOrders)
       .set(updateData)
-      .where(eq(privateClientOrders.id, orderId))
+      .where(
+        and(
+          eq(privateClientOrders.id, orderId),
+          eq(privateClientOrders.distributorId, partnerId),
+          // Only if nobody moved the order in the meantime (e.g. C&C cancelled it)
+          eq(privateClientOrders.status, order.status),
+        ),
+      )
       .returning();
+
+    if (!updatedOrder) {
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: 'This order was updated by someone else. Refresh and try again.',
+      });
+    }
 
     // Ensure client contact is marked as CD-verified on delivery
     if (status === 'delivered') {
