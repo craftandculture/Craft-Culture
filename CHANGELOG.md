@@ -1,3 +1,9 @@
+## [2.1.274](https://github.com/craftandculture/Craft-Culture/compare/v2.1.273...v2.1.274) (2026-12-17)
+
+### Bug Fixes
+
+* Next.js moves to 15.5.31 for three image and response flaws, sign-in cookies are Secure on preview builds too, patched follow-redirects and unzipper are pinned, and an old WMS test sheet naming partners is no longer public ([ddff887](https://github.com/craftandculture/Craft-Culture/commit/ddff8879fc232287d7a34d29341aa0dcf8574265))
+
 ## [2.1.273](https://github.com/craftandculture/Craft-Culture/compare/v2.1.272...v2.1.273) (2026-12-17)
 
 ### Bug Fixes
