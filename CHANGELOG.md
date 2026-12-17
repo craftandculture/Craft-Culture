@@ -1,3 +1,9 @@
+## [2.1.272](https://github.com/craftandculture/Craft-Culture/compare/v2.1.271...v2.1.272) (2026-12-17)
+
+### Features
+
+* staff can correct a wine's region, country or wine/spirits category for the price lists without recoding stock ([b2a5258](https://github.com/craftandculture/Craft-Culture/commit/b2a5258bd7c51bb3111b2b857a318dd85063bc12))
+
 ## [2.1.271](https://github.com/craftandculture/Craft-Culture/compare/v2.1.270...v2.1.271) (2026-12-17)
 
 ### Bug Fixes
