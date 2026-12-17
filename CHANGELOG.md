@@ -1,3 +1,11 @@
+## [2.1.273](https://github.com/craftandculture/Craft-Culture/compare/v2.1.272...v2.1.273) (2026-12-17)
+
+### Bug Fixes
+
+* purchase invoice links accept only C&C's own files, the partner stock CSV never opens as formulas, and bulk inserts accept only plain table and column names ([4658d37](https://github.com/craftandculture/Craft-Culture/commit/4658d373e2b036821071f3b95c94600b7f217830))
+* the shared warehouse login no longer sees C&C rates and margins or clients' phone numbers and emails on private orders, and only admins can edit client contacts ([4756849](https://github.com/craftandculture/Craft-Culture/commit/4756849f7b17f29911e992adf038c213c25387e6))
+* two requests sent together can no longer commit the same cellar bottles twice or pass the open-purchase cap, a distributor's status change cannot overwrite a cancelled order, quotes under way cannot be deleted, and membership refreshes are rate-limited ([b6e7e6e](https://github.com/craftandculture/Craft-Culture/commit/b6e7e6eafb132c9d7a975f9f6d72b56b9fe096b0))
+
 ## [2.1.272](https://github.com/craftandculture/Craft-Culture/compare/v2.1.271...v2.1.272) (2026-12-17)
 
 ### Features
