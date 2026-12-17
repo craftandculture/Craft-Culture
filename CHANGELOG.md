@@ -1,3 +1,9 @@
+## [2.1.275](https://github.com/craftandculture/Craft-Culture/compare/v2.1.274...v2.1.275) (2026-12-17)
+
+### Bug Fixes
+
+* the build works again: unzipper stays on the version exceljs ships with, since 0.12.5 needs an AWS package the app does not have ([92c29a7](https://github.com/craftandculture/Craft-Culture/commit/92c29a7fbaeb7910b6ecb4798feb027cdbd5b3a7))
+
 ## [2.1.274](https://github.com/craftandculture/Craft-Culture/compare/v2.1.273...v2.1.274) (2026-12-17)
 
 ### Bug Fixes
