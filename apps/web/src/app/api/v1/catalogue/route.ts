@@ -211,17 +211,26 @@ export const GET = async (request: NextRequest) => {
       wineKeys.length === 0
         ? Promise.resolve([])
         : db
-            .select({ lwin: lwinWines.lwin, subRegion: lwinWines.subRegion })
+            .select({
+              lwin: lwinWines.lwin,
+              region: lwinWines.region,
+              country: lwinWines.country,
+              subRegion: lwinWines.subRegion,
+            })
             .from(lwinWines)
             .where(inArray(lwinWines.lwin, wineKeys))
             .catch((error: unknown) => {
               logger.error('Catalogue sub-region lookup failed', { error });
-              return [] as { lwin: string; subRegion: string | null }[];
+              return [] as {
+                lwin: string;
+                region: string | null;
+                country: string | null;
+                subRegion: string | null;
+              }[];
             }),
     ]);
-    const subRegionByKey = new Map(
-      subRegionRows.map((row) => [row.lwin, row.subRegion || null]),
-    );
+    // The wine register's place names, used where the product record has none
+    const placeByKey = new Map(subRegionRows.map((row) => [row.lwin, row]));
 
     const data: CatalogueResponseItem[] = [...merged.values()].map((r) => {
       const useRetail = feed === 'retail' && !partnerFeed;
@@ -240,9 +249,9 @@ export const GET = async (request: NextRequest) => {
         product: r.product,
         producer: r.producer,
         vintage: r.vintage,
-        region: r.region,
-        subRegion: subRegionByKey.get(wineKey) ?? null,
-        country: r.country,
+        region: r.region || placeByKey.get(wineKey)?.region || null,
+        subRegion: placeByKey.get(wineKey)?.subRegion || null,
+        country: r.country || placeByKey.get(wineKey)?.country || null,
         category: r.category,
         colour: colour ? FEED_COLOUR[colour] : null,
         owner: partnerFeed ? 'Craft & Culture' : r.owner,
