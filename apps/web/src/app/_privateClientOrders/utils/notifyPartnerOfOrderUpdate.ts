@@ -209,17 +209,8 @@ const notifyPartnerOfOrderUpdate = async (params: NotifyPartnerParams) => {
             },
           };
 
-          console.log('PCO_EMAIL_PAYLOAD:', JSON.stringify(emailPayload));
-
-          const result = await loops.sendTransactionalEmail(emailPayload);
-
-          console.log('PCO_EMAIL_RESULT:', JSON.stringify({ email: user.email, type, result }));
+          await loops.sendTransactionalEmail(emailPayload);
         } catch (error) {
-          console.log('PCO_EMAIL_ERROR:', JSON.stringify({
-            email: user.email,
-            type,
-            error: error instanceof Error ? error.message : String(error),
-          }));
           logger.error('PCO: Failed to send partner email via Loops', {
             email: maskEmail(user.email),
             error: error instanceof Error ? error.message : String(error),

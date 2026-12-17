@@ -158,8 +158,6 @@ const QuotesList = () => {
         vintage?: string;
       }>;
 
-      console.log('Original line items:', lineItemsArray);
-
       // Create URLSearchParams with repeated 'items' keys for each line item
       // This is the format that parseAsArrayOf expects
       const params = new URLSearchParams();
@@ -168,8 +166,6 @@ const QuotesList = () => {
       });
 
       const targetUrl = `/platform/quotes?${params.toString()}`;
-      console.log('Navigating to URL:', targetUrl);
-      console.log('Search params:', params.toString());
 
       // Navigate to quotes form with line items
       router.push(targetUrl);
