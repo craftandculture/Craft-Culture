@@ -18,14 +18,14 @@ describe('buildPartnerSummaryEmail', () => {
     const email = buildPartnerSummaryEmail({ orders: [order(1), order(2), order(3, 'sent')], wines: [], name: 'Jeannie', day: 'Saturday 19 December' });
     expect(email.headline).toBe('Three of your orders moved on today');
     expect(email.body).toContain('2 orders packed and 1 order sent to the distributor');
-    expect(email.steps[2]).toEqual({ mark: '→', label: 'PCO-2026-00003 · A Client · Discovery box', when: 'Sent to the distributor · 3 btl' });
-    expect(email.rows.map((r) => r.label)).toEqual(['Packed', 'Sent to the distributor', 'Bottles']);
+    expect(email.steps[2]).toEqual({ mark: '→', label: 'PCO-2026-00003 · A Client', when: 'Discovery · 3 btl' });
+    expect(email.rows.map((r) => r.label)).toEqual(['✓ Packed', '→ Sent to the distributor', 'Bottles']);
   });
 
   it('shows an order once, at the furthest stage, including at the distributor', () => {
     const email = buildPartnerSummaryEmail({ orders: [order(1, 'arrived')], wines: [], name: 'x', day: 'd' });
     expect(email.headline).toBe('One of your orders reached the distributor today');
-    expect((email.steps[0] as { when: string }).when.startsWith('At the distributor')).toBe(true);
+    expect((email.steps[0] as { mark: string }).mark).toBe('◉');
   });
 
   it('caps orders at 25 and wines at 12', () => {

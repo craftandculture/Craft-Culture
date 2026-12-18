@@ -76,7 +76,13 @@ const buildPartnerSummaryEmail = ({
         ? `${word(sent)} of your orders ${was(sent)} sent today`
         : `${word(arrived)} of your orders reached the distributor today`;
 
-  const STAGE_TEXT = { packed: 'Packed', sent: 'Sent to the distributor', arrived: 'At the distributor' } as const;
+
+  /*
+    One short line per order, never wrapped: the stage is the mark on the
+    left (its key is the tally at the foot), the box and bottles on the right.
+  */
+  const MARK = { packed: '✓', sent: '→', arrived: '◉' } as const;
+  const shortBox = (box: string | null) => box?.replace(/\s*box$/i, '') ?? null;
 
   const shownOrders = orders.slice(0, PARTNER_SUMMARY_MAX_ORDERS);
   const hiddenOrders = orders.length - shownOrders.length;
@@ -99,6 +105,16 @@ const buildPartnerSummaryEmail = ({
       sent ? 'Sent orders have left our warehouse for the distributor.' : '',
       arrived ? 'Orders at the distributor have arrived there.' : '',
       sent || arrived ? 'The distributor arranges delivery with your client and confirms it to you.' : '',
+      // The key to the marks, only when more than one kind is in the list
+      only
+        ? ''
+        : `In the list below, ${[
+            packed && `${MARK.packed} is packed`,
+            sent && `${MARK.sent} is sent to the distributor`,
+            arrived && `${MARK.arrived} is at the distributor`,
+          ]
+            .filter(Boolean)
+            .join(', ')}.`,
     ]
       .filter(Boolean)
       .join(' '),
@@ -107,17 +123,17 @@ const buildPartnerSummaryEmail = ({
     // The orders sit in the template's progress list, above the wines: one line each
     steps: [
       ...shownOrders.map((o) => ({
-        mark: o.stage === 'packed' ? '✓' : '→',
-        label: [o.orderNumber, o.client, o.box].filter(Boolean).join(' · '),
-        when: `${STAGE_TEXT[o.stage]} · ${count(o.bottles, 'btl', 'btl')}`,
+        mark: MARK[o.stage],
+        label: [o.orderNumber, o.client].filter(Boolean).join(' · '),
+        when: [shortBox(o.box), `${o.bottles} btl`].filter(Boolean).join(' · '),
       })),
       ...(hiddenOrders > 0 ? [{ mark: '+', label: `${count(hiddenOrders, 'more order', 'more orders')}, listed on your orders page`, when: '' }] : []),
     ],
     // The day in numbers, at the foot
     rows: [
-      ...(packed ? [{ label: 'Packed', value: count(packed, 'order', 'orders') }] : []),
-      ...(sent ? [{ label: 'Sent to the distributor', value: count(sent, 'order', 'orders') }] : []),
-      ...(arrived ? [{ label: 'At the distributor', value: count(arrived, 'order', 'orders') }] : []),
+      ...(packed ? [{ label: `${MARK.packed} Packed`, value: count(packed, 'order', 'orders') }] : []),
+      ...(sent ? [{ label: `${MARK.sent} Sent to the distributor`, value: count(sent, 'order', 'orders') }] : []),
+      ...(arrived ? [{ label: `${MARK.arrived} At the distributor`, value: count(arrived, 'order', 'orders') }] : []),
       { label: 'Bottles', value: String(bottles) },
     ],
     winesTitle: wines.length
