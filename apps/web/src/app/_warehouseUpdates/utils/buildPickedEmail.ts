@@ -1,3 +1,5 @@
+import loopsText from '@/lib/loops/loopsText';
+
 import describeSize from './describeSize';
 import describeUpdateOrderLine from './describeUpdateOrderLine';
 import warehouseEmailData from './warehouseEmailData';
@@ -37,7 +39,7 @@ const buildPickedEmail = (picks: WarehouseUpdateData[], name: string) => {
       body: 'Your order has been picked and packed at the C&C bonded warehouse. We will email you again when it is ready for dispatch.',
       rows,
       winesTitle: lines.length ? [{ title: `Packed · ${lines.length} ${lines.length === 1 ? 'wine' : 'wines'}` }] : [],
-      wines: lines.slice(0, WINES_SHOWN).map((line) => ({ name: line.name, detail: '', quantity: line.quantity })),
+      wines: lines.slice(0, WINES_SHOWN).map((line) => ({ name: line.name, detail: loopsText(''), quantity: line.quantity })),
       winesMore: lines.length > WINES_SHOWN ? [{ text: `And ${lines.length - WINES_SHOWN} more wines.` }] : [],
     });
   }

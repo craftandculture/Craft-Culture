@@ -2,6 +2,7 @@ import { inArray } from 'drizzle-orm';
 
 import db from '@/database/client';
 import { lwinWines } from '@/database/schema';
+import loopsText from '@/lib/loops/loopsText';
 
 import collectorWineName from '../utils/collectorWineName';
 
@@ -69,7 +70,7 @@ const buildEmailWines = async (lines: EmailWineLine[]): Promise<EmailWine[]> => 
 
     return {
       name: withVintage,
-      detail: regionByLwin.get((line.lwin18 ?? '').slice(0, 7)) ?? '',
+      detail: loopsText(regionByLwin.get((line.lwin18 ?? '').slice(0, 7))),
       quantity: line.quantity,
     };
   });
