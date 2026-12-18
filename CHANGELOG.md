@@ -1,3 +1,9 @@
+## [2.1.276](https://github.com/craftandculture/Craft-Culture/compare/v2.1.275...v2.1.276) (2026-12-18)
+
+### Features
+
+* each warehouse scanner gets its own sign-in, and a lost one can be switched off ([81d4245](https://github.com/craftandculture/Craft-Culture/commit/81d424583f12bd70f9afd46529b9ab01c9e1b2a0))
+
 ## [2.1.275](https://github.com/craftandculture/Craft-Culture/compare/v2.1.274...v2.1.275) (2026-12-17)
 
 ### Bug Fixes
