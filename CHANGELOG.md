@@ -1,3 +1,9 @@
+## [2.1.284](https://github.com/craftandculture/Craft-Culture/compare/v2.1.283...v2.1.284) (2026-12-18)
+
+### Bug Fixes
+
+* **orders:** partner summary opens with one line, not a paragraph ([dc0319d](https://github.com/craftandculture/Craft-Culture/commit/dc0319de029f730ec44fd0d13adec78ee5b52f7d))
+
 ## [2.1.283](https://github.com/craftandculture/Craft-Culture/compare/v2.1.282...v2.1.283) (2026-12-18)
 
 ### Bug Fixes
