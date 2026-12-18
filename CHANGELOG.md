@@ -1,3 +1,9 @@
+## [2.1.280](https://github.com/craftandculture/Craft-Culture/compare/v2.1.279...v2.1.280) (2026-12-18)
+
+### Features
+
+* **orders:** daily warehouse summary to partners; notifications off means no email ([987d403](https://github.com/craftandculture/Craft-Culture/commit/987d4031ea4424da7b01ef3e664f7cb1027780ff))
+
 ## [2.1.279](https://github.com/craftandculture/Craft-Culture/compare/v2.1.278...v2.1.279) (2026-12-18)
 
 ### Features
