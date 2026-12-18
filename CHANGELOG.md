@@ -1,3 +1,9 @@
+## [2.1.279](https://github.com/craftandculture/Craft-Culture/compare/v2.1.278...v2.1.279) (2026-12-18)
+
+### Features
+
+* **orders:** PCO stock lines follow the warehouse: packed on pick, to distributor on dispatch ([c819716](https://github.com/craftandculture/Craft-Culture/commit/c819716df9645c69ec9dfd6a54a01deda9498bbe))
+
 ## [2.1.278](https://github.com/craftandculture/Craft-Culture/compare/v2.1.277...v2.1.278) (2026-12-18)
 
 ### Features
