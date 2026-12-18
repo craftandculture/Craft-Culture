@@ -1,3 +1,12 @@
+## [2.1.282](https://github.com/craftandculture/Craft-Culture/compare/v2.1.281...v2.1.282) (2026-12-18)
+
+### Bug Fixes
+
+* **orders:** drop the when-you-hear-from-us note from the partner summary ([58702c6](https://github.com/craftandculture/Craft-Culture/commit/58702c6d342c117f34bd4305528ffc19788be7e4))
+* **orders:** partner daily summary lists orders first, tally at the foot ([8e1a09d](https://github.com/craftandculture/Craft-Culture/commit/8e1a09d167ae45274b028354ace2237b7b4b249c))
+* **orders:** partner summary orders on one line each, stage as a mark ([bf512a5](https://github.com/craftandculture/Craft-Culture/commit/bf512a59fae5f7ef2a2de958686ae415ab3f8b98))
+* **orders:** work after the 17:00 partner summary goes into the next one ([0066261](https://github.com/craftandculture/Craft-Culture/commit/006626171d4eeb0332a0e99732f5d7750306f5de))
+
 ## [2.1.281](https://github.com/craftandculture/Craft-Culture/compare/v2.1.280...v2.1.281) (2026-12-18)
 
 ### Features
