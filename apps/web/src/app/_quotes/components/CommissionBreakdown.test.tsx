@@ -528,7 +528,7 @@ describe('CommissionBreakdown', () => {
       );
 
       const button = screen.getByRole('button', { name: /your earnings/i });
-      expect(button).toHaveClass('hover:bg-emerald-100/50');
+      expect(button).toHaveClass('hover:bg-fill-muted');
     });
   });
 });
