@@ -93,17 +93,32 @@ const buildPartnerSummaryEmail = ({
     eyebrow: 'Warehouse summary',
     headline,
     name,
-    body: `Here is what our warehouse team did with your orders today: ${summary}, ${count(bottles, 'bottle', 'bottles')} in all. Packed orders are boxed and labelled in our bonded warehouse, ready for the next dispatch. Sent orders have left the warehouse for the distributor, and orders at the distributor have arrived there; the distributor arranges delivery with your client and confirms it to you.`,
+    body: [
+      `Here is what our warehouse team did with your orders today: ${summary}, ${count(bottles, 'bottle', 'bottles')} in all.`,
+      packed ? 'Packed orders are boxed and labelled in our bonded warehouse, ready for the next dispatch.' : '',
+      sent ? 'Sent orders have left our warehouse for the distributor.' : '',
+      arrived ? 'Orders at the distributor have arrived there.' : '',
+      sent || arrived ? 'The distributor arranges delivery with your client and confirms it to you.' : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
     ctaLabel: 'View your orders',
     ctaUrl: `${serverConfig.appUrl}/platform/private-orders`,
-    rows: [
+    // The orders sit in the template's progress list, above the wines: one line each
+    steps: [
       ...shownOrders.map((o) => ({
-        label: o.orderNumber,
-        value: [STAGE_TEXT[o.stage], o.client, o.box, count(o.bottles, 'bottle', 'bottles')]
-          .filter(Boolean)
-          .join(' · '),
+        mark: o.stage === 'packed' ? '✓' : '→',
+        label: [o.orderNumber, o.client, o.box].filter(Boolean).join(' · '),
+        when: `${STAGE_TEXT[o.stage]} · ${count(o.bottles, 'btl', 'btl')}`,
       })),
-      ...(hiddenOrders > 0 ? [{ label: 'And more', value: `${count(hiddenOrders, 'more order', 'more orders')}, listed on your orders page` }] : []),
+      ...(hiddenOrders > 0 ? [{ mark: '+', label: `${count(hiddenOrders, 'more order', 'more orders')}, listed on your orders page`, when: '' }] : []),
+    ],
+    // The day in numbers, at the foot
+    rows: [
+      ...(packed ? [{ label: 'Packed', value: count(packed, 'order', 'orders') }] : []),
+      ...(sent ? [{ label: 'Sent to the distributor', value: count(sent, 'order', 'orders') }] : []),
+      ...(arrived ? [{ label: 'At the distributor', value: count(arrived, 'order', 'orders') }] : []),
+      { label: 'Bottles', value: String(bottles) },
     ],
     winesTitle: wines.length
       ? [{ title: `In these orders · ${count(wines.length, 'wine', 'wines')} · ${count(wineBottles, 'bottle', 'bottles')}` }]
@@ -116,7 +131,7 @@ const buildPartnerSummaryEmail = ({
     winesMore: hiddenWines.length
       ? [{ text: `And ${count(hiddenWines.length, 'more wine', 'more wines')}, ${count(hiddenBottles, 'bottle', 'bottles')}. Each order lists its wines in full.` }]
       : [],
-    note: [{ title: 'When you hear from us', text: 'Once a day, at five in the afternoon, and only on days when your orders are packed or sent.' }],
+    note: [{ title: 'When you hear from us', text: 'Once a day, at five in the afternoon, and only on days when your orders move.' }],
   });
 };
 
