@@ -3,6 +3,7 @@ import { and, eq, gt, inArray, like, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import getOwnerDeliveryOwners from '@/app/_cellar/data/getOwnerDeliveryOwners';
+import advancePcoStockFromWarehouse from '@/app/_privateClientOrders/data/advancePcoStockFromWarehouse';
 import noteBatchReady from '@/app/_warehouseUpdates/data/noteBatchReady';
 import announceDispatch from '@/app/_wms/data/announceDispatch';
 import db from '@/database/client';
@@ -773,6 +774,13 @@ const adminQuickDispatch = wmsOperatorProcedure
         };
       }
     }
+
+    await advancePcoStockFromWarehouse({
+      orderIds: orderIds.map((order) => order.id),
+      stage: 'dispatched',
+      userId: ctx.user.id,
+      source: `Dispatched on ${batch.batchNumber}`,
+    });
 
     await announceDispatch(batch.id, 'dispatched');
     await noteBatchReady(batch.id, 'dispatched');

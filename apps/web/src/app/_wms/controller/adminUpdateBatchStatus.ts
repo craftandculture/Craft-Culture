@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
+import advancePcoStockFromWarehouse from '@/app/_privateClientOrders/data/advancePcoStockFromWarehouse';
 import noteBatchReady from '@/app/_warehouseUpdates/data/noteBatchReady';
 import announceDispatch from '@/app/_wms/data/announceDispatch';
 import db from '@/database/client';
@@ -230,6 +231,19 @@ const adminUpdateBatchStatus = wmsOperatorProcedure
           }
         }
       }
+    }
+
+    if (status === 'dispatched') {
+      const onBatch = await db
+        .select({ orderId: wmsDispatchBatchOrders.orderId })
+        .from(wmsDispatchBatchOrders)
+        .where(eq(wmsDispatchBatchOrders.batchId, batchId));
+      await advancePcoStockFromWarehouse({
+        orderIds: onBatch.map((row) => row.orderId),
+        stage: 'dispatched',
+        userId: ctx.user.id,
+        source: `Dispatched on ${batch.batchNumber}`,
+      });
     }
 
     if (status === 'dispatched' || status === 'delivered') {

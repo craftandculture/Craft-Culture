@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { and, eq, ne, notInArray } from 'drizzle-orm';
 
+import advancePcoStockFromWarehouse from '@/app/_privateClientOrders/data/advancePcoStockFromWarehouse';
 import notePickListUpdate from '@/app/_warehouseUpdates/data/notePickListUpdate';
 import announcePickList from '@/app/_wms/data/announcePickList';
 import db from '@/database/client';
@@ -137,6 +138,14 @@ const adminCompletePickList = wmsOperatorProcedure
           ),
         );
     }
+
+    // The PCO's Stock panel follows the floor: a completed pick is packed
+    await advancePcoStockFromWarehouse({
+      orderIds: [pickList.orderId],
+      stage: 'packed',
+      userId: ctx.user.id,
+      source: `Pick list ${pickList.pickListNumber} completed`,
+    });
 
     await announcePickList(pickListId, 'completed', ctx.user.name);
     await notePickListUpdate(pickListId, 'completed');

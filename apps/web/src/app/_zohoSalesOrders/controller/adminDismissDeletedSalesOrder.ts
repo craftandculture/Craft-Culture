@@ -23,6 +23,7 @@ import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
+import advancePcoStockFromWarehouse from '@/app/_privateClientOrders/data/advancePcoStockFromWarehouse';
 import releaseStockReservations from '@/app/_wms/utils/releaseStockReservations';
 import db from '@/database/client';
 import { zohoSalesOrders } from '@/database/schema';
@@ -101,6 +102,14 @@ const adminDismissDeletedSalesOrder = wmsOperatorProcedure
       const releasedNote = released.totalCasesReleased
         ? ` and ${released.totalCasesReleased} reserved case${released.totalCasesReleased === 1 ? '' : 's'} released`
         : '';
+
+      // Picked and sent: the PCO's lines are with the distributor's driver
+      await advancePcoStockFromWarehouse({
+        orderIds: [salesOrderId],
+        stage: 'dispatched',
+        userId: ctx.user.id,
+        source: `${order.salesOrderNumber} closed as already picked and sent`,
+      });
 
       return {
         success: true,
