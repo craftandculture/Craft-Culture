@@ -10,8 +10,8 @@ export interface PartnerSummaryOrder {
   /** "Collector box", "Discovery box", or null for an ordinary order */
   box: string | null;
   bottles: number;
-  /** The furthest the order got today: packed, or sent to the distributor */
-  stage: 'packed' | 'sent';
+  /** The furthest the order got today: packed, sent, or arrived at the distributor */
+  stage: 'packed' | 'sent' | 'arrived';
 }
 
 export interface PartnerSummaryWine {
@@ -28,9 +28,10 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
  * The end-of-day email to a trade partner: its PCOs the warehouse packed or
  * sent to the distributor today
  *
- * One row per order, at the furthest stage it reached today: an order packed
- * in the morning and dispatched in the afternoon reads "Sent to the
- * distributor" once, never twice. Wines are listed once across all the
+ * One row per order, at the furthest stage it reached today (packed, sent,
+ * at the distributor): an order packed in the morning and dispatched in the
+ * afternoon reads "Sent to the distributor" once, never twice. Delivered to
+ * the client is not here: the distributor sets it and its own email says so. Wines are listed once across all the
  * orders (boxes share most wines), the most bottles first. The distributor
  * is never named: partners never see counterparties. No prices.
  *
@@ -54,18 +55,28 @@ const buildPartnerSummaryEmail = ({
   day: string;
 }) => {
   const packed = orders.filter((o) => o.stage === 'packed').length;
-  const sent = orders.length - packed;
+  const sent = orders.filter((o) => o.stage === 'sent').length;
+  const arrived = orders.filter((o) => o.stage === 'arrived').length;
   const bottles = orders.reduce((sum, o) => sum + o.bottles, 0);
 
-  const parts = [packed && `${count(packed, 'order', 'orders')} packed`, sent && `${count(sent, 'order', 'orders')} sent to the distributor`].filter(Boolean) as string[];
-  const summary = parts.join(' and ');
+  const parts = [
+    packed && `${count(packed, 'order', 'orders')} packed`,
+    sent && `${count(sent, 'order', 'orders')} sent to the distributor`,
+    arrived && `${count(arrived, 'order', 'orders')} arrived at the distributor`,
+  ].filter(Boolean) as string[];
+  const summary = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');
 
-  const headline =
-    sent === 0
-      ? `${word(packed)} of your orders ${packed === 1 ? 'was' : 'were'} packed today`
-      : packed === 0
-        ? `${word(sent)} of your orders ${sent === 1 ? 'was' : 'were'} sent today`
-        : `${word(orders.length)} of your orders moved on today`;
+  const was = (n: number) => (n === 1 ? 'was' : 'were');
+  const only = [packed, sent, arrived].filter(Boolean).length === 1;
+  const headline = !only
+    ? `${word(orders.length)} of your orders moved on today`
+    : packed
+      ? `${word(packed)} of your orders ${was(packed)} packed today`
+      : sent
+        ? `${word(sent)} of your orders ${was(sent)} sent today`
+        : `${word(arrived)} of your orders reached the distributor today`;
+
+  const STAGE_TEXT = { packed: 'Packed', sent: 'Sent to the distributor', arrived: 'At the distributor' } as const;
 
   const shownOrders = orders.slice(0, PARTNER_SUMMARY_MAX_ORDERS);
   const hiddenOrders = orders.length - shownOrders.length;
@@ -82,13 +93,13 @@ const buildPartnerSummaryEmail = ({
     eyebrow: 'Warehouse summary',
     headline,
     name,
-    body: `Here is what our warehouse team did with your orders today: ${summary}, ${count(bottles, 'bottle', 'bottles')} in all. Packed orders are boxed and labelled in our bonded warehouse, ready for the next dispatch. Sent orders have left the warehouse for the distributor, who will arrange delivery with your client.`,
+    body: `Here is what our warehouse team did with your orders today: ${summary}, ${count(bottles, 'bottle', 'bottles')} in all. Packed orders are boxed and labelled in our bonded warehouse, ready for the next dispatch. Sent orders have left the warehouse for the distributor, and orders at the distributor have arrived there; the distributor arranges delivery with your client and confirms it to you.`,
     ctaLabel: 'View your orders',
     ctaUrl: `${serverConfig.appUrl}/platform/private-orders`,
     rows: [
       ...shownOrders.map((o) => ({
         label: o.orderNumber,
-        value: [o.stage === 'sent' ? 'Sent to the distributor' : 'Packed', o.client, o.box, count(o.bottles, 'bottle', 'bottles')]
+        value: [STAGE_TEXT[o.stage], o.client, o.box, count(o.bottles, 'bottle', 'bottles')]
           .filter(Boolean)
           .join(' · '),
       })),

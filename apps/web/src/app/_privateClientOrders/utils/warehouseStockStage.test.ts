@@ -15,6 +15,8 @@ describe('advancesTo', () => {
     expect(advancesTo('in_transit_to_distributor', 'packed')).toBe(false);
     expect(advancesTo('at_distributor', 'dispatched')).toBe(false);
     expect(advancesTo('delivered', 'dispatched')).toBe(false);
+    expect(advancesTo('delivered', 'arrived')).toBe(false);
+    expect(advancesTo('in_transit_to_distributor', 'arrived')).toBe(true);
   });
 });
 

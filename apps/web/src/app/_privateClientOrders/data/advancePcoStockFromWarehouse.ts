@@ -18,6 +18,7 @@ import {
 const STAGE_LABEL: Record<WarehouseStage, string> = {
   packed: 'Packed',
   dispatched: 'To Distributor',
+  arrived: 'At Distributor',
 };
 
 /**
@@ -40,7 +41,7 @@ const STAGE_LABEL: Record<WarehouseStage, string> = {
  *   await advancePcoStockFromWarehouse({ orderIds: [pickList.orderId], stage: 'packed', userId, source: 'Pick list PL-0123' });
  *
  * @param params.orderIds - Warehouse order ids: Zoho sales order rows or PCO ids
- * @param params.stage - 'packed' (pick list completed) or 'dispatched'
+ * @param params.stage - 'packed' (pick list completed), 'dispatched', or 'arrived' (batch marked delivered)
  * @param params.userId - Who did the warehouse step
  * @param params.source - What did it, for the activity log ("Pick list PL-0123")
  * @returns How many PCO lines moved

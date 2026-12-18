@@ -4,7 +4,7 @@ vi.mock('@/server.config', () => ({ default: { appUrl: 'https://wine.craftcultur
 
 import buildPartnerSummaryEmail, { type PartnerSummaryOrder } from './buildPartnerSummaryEmail';
 
-const order = (n: number, stage: 'packed' | 'sent' = 'packed'): PartnerSummaryOrder => ({
+const order = (n: number, stage: PartnerSummaryOrder['stage'] = 'packed'): PartnerSummaryOrder => ({
   orderId: `id-${n}`,
   orderNumber: `PCO-2026-${String(n).padStart(5, '0')}`,
   client: 'A Client',
@@ -19,6 +19,12 @@ describe('buildPartnerSummaryEmail', () => {
     expect(email.headline).toBe('Three of your orders moved on today');
     expect(email.body).toContain('2 orders packed and 1 order sent to the distributor');
     expect(email.rows[2]!.value).toBe('Sent to the distributor · A Client · Discovery box · 3 bottles');
+  });
+
+  it('shows an order once, at the furthest stage, including at the distributor', () => {
+    const email = buildPartnerSummaryEmail({ orders: [order(1, 'arrived')], wines: [], name: 'x', day: 'd' });
+    expect(email.headline).toBe('One of your orders reached the distributor today');
+    expect(email.rows[0]!.value.startsWith('At the distributor')).toBe(true);
   });
 
   it('caps orders at 25 and wines at 12', () => {

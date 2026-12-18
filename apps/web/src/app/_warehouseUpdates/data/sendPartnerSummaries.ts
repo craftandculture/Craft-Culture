@@ -39,7 +39,7 @@ const boxLabel = (tier: string | null) => (tier ? `${tier.charAt(0).toUpperCase(
 
 /**
  * The 17:00 end-of-day email to each trade partner whose PCOs the warehouse
- * packed or sent to the distributor today
+ * packed, sent to the distributor, or saw arrive at the distributor today
  *
  * Read from the PCO activity the warehouse writes (advancePcoStockFromWarehouse),
  * so it reports exactly what moved the Stock panel. One email a day per
@@ -84,13 +84,20 @@ const sendPartnerSummaries = async (now: Date = new Date()) => {
     );
 
   // One entry per order, at the furthest stage it reached today
-  const byPartner = new Map<string, Map<string, (typeof moves)[number] & { sent: boolean }>>();
+  const RANK: Record<string, PartnerSummaryOrder['stage']> = {
+    at_cc_ready_for_dispatch: 'packed',
+    in_transit_to_distributor: 'sent',
+    at_distributor: 'arrived',
+  };
+  const ORDER: PartnerSummaryOrder['stage'][] = ['packed', 'sent', 'arrived'];
+  const byPartner = new Map<string, Map<string, (typeof moves)[number] & { stage: PartnerSummaryOrder['stage'] }>>();
   for (const move of moves) {
-    if (!move.partnerId) continue;
+    const stage = RANK[move.newStatus];
+    if (!move.partnerId || !stage) continue;
     const orders = byPartner.get(move.partnerId) ?? new Map();
     const seen = orders.get(move.orderId);
-    const sent = move.newStatus === 'in_transit_to_distributor' || !!seen?.sent;
-    orders.set(move.orderId, { ...move, sent });
+    const furthest = seen && ORDER.indexOf(seen.stage) > ORDER.indexOf(stage) ? seen.stage : stage;
+    orders.set(move.orderId, { ...move, stage: furthest });
     byPartner.set(move.partnerId, orders);
   }
 
@@ -150,9 +157,9 @@ const sendPartnerSummaries = async (now: Date = new Date()) => {
         client: o.client?.trim() || null,
         box: boxLabel(o.tier),
         bottles: bottlesBy.get(o.orderId) ?? 0,
-        stage: (o.sent ? 'sent' : 'packed') as PartnerSummaryOrder['stage'],
+        stage: o.stage,
       }))
-      .sort((a, b) => (a.stage === b.stage ? b.orderNumber.localeCompare(a.orderNumber) : a.stage === 'packed' ? -1 : 1));
+      .sort((a, b) => ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) || b.orderNumber.localeCompare(a.orderNumber));
     const wines: PartnerSummaryWine[] = [...wineBy].map(([name, w]) => ({ name, bottles: w.bottles, orders: w.orders.size }));
 
     const people = (await getPartnerUsers(partnerId)).filter(

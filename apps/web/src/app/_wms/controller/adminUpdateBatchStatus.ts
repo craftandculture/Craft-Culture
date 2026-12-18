@@ -233,16 +233,17 @@ const adminUpdateBatchStatus = wmsOperatorProcedure
       }
     }
 
-    if (status === 'dispatched') {
+    if (status === 'dispatched' || status === 'delivered') {
       const onBatch = await db
         .select({ orderId: wmsDispatchBatchOrders.orderId })
         .from(wmsDispatchBatchOrders)
         .where(eq(wmsDispatchBatchOrders.batchId, batchId));
       await advancePcoStockFromWarehouse({
         orderIds: onBatch.map((row) => row.orderId),
-        stage: 'dispatched',
+        // Delivered here means it reached the distributor, never the client
+        stage: status === 'delivered' ? 'arrived' : 'dispatched',
         userId: ctx.user.id,
-        source: `Dispatched on ${batch.batchNumber}`,
+        source: status === 'delivered' ? `${batch.batchNumber} arrived at the distributor` : `Dispatched on ${batch.batchNumber}`,
       });
     }
 

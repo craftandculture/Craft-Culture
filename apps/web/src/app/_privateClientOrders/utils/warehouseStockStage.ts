@@ -4,13 +4,15 @@
  * The warehouse and the PCO's Stock panel used to be unconnected: the floor
  * picked and dispatched SO-00346, and PCO-2026-00151 still read "Confirmed"
  * until someone set each line by hand (Kevin, 18 Dec 2026). Now a completed
- * pick list marks the lines Packed and a dispatch marks them To Distributor.
+ * pick list marks the lines Packed, a dispatch marks them To Distributor, and
+ * a dispatch batch marked delivered marks them At Distributor. Delivered to
+ * the client is only ever the distributor's to set.
  *
  * Forward only: a line already further on (at the distributor, delivered) is
  * never pulled back by a late pick-list completion.
  */
 
-export type WarehouseStage = 'packed' | 'dispatched';
+export type WarehouseStage = 'packed' | 'dispatched' | 'arrived';
 
 export const STOCK_STATUS_ORDER = [
   'pending',
@@ -28,6 +30,8 @@ export type PcoStockStatus = (typeof STOCK_STATUS_ORDER)[number];
 export const STOCK_STATUS_FOR_STAGE: Record<WarehouseStage, PcoStockStatus> = {
   packed: 'at_cc_ready_for_dispatch',
   dispatched: 'in_transit_to_distributor',
+  // A dispatch batch marked delivered: it reached the distributor, not the client
+  arrived: 'at_distributor',
 };
 
 /**
