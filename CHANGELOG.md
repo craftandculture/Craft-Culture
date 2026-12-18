@@ -1,3 +1,9 @@
+## [2.1.285](https://github.com/craftandculture/Craft-Culture/compare/v2.1.284...v2.1.285) (2026-12-18)
+
+### Features
+
+* **orders:** partner daily warehouse summary goes live Sat 19 Dec 19:00 UAE ([362c45f](https://github.com/craftandculture/Craft-Culture/commit/362c45f8417ea2d019c2f4d20ec434739ad1a511))
+
 ## [2.1.284](https://github.com/craftandculture/Craft-Culture/compare/v2.1.283...v2.1.284) (2026-12-18)
 
 ### Bug Fixes
