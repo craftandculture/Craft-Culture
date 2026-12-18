@@ -11,3 +11,10 @@ export const WMS_DEVICE_HEADER = 'x-device-token';
 
 /** How long a device stays signed in before it must open its link again */
 export const WMS_DEVICE_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
+
+/**
+ * Start of every per-scanner token, so middleware (which cannot reach the
+ * database) can tell one from the shared WMS_DEVICE_TOKEN and send it on to be
+ * checked. The prefix proves nothing by itself.
+ */
+export const WMS_DEVICE_TOKEN_PREFIX = 'wd_';

@@ -6,6 +6,7 @@ import {
   WMS_DEVICE_COOKIE,
   WMS_DEVICE_COOKIE_MAX_AGE_SECONDS,
   WMS_DEVICE_HEADER,
+  WMS_DEVICE_TOKEN_PREFIX,
 } from './lib/wms/deviceTokenCookie';
 import constantTimeEqual from './utils/constantTimeEqual';
 
@@ -15,17 +16,14 @@ const protectedRoutes = [
 ];
 
 /** WMS routes that can be accessed with device token */
-const wmsRoutes = [
-  /\/platform\/admin\/wms/,
-  /\/wms\//,
-];
+const wmsRoutes = [/\/platform\/admin\/wms/, /\/wms\//];
 
 export const middleware = async (request: NextRequest) => {
   const { pathname, searchParams } = request.nextUrl;
   const wmsDeviceToken = process.env.WMS_DEVICE_TOKEN?.trim();
   const isWmsRoute = wmsRoutes.some((route) => route.test(pathname));
 
-  if (isWmsRoute && wmsDeviceToken) {
+  if (isWmsRoute) {
     /*
       Enterprise Browser / TC27 scanners can only open a link, so the first
       visit carries ?device_token=. Swap it for an httpOnly cookie and redirect
@@ -34,10 +32,18 @@ export const middleware = async (request: NextRequest) => {
       download) authenticate with the cookie or an x-device-token header.
     */
     const queryToken = searchParams.get('device_token')?.trim();
-    if (queryToken && constantTimeEqual(queryToken, wmsDeviceToken)) {
+    const heldCookie = request.cookies.get(WMS_DEVICE_COOKIE)?.value;
+    if (
+      queryToken &&
+      wmsDeviceToken &&
+      constantTimeEqual(queryToken, wmsDeviceToken)
+    ) {
       const cleanUrl = request.nextUrl.clone();
       cleanUrl.searchParams.delete('device_token');
       const response = NextResponse.redirect(cleanUrl);
+      response.headers.set('Referrer-Policy', 'no-referrer');
+      // A scanner that already has a token of its own keeps it rather than going back to the shared one
+      if (heldCookie?.startsWith(WMS_DEVICE_TOKEN_PREFIX)) return response;
       response.cookies.set(WMS_DEVICE_COOKIE, queryToken, {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
@@ -53,14 +59,29 @@ export const middleware = async (request: NextRequest) => {
       request.headers.get(WMS_DEVICE_HEADER)?.trim() ??
       request.cookies.get(WMS_DEVICE_COOKIE)?.value;
 
-    // Constant-time: edge runtime has no node crypto
-    if (deviceToken && constantTimeEqual(deviceToken, wmsDeviceToken)) {
+    /*
+      A scanner's own token is checked against the database by the device
+      sign-in, which middleware cannot reach; here its prefix only decides the
+      route. A made-up one gets no further than that sign-in, which refuses it.
+      The shared token is compared in constant time (no node crypto here).
+    */
+    const isDeviceCredential = Boolean(
+      deviceToken &&
+        (deviceToken.startsWith(WMS_DEVICE_TOKEN_PREFIX) ||
+          (wmsDeviceToken && constantTimeEqual(deviceToken, wmsDeviceToken))),
+    );
+    if (deviceToken && isDeviceCredential) {
       // A scanner whose session has lapsed signs in again by itself
       const hasDeviceSession =
-        getSessionCookie(request, { cookiePrefix: clientConfig.cookiePrefix }) !== null;
+        getSessionCookie(request, {
+          cookiePrefix: clientConfig.cookiePrefix,
+        }) !== null;
       if (!hasDeviceSession) {
         const signIn = new URL('/api/auth/device', request.url);
-        signIn.searchParams.set('redirect', `${pathname}${request.nextUrl.search}`);
+        signIn.searchParams.set(
+          'redirect',
+          `${pathname}${request.nextUrl.search}`,
+        );
         const response = NextResponse.redirect(signIn);
         response.headers.set('Referrer-Policy', 'no-referrer');
         return response;

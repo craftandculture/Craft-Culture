@@ -5494,6 +5494,39 @@ const runMigrations = async () => {
     console.log('✅ Order logistics snapshot ready');
 
     /*
+      One token per warehouse scanner (audit, 18 Dec 2026). Every scanner used
+      to carry the same WMS_DEVICE_TOKEN, so a lost one could only be shut out
+      by signing every scanner out. Each scanner now gets its own token (only
+      its hash is kept) and the sessions it opens are recorded against it, so
+      Switch off in Platform Settings ends that one scanner alone.
+    */
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "wms_devices" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "name" text NOT NULL,
+        "token_hash" text NOT NULL UNIQUE,
+        "signed_in_with" text NOT NULL,
+        "user_agent" text,
+        "created_at" timestamptz DEFAULT now() NOT NULL,
+        "last_seen_at" timestamptz DEFAULT now() NOT NULL,
+        "revoked_at" timestamptz,
+        "revoked_by" text
+      )
+    `);
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "wms_device_sessions" (
+        "session_id" uuid PRIMARY KEY REFERENCES "sessions"("id") ON DELETE CASCADE,
+        "device_id" uuid NOT NULL REFERENCES "wms_devices"("id") ON DELETE CASCADE,
+        "created_at" timestamptz DEFAULT now() NOT NULL
+      )
+    `);
+    await client.unsafe(`CREATE INDEX IF NOT EXISTS "wms_device_sessions_device_idx" ON "wms_device_sessions"("device_id")`);
+    for (const table of ['wms_devices', 'wms_device_sessions']) {
+      await client.unsafe(`ALTER TABLE "${table}" DISABLE ROW LEVEL SECURITY`);
+    }
+    console.log('✅ warehouse device tokens ready');
+
+    /*
       Stock-hold guarantees in the database (16 Dec 2026, audit round 2).
       holdLines and the draft-hold sync serialise themselves with advisory
       locks; these indexes make a double hold impossible rather than unlikely.

@@ -5,6 +5,7 @@ import { cookies, headers } from 'next/headers';
 
 import { STOCK_OWNER_PARTNER_TYPES } from '@/app/_auth/constants/accessProfiles';
 import isTeamMember from '@/app/_teamTasks/utils/isTeamMember';
+import { isValidDeviceCredential } from '@/app/_wms/utils/warehouseDevices';
 import db from '@/database/client';
 import { WMS_DEVICE_COOKIE, WMS_DEVICE_HEADER } from '@/lib/wms/deviceTokenCookie';
 import serverConfig from '@/server.config';
@@ -628,7 +629,10 @@ export const deviceProcedure = publicProcedure.use(async ({ next }) => {
     headerList.get(WMS_DEVICE_HEADER) ??
     cookieStore.get(WMS_DEVICE_COOKIE)?.value;
 
-  validateDeviceToken(presented ?? undefined);
+  // A scanner's own token, or the old shared one
+  if (!(await isValidDeviceCredential(presented))) {
+    validateDeviceToken(presented ?? undefined);
+  }
 
   return next();
 });

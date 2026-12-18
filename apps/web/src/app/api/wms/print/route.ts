@@ -1,8 +1,8 @@
-import crypto from 'node:crypto';
 import net from 'node:net';
 
 import { NextRequest, NextResponse } from 'next/server';
 
+import { isValidDeviceCredential } from '@/app/_wms/utils/warehouseDevices';
 import { WMS_DEVICE_COOKIE, WMS_DEVICE_HEADER } from '@/lib/wms/deviceTokenCookie';
 import serverConfig from '@/server.config';
 
@@ -11,17 +11,6 @@ const presentedDeviceToken = (request: NextRequest) =>
   request.headers.get(WMS_DEVICE_HEADER) ?? request.cookies.get(WMS_DEVICE_COOKIE)?.value ?? null;
 
 const NO_REFERRER = { 'Referrer-Policy': 'no-referrer' };
-
-/** Constant-time comparison of a supplied device token against the configured one. */
-const isValidDeviceToken = (supplied: string | null | undefined) => {
-  const expected = serverConfig.wmsDeviceToken?.trim();
-  const given = supplied?.trim();
-  if (!expected || !given) return false;
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
-};
 
 /**
  * Send raw data to a TCP socket (Zebra printer on port 9100)
@@ -71,7 +60,7 @@ export const GET = async (request: NextRequest) => {
   const zplParam = searchParams.get('zpl'); // direct ZPL content (base64 encoded)
 
   // Validate device token (constant-time)
-  if (!isValidDeviceToken(deviceToken)) {
+  if (!(await isValidDeviceCredential(deviceToken))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_REFERRER });
   }
 
@@ -117,7 +106,7 @@ export const POST = async (request: NextRequest) => {
   // opening a socket to the internal printer — otherwise any caller could send
   // raw ZPL.
   const deviceToken = presentedDeviceToken(request) ?? body.device_token ?? null;
-  if (!isValidDeviceToken(deviceToken)) {
+  if (!(await isValidDeviceCredential(deviceToken))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
