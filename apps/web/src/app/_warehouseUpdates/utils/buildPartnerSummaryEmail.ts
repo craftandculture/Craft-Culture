@@ -131,7 +131,7 @@ const buildPartnerSummaryEmail = ({
     winesMore: hiddenWines.length
       ? [{ text: `And ${count(hiddenWines.length, 'more wine', 'more wines')}, ${count(hiddenBottles, 'bottle', 'bottles')}. Each order lists its wines in full.` }]
       : [],
-    note: [{ title: 'When you hear from us', text: 'Once a day, at five in the afternoon, and only on days when your orders move.' }],
+    note: [{ title: 'When you hear from us', text: 'Once a day, at five in the afternoon, and only on days when your orders move. Anything done after five is in the next summary.' }],
   });
 };
 

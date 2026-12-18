@@ -39,7 +39,8 @@ const boxLabel = (tier: string | null) => (tier ? `${tier.charAt(0).toUpperCase(
 
 /**
  * The 17:00 end-of-day email to each trade partner whose PCOs the warehouse
- * packed, sent to the distributor, or saw arrive at the distributor today
+ * packed, sent to the distributor, or saw arrive at the distributor since
+ * its previous summary
  *
  * Read from the PCO activity the warehouse writes (advancePcoStockFromWarehouse),
  * so it reports exactly what moved the Stock panel. One email a day per
@@ -63,6 +64,30 @@ const sendPartnerSummaries = async (now: Date = new Date()) => {
   const dayStart = new Date(Date.UTC(today.year, today.month, today.date, -4));
   const day = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Dubai' }).format(now);
 
+  /*
+    Each summary covers everything since that partner's previous one, not just
+    today: work done after the 17:00 send, or on a Sunday, goes into the next
+    summary instead of never being reported (Kevin, 18 Dec 2026). A partner's
+    first summary starts at the beginning of today; nothing older than a week
+    is carried.
+  */
+  const lookback = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const previous = await db
+    .select({
+      partnerId: distributorWarehouseUpdates.partnerId,
+      at: sql<Date>`MAX(${distributorWarehouseUpdates.createdAt})`.mapWith((value) => new Date(value)),
+    })
+    .from(distributorWarehouseUpdates)
+    .where(
+      and(
+        eq(distributorWarehouseUpdates.kind, 'partner_summary'),
+        inArray(distributorWarehouseUpdates.status, ['sent', 'shadowed']),
+        gte(distributorWarehouseUpdates.createdAt, lookback),
+      ),
+    )
+    .groupBy(distributorWarehouseUpdates.partnerId);
+  const coveredUntil = new Map(previous.map((row) => [row.partnerId, row.at]));
+
   const moves = await db
     .select({
       orderId: privateClientOrders.id,
@@ -71,6 +96,7 @@ const sendPartnerSummaries = async (now: Date = new Date()) => {
       client: privateClientOrders.clientName,
       tier: privateClientOrders.subscriptionTier,
       newStatus: sql<string>`${privateClientOrderActivityLogs.metadata}->>'newStockStatus'`,
+      at: privateClientOrderActivityLogs.createdAt,
     })
     .from(privateClientOrderActivityLogs)
     .innerJoin(privateClientOrders, eq(privateClientOrders.id, privateClientOrderActivityLogs.orderId))
@@ -78,7 +104,7 @@ const sendPartnerSummaries = async (now: Date = new Date()) => {
       and(
         eq(privateClientOrderActivityLogs.action, 'stock_status_bulk_updated'),
         sql`${privateClientOrderActivityLogs.metadata}->>'fromWarehouse' = 'true'`,
-        gte(privateClientOrderActivityLogs.createdAt, dayStart),
+        gte(privateClientOrderActivityLogs.createdAt, lookback),
         ne(privateClientOrders.status, 'cancelled'),
       ),
     );
@@ -94,6 +120,7 @@ const sendPartnerSummaries = async (now: Date = new Date()) => {
   for (const move of moves) {
     const stage = RANK[move.newStatus];
     if (!move.partnerId || !stage) continue;
+    if (move.at <= (coveredUntil.get(move.partnerId) ?? dayStart)) continue;
     const orders = byPartner.get(move.partnerId) ?? new Map();
     const seen = orders.get(move.orderId);
     const furthest = seen && ORDER.indexOf(seen.stage) > ORDER.indexOf(stage) ? seen.stage : stage;
