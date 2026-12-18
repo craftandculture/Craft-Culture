@@ -1,3 +1,9 @@
+## [2.1.277](https://github.com/craftandculture/Craft-Culture/compare/v2.1.276...v2.1.277) (2026-12-18)
+
+### Features
+
+* **pco:** distributors can replace a wrong invoice themselves ([ca9ade0](https://github.com/craftandculture/Craft-Culture/commit/ca9ade0979c6e2598a3456d202c81a8ca1d79c2b))
+
 ## [2.1.276](https://github.com/craftandculture/Craft-Culture/compare/v2.1.275...v2.1.276) (2026-12-18)
 
 ### Features
