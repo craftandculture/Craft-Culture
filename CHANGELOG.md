@@ -1,3 +1,9 @@
+## [2.1.283](https://github.com/craftandculture/Craft-Culture/compare/v2.1.282...v2.1.283) (2026-12-18)
+
+### Bug Fixes
+
+* **cellar:** member emails no longer fail on a wine with no region ([a562776](https://github.com/craftandculture/Craft-Culture/commit/a562776803970517a10b9954dd57212dadbb11cf))
+
 ## [2.1.282](https://github.com/craftandculture/Craft-Culture/compare/v2.1.281...v2.1.282) (2026-12-18)
 
 ### Bug Fixes
