@@ -842,6 +842,7 @@ export const notificationType = pgEnum('notification_type', [
   'cellar_allocation_update',
   /* Someone given access to a cellar, removed from it, or acting in it */
   'cellar_access_update',
+  'warehouse_daily_summary',
 ]);
 
 /**
@@ -8831,7 +8832,7 @@ export const distributorWarehouseUpdates = pgTable(
     /** One row per event: a repeated tap or a re-run never adds a second */
     dedupeKey: text('dedupe_key').notNull().unique(),
     partnerId: uuid('partner_id').notNull(),
-    kind: text('kind').$type<'received' | 'picked' | 'ready' | 'problem' | 'summary'>().notNull(),
+    kind: text('kind').$type<'received' | 'picked' | 'ready' | 'problem' | 'summary' | 'partner_summary'>().notNull(),
     /** The Zoho sales order or private client order; empty on a dispatch or summary */
     orderId: uuid('order_id'),
     batchId: uuid('batch_id'),

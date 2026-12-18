@@ -13,3 +13,13 @@ export const CANCELLED_GRACE_MINUTES = 30;
 
 /** How far back the end-of-day summary looks for open orders */
 export const SUMMARY_LOOKBACK_DAYS = 14;
+
+/**
+ * The off / shadow / live switch for the partner's end-of-day summary of its
+ * PCOs packed and sent. Shadow (Kevin's inbox) unless it says "off" or "live".
+ */
+export const PARTNER_SUMMARY_MODE_SETTING = 'partner_daily_summary.mode';
+
+/** The most orders and wines the partner summary lists, to stay under Gmail's 102 KB clip */
+export const PARTNER_SUMMARY_MAX_ORDERS = 25;
+export const PARTNER_SUMMARY_MAX_WINES = 12;

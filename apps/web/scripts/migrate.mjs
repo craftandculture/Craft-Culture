@@ -5585,6 +5585,12 @@ const runMigrations = async () => {
         ON "zoho_draft_hold_lines" ("hold_id", "zoho_line_item_id")`,
     });
 
+    // The partner's end-of-day warehouse summary, a switch of its own in Notifications
+    await client.unsafe(
+      `ALTER TYPE "notification_type" ADD VALUE IF NOT EXISTS 'warehouse_daily_summary'`,
+    );
+    console.log('✅ warehouse daily summary notification type ready');
+
     await client.end();
     process.exit(0);
   } catch (error) {

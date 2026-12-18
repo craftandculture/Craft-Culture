@@ -129,6 +129,19 @@ const ALL_CATEGORIES: NotificationCategory[] = [
     ],
   },
   {
+    id: 'warehouse',
+    label: 'Warehouse',
+    appliesTo: ['admin', 'wine_partner'],
+    types: [
+      {
+        type: 'warehouse_daily_summary',
+        label: 'Daily Warehouse Summary',
+        description:
+          'One email at 17:00 (UAE) on days your orders are packed or sent to the distributor',
+      },
+    ],
+  },
+  {
     id: 'payments',
     label: 'Payments',
     appliesTo: TRADE,

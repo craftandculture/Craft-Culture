@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import sendPartnerSummaries from '@/app/_warehouseUpdates/data/sendPartnerSummaries';
 import sendWarehouseSummaries from '@/app/_warehouseUpdates/data/sendWarehouseSummaries';
 import sendWarehouseUpdates from '@/app/_warehouseUpdates/data/sendWarehouseUpdates';
 import isCronAuthorised from '@/lib/cron/isCronAuthorised';
@@ -24,7 +25,8 @@ export const GET = async (request: Request) => {
   try {
     const updates = await sendWarehouseUpdates();
     const summaries = await sendWarehouseSummaries();
-    return NextResponse.json({ updates, summaries });
+    const partnerSummaries = await sendPartnerSummaries();
+    return NextResponse.json({ updates, summaries, partnerSummaries });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logger.error('Warehouse updates failed', { error: message });

@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gte, isNotNull } from 'drizzle-orm';
 
+import hasOptedOut from '@/app/_notifications/utils/hasOptedOut';
 import db from '@/database/client';
 import { partnerContacts, partners, privateClientOrderActivityLogs } from '@/database/schema';
 
@@ -116,7 +117,11 @@ const getOrderEmailRecipients = async (
     if (key && !byEmail.has(key)) byEmail.set(key, { email: email!.trim(), name: name.trim() });
   };
 
-  for (const person of chosen) add(person.email, person.name?.trim() || business?.name || '');
+  // Someone who switched order updates off in Settings > Notifications gets no order emails
+  for (const person of chosen) {
+    if (hasOptedOut(person.notificationPreferences, ['status_update'])) continue;
+    add(person.email, person.name?.trim() || business?.name || '');
+  }
   add(business?.email, business?.name ?? '');
 
   if (byEmail.size === 0) {

@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 
 import createNotification from '@/app/_notifications/utils/createNotification';
+import hasOptedOut from '@/app/_notifications/utils/hasOptedOut';
 import db from '@/database/client';
 import { partnerMembers, partners, users } from '@/database/schema';
 import loops from '@/lib/loops/client';
@@ -184,11 +185,13 @@ const notifyPartnerOfOrderUpdate = async (params: NotifyPartnerParams) => {
         .select({
           email: users.email,
           name: users.name,
+          notificationPreferences: users.notificationPreferences,
         })
         .from(users)
         .where(eq(users.id, member.userId));
 
-      if (sendLegacyEmail && user?.email) {
+      // Switched off in Settings > Notifications: no email either
+      if (sendLegacyEmail && user?.email && !hasOptedOut(user.notificationPreferences, [inAppType])) {
         try {
           const emailPayload = {
             transactionalId: PARTNER_TEMPLATE_IDS[type],
