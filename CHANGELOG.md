@@ -1,3 +1,9 @@
+## [2.1.281](https://github.com/craftandculture/Craft-Culture/compare/v2.1.280...v2.1.281) (2026-12-18)
+
+### Features
+
+* **orders:** dispatch batch marked delivered puts PCO lines At Distributor ([ebf2fd1](https://github.com/craftandculture/Craft-Culture/commit/ebf2fd1c3e373e53c3df6db7ee164fb8a7dac778))
+
 ## [2.1.280](https://github.com/craftandculture/Craft-Culture/compare/v2.1.279...v2.1.280) (2026-12-18)
 
 ### Features
