@@ -1,3 +1,9 @@
+## [2.1.278](https://github.com/craftandculture/Craft-Culture/compare/v2.1.277...v2.1.278) (2026-12-18)
+
+### Features
+
+* admins can export every invoiced line for a date range ([58ecb0a](https://github.com/craftandculture/Craft-Culture/commit/58ecb0a463260f825d4abe20d1e5d53a5cb7d804))
+
 ## [2.1.277](https://github.com/craftandculture/Craft-Culture/compare/v2.1.276...v2.1.277) (2026-12-18)
 
 ### Features
