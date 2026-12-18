@@ -12,6 +12,8 @@ const uploadDocumentSchema = z.object({
   file: z.string().min(1, 'File is required'),
   filename: z.string().min(1, 'Filename is required'),
   fileType: z.enum(mimeTypes),
+  /** An earlier document of the same type this one takes the place of */
+  replacesDocumentId: z.string().uuid().optional(),
 });
 
 export type UploadDocumentInput = z.infer<typeof uploadDocumentSchema>;

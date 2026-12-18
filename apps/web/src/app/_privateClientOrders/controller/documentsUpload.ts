@@ -1,17 +1,18 @@
 import { tasks } from '@trigger.dev/sdk/v3';
 import { TRPCError } from '@trpc/server';
+import { and, eq } from 'drizzle-orm';
 import { fileTypeFromBuffer } from 'file-type';
 
 
 import db from '@/database/client';
-import { privateClientOrderDocuments } from '@/database/schema';
-import { putPrivateFile } from '@/lib/blob/privateFiles';
+import { privateClientOrderActivityLogs, privateClientOrderDocuments } from '@/database/schema';
+import { deleteStoredFile, putPrivateFile } from '@/lib/blob/privateFiles';
 import { approvedProcedure } from '@/lib/trpc/procedures';
 import { extractDocumentJob } from '@/trigger/jobs/extract-document/extractDocumentJob';
 import logger from '@/utils/logger';
 
 import uploadDocumentSchema from '../schemas/uploadDocumentSchema';
-import { UPLOADABLE_DOCUMENT_TYPES } from '../utils/documentAccess';
+import { REPLACEABLE_DOCUMENT_TYPES, UPLOADABLE_DOCUMENT_TYPES } from '../utils/documentAccess';
 import resolveOrderParty from '../utils/resolveOrderParty';
 
 const ALLOWED_DOCUMENT_TYPES = [
@@ -29,7 +30,7 @@ const ALLOWED_DOCUMENT_TYPES = [
  * Supports partner invoices, C&C invoices, distributor invoices, and payment proofs.
  */
 const documentsUpload = approvedProcedure.input(uploadDocumentSchema).mutation(async ({ input, ctx }) => {
-  const { orderId, documentType, file, filename } = input;
+  const { orderId, documentType, file, filename, replacesDocumentId } = input;
   const { user } = ctx;
 
   // Check if Blob token is configured
@@ -76,6 +77,36 @@ const documentsUpload = approvedProcedure.input(uploadDocumentSchema).mutation(a
       code: 'FORBIDDEN',
       message: 'This kind of document is added by another party to the order',
     });
+  }
+
+  // Swapping a document for a corrected copy (e.g. the wrong invoice attached)
+  const replaced = replacesDocumentId
+    ? await db.query.privateClientOrderDocuments.findFirst({
+        where: { id: replacesDocumentId },
+      })
+    : null;
+
+  if (replacesDocumentId) {
+    if (!replaced || replaced.orderId !== orderId || replaced.documentType !== documentType) {
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: 'The document being replaced is no longer on this order. Refresh and try again.',
+      });
+    }
+
+    if (!REPLACEABLE_DOCUMENT_TYPES[party].includes(documentType)) {
+      throw new TRPCError({
+        code: 'FORBIDDEN',
+        message: 'This document can only be replaced by Craft & Culture',
+      });
+    }
+
+    if (order.status === 'cancelled') {
+      throw new TRPCError({
+        code: 'FORBIDDEN',
+        message: 'This order is cancelled, so its documents can no longer be changed',
+      });
+    }
   }
 
   try {
@@ -139,6 +170,43 @@ const documentsUpload = approvedProcedure.input(uploadDocumentSchema).mutation(a
         code: 'INTERNAL_SERVER_ERROR',
         message: 'Failed to create document record',
       });
+    }
+
+    // The new copy is on the order, so the old one can come out
+    if (replaced) {
+      await db
+        .delete(privateClientOrderDocuments)
+        .where(
+          and(
+            eq(privateClientOrderDocuments.id, replaced.id),
+            eq(privateClientOrderDocuments.orderId, orderId),
+          ),
+        );
+
+      await db.insert(privateClientOrderActivityLogs).values({
+        orderId,
+        userId: user.id,
+        partnerId: order.partnerId,
+        action: 'document_replaced',
+        notes: `${party === 'staff' ? 'C&C' : 'Distributor'} replaced ${documentType.replace(/_/g, ' ')}: ${replaced.fileName} → ${filename}`,
+        metadata: {
+          documentType,
+          replacedDocumentId: replaced.id,
+          replacedFileName: replaced.fileName,
+          replacedUploadedAt: replaced.uploadedAt.toISOString(),
+          newDocumentId: document.id,
+        },
+      });
+
+      try {
+        if (replaced.fileUrl) await deleteStoredFile(replaced.fileUrl);
+      } catch (blobError) {
+        // The record is gone; a leftover file is harmless
+        logger.error('Failed to delete replaced document file:', {
+          documentId: replaced.id,
+          error: blobError instanceof Error ? blobError.message : 'Unknown error',
+        });
+      }
     }
 
     // Trigger AI extraction in background

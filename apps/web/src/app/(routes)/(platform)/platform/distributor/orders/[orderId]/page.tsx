@@ -336,20 +336,29 @@ const DistributorOrderDetailPage = () => {
 
   // Invoice upload
   const invoiceInputRef = useRef<HTMLInputElement>(null);
+  const replaceInvoiceInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingInvoice, setIsUploadingInvoice] = useState(false);
+  // The invoice on the order that the next upload takes the place of
+  const [replacingInvoiceId, setReplacingInvoiceId] = useState<string | null>(null);
 
   const { mutateAsync: uploadInvoice } = useMutation({
-    mutationFn: async (data: { file: string; filename: string; fileType: string }) => {
+    mutationFn: async (data: {
+      file: string;
+      filename: string;
+      fileType: string;
+      replacesDocumentId?: string;
+    }) => {
       return trpcClient.privateClientOrders.uploadDocument.mutate({
         orderId,
         documentType: 'distributor_invoice',
         file: data.file,
         filename: data.filename,
         fileType: data.fileType as 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/jpg',
+        replacesDocumentId: data.replacesDocumentId,
       });
     },
-    onSuccess: () => {
-      toast.success('Invoice uploaded successfully');
+    onSuccess: (_doc, variables) => {
+      toast.success(variables.replacesDocumentId ? 'Invoice replaced' : 'Invoice uploaded successfully');
       // Refetch documents to show the uploaded invoice
       void refetchDocuments();
       void refetch();
@@ -392,18 +401,23 @@ const DistributorOrderDetailPage = () => {
           file: base64,
           filename: file.name,
           fileType: file.type,
+          replacesDocumentId: replacingInvoiceId ?? undefined,
         });
       } catch (err) {
         console.error('Error uploading invoice:', err);
       } finally {
         setIsUploadingInvoice(false);
-        // Reset input so same file can be selected again
+        setReplacingInvoiceId(null);
+        // Reset inputs so the same file can be selected again
         if (invoiceInputRef.current) {
           invoiceInputRef.current.value = '';
         }
+        if (replaceInvoiceInputRef.current) {
+          replaceInvoiceInputRef.current.value = '';
+        }
       }
     },
-    [uploadInvoice],
+    [uploadInvoice, replacingInvoiceId],
   );
 
   const formatDate = (date: Date | null | undefined) => {
@@ -1686,6 +1700,14 @@ const DistributorOrderDetailPage = () => {
               <Typography variant="headingSm" className="mb-3">
                 Documents
               </Typography>
+              {/* Hidden file input for swapping the invoice for a corrected copy */}
+              <input
+                ref={replaceInvoiceInputRef}
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg"
+                className="hidden"
+                onChange={handleInvoiceFileSelect}
+              />
               {documents && documents.length > 0 ? (
                 <div className="flex flex-col gap-2">
                   {documents.map((doc) => {
@@ -1732,6 +1754,28 @@ const DistributorOrderDetailPage = () => {
                             <Icon icon={IconFile} size="sm" />
                           </a>
                         </Button>
+                        {doc.documentType === 'distributor_invoice' && order.status !== 'cancelled' && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setReplacingInvoiceId(doc.id);
+                              replaceInvoiceInputRef.current?.click();
+                            }}
+                            disabled={isUploadingInvoice}
+                            isDisabled={isUploadingInvoice}
+                            aria-label={`Replace ${doc.fileName}`}
+                            title="Wrong file? Upload the correct invoice in its place"
+                          >
+                            <ButtonContent
+                              iconLeft={isUploadingInvoice && replacingInvoiceId === doc.id ? IconLoader2 : IconCloudUpload}
+                              isLoading={isUploadingInvoice && replacingInvoiceId === doc.id}
+                            >
+                              Replace
+                            </ButtonContent>
+                          </Button>
+                        )}
                       </div>
                     );
                   })}

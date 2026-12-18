@@ -33,6 +33,22 @@ export const UPLOADABLE_DOCUMENT_TYPES: Record<
   distributor: ['distributor_invoice', 'payment_proof', 'proof_of_delivery'],
 };
 
+/**
+ * Which of their own documents each party may swap for a corrected copy at
+ * any stage. A replacement keeps a document on the order the whole time (the
+ * new file goes in before the old one comes out), so nothing that was
+ * confirmed against it is left resting on nothing; the swap is logged on the
+ * order's activity.
+ */
+export const REPLACEABLE_DOCUMENT_TYPES: Record<
+  OrderParty,
+  readonly PcoDocumentType[]
+> = {
+  staff: UPLOADABLE_DOCUMENT_TYPES.staff,
+  partner: [],
+  distributor: ['distributor_invoice'],
+};
+
 /** Every status from C&C's approval on */
 const AFTER_APPROVAL = [
   'cc_approved',
