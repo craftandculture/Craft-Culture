@@ -99,25 +99,15 @@ const buildPartnerSummaryEmail = ({
     eyebrow: 'Warehouse summary',
     headline,
     name,
-    body: [
-      `Here is what our warehouse team did with your orders today: ${summary}, ${count(bottles, 'bottle', 'bottles')} in all.`,
-      packed ? 'Packed orders are boxed and labelled in our bonded warehouse, ready for the next dispatch.' : '',
-      sent ? 'Sent orders have left our warehouse for the distributor.' : '',
-      arrived ? 'Orders at the distributor have arrived there.' : '',
-      sent || arrived ? 'The distributor arranges delivery with your client and confirms it to you.' : '',
-      // The key to the marks, only when more than one kind is in the list
-      only
-        ? ''
-        : `In the list below, ${[
-            packed && `${MARK.packed} is packed`,
-            sent && `${MARK.sent} is sent to the distributor`,
-            arrived && `${MARK.arrived} is at the distributor`,
-          ]
-            .filter(Boolean)
-            .join(', ')}.`,
+    // One line: the day in numbers, and the key to the marks in the list below
+    body: `Today in our warehouse: ${[
+      packed && `${MARK.packed} ${packed} packed`,
+      sent && `${MARK.sent} ${sent} sent to the distributor`,
+      arrived && `${MARK.arrived} ${arrived} at the distributor`,
+      count(bottles, 'bottle', 'bottles'),
     ]
       .filter(Boolean)
-      .join(' '),
+      .join(' · ')}.`,
     ctaLabel: 'View your orders',
     ctaUrl: `${serverConfig.appUrl}/platform/private-orders`,
     // The orders sit in the template's progress list, above the wines: one line each

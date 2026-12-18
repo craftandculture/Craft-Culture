@@ -17,7 +17,7 @@ describe('buildPartnerSummaryEmail', () => {
   it('counts packed and sent and reads the headline in words', () => {
     const email = buildPartnerSummaryEmail({ orders: [order(1), order(2), order(3, 'sent')], wines: [], name: 'Jeannie', day: 'Saturday 19 December' });
     expect(email.headline).toBe('Three of your orders moved on today');
-    expect(email.body).toContain('2 orders packed and 1 order sent to the distributor');
+    expect(email.body).toBe('Today in our warehouse: ✓ 2 packed · → 1 sent to the distributor · 9 bottles.');
     expect(email.steps[2]).toEqual({ mark: '→', label: 'PCO-2026-00003 · A Client', when: 'Discovery · 3 btl' });
     expect(email.rows.map((r) => r.label)).toEqual(['✓ Packed', '→ Sent to the distributor', 'Bottles']);
   });
