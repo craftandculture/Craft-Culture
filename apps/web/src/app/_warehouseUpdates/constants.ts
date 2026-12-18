@@ -16,7 +16,7 @@ export const SUMMARY_LOOKBACK_DAYS = 14;
 
 /**
  * The off / shadow / live switch for the partner's end-of-day summary of its
- * PCOs packed and sent. Shadow (Kevin's inbox) unless it says "off" or "live".
+ * PCOs packed and sent. Live unless it says "off" or "shadow" (Kevin's inbox).
  */
 export const PARTNER_SUMMARY_MODE_SETTING = 'partner_daily_summary.mode';
 

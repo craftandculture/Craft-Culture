@@ -19,11 +19,19 @@ import buildPartnerSummaryEmail, { type PartnerSummaryOrder, type PartnerSummary
 import gulfTime from '../utils/gulfTime';
 import isSummaryTime from '../utils/isSummaryTime';
 
-/** Off, Kevin's inbox, or the partners. Shadow unless the setting says off or live */
+/**
+ * When the summary goes live: Saturday 19 December 2026, 19:00 UAE (Kevin,
+ * 18 Dec). Before it, Kevin gets the shadow copy, so he sees the first day
+ * (Cru's 13 packed orders) before any partner does.
+ */
+const LIVE_FROM = new Date('2026-12-19T15:00:00Z');
+
+/** Off, Kevin's inbox, or the partners. Live from LIVE_FROM unless the setting says off or shadow */
 const getPartnerSummaryMode = async (): Promise<'off' | 'shadow' | 'live'> => {
   try {
     const [row] = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, PARTNER_SUMMARY_MODE_SETTING)).limit(1);
-    return row?.value === 'off' || row?.value === 'live' ? row.value : 'shadow';
+    if (row?.value === 'off' || row?.value === 'shadow') return row.value;
+    return Date.now() >= LIVE_FROM.getTime() ? 'live' : 'shadow';
   } catch {
     return 'off';
   }
