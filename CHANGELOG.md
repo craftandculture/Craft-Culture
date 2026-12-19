@@ -1,3 +1,9 @@
+## [2.1.292](https://github.com/craftandculture/Craft-Culture/compare/v2.1.291...v2.1.292) (2026-12-19)
+
+### Bug Fixes
+
+* **wms:** receiving never leaves a product on a blank screen ([c00c6ea](https://github.com/craftandculture/Craft-Culture/commit/c00c6ea39db90104efba9dd60ed07eb7c1c1c1f9))
+
 ## [2.1.291](https://github.com/craftandculture/Craft-Culture/compare/v2.1.290...v2.1.291) (2026-12-19)
 
 ### Bug Fixes
