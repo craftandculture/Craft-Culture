@@ -1,3 +1,9 @@
+## [2.1.293](https://github.com/craftandculture/Craft-Culture/compare/v2.1.292...v2.1.293) (2026-12-19)
+
+### Bug Fixes
+
+* **wms:** order screens never suggest a bay of a client's held wine ([12b4534](https://github.com/craftandculture/Craft-Culture/commit/12b4534258b6bece80c1e13f2e97150f3e9ff624))
+
 ## [2.1.292](https://github.com/craftandculture/Craft-Culture/compare/v2.1.291...v2.1.292) (2026-12-19)
 
 ### Bug Fixes
