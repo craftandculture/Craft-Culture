@@ -68,6 +68,13 @@ const WMSPickListDetailPage = () => {
   } | null>(null);
   const [pickedLocationId, setPickedLocationId] = useState<string | null>(null);
   const [pickedLocationCode, setPickedLocationCode] = useState('');
+  /*
+    The stock codes held in the scanned bay. A case whose label matches one of
+    them is labelled correctly, whatever pack the line was written against: the
+    opened Soutard-Cadet at C-03-00 wore its new single-bottle label, and the
+    line still named the sealed 12-pack, so every scan said "relabel it".
+  */
+  const [bayStockCodes, setBayStockCodes] = useState<string[]>([]);
   const [pickedQuantity, setPickedQuantity] = useState(0);
   const [caseVerified, setCaseVerified] = useState(false);
   const [scanStep, setScanStep] = useState<'location' | 'case'>('location');
@@ -365,6 +372,9 @@ const WMSPickListDetailPage = () => {
 
       setPickedLocationId(result.location.id);
       setPickedLocationCode(result.location.locationCode);
+      setBayStockCodes(
+        result.stock.map((row) => row.lwin18.replace(/-/g, '').toLowerCase()),
+      );
       setScanStep('case');
       setScannedBarcodes((prev) => new Set(prev).add(barcode.toUpperCase()));
     } catch (err) {
@@ -401,7 +411,11 @@ const WMSPickListDetailPage = () => {
     // One way only: the scan may carry the code (`CASE-{lwin18}-001`), but a
     // scan that is merely part of the code — `2015`, `750`, a bare wine ID —
     // says nothing about which case this is.
-    const exactMatch = normalizedScan.includes(normalizedLwin);
+    const exactMatch =
+      normalizedScan.includes(normalizedLwin) ||
+      // A label for stock actually in this bay is a correct label
+      (caseScanMatchesLwin(barcode, pickingItem.lwin18) &&
+        bayStockCodes.some((code) => normalizedScan.includes(code)));
 
     if (exactMatch || caseScanMatchesLwin(barcode, pickingItem.lwin18)) {
       setCaseVerified(true);
@@ -414,7 +428,7 @@ const WMSPickListDetailPage = () => {
     } else {
       toast.error('Wrong case — barcode does not match this product');
     }
-  }, [scannedBarcodes, pickingItem]);
+  }, [scannedBarcodes, pickingItem, bayStockCodes]);
 
   // Get current unpicked item - sorted by location for optimal pick path
   const unpickedItems = useMemo(
@@ -463,6 +477,7 @@ const WMSPickListDetailPage = () => {
     setPickedQuantity(needed);
     setPickedLocationId(null);
     setPickedLocationCode('');
+    setBayStockCodes([]);
     setCaseVerified(false);
     setScanStep('location');
     setLocationError(null);
