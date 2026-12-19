@@ -1,3 +1,9 @@
+## [2.1.289](https://github.com/craftandculture/Craft-Culture/compare/v2.1.288...v2.1.289) (2026-12-19)
+
+### Features
+
+* **wms:** tap a line in All Items to pick it next ([c79bc07](https://github.com/craftandculture/Craft-Culture/commit/c79bc0744e00670299ed0ac2abc5db86696c3dfc))
+
 ## [2.1.288](https://github.com/craftandculture/Craft-Culture/compare/v2.1.287...v2.1.288) (2026-12-19)
 
 ### Bug Fixes
