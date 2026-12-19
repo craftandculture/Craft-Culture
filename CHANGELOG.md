@@ -1,3 +1,9 @@
+## [2.1.291](https://github.com/craftandculture/Craft-Culture/compare/v2.1.290...v2.1.291) (2026-12-19)
+
+### Bug Fixes
+
+* **wms:** cracking a case no longer fails when loose bottles already sit in the bay ([614194a](https://github.com/craftandculture/Craft-Culture/commit/614194a63a4450c0eed2f465cd88282ab536d715))
+
 ## [2.1.290](https://github.com/craftandculture/Craft-Culture/compare/v2.1.289...v2.1.290) (2026-12-19)
 
 ### Bug Fixes
