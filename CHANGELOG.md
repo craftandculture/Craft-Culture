@@ -1,3 +1,9 @@
+## [2.1.294](https://github.com/craftandculture/Craft-Culture/compare/v2.1.293...v2.1.294) (2026-12-19)
+
+### Bug Fixes
+
+* **wms:** close every warehouse path that could sell or move a client's held wine ([720e544](https://github.com/craftandculture/Craft-Culture/commit/720e544161cba46f9e0217a5329c4dc2f0d6f69a))
+
 ## [2.1.293](https://github.com/craftandculture/Craft-Culture/compare/v2.1.292...v2.1.293) (2026-12-19)
 
 ### Bug Fixes
