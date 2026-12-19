@@ -1,3 +1,10 @@
+## [2.1.288](https://github.com/craftandculture/Craft-Culture/compare/v2.1.287...v2.1.288) (2026-12-19)
+
+### Bug Fixes
+
+* a verified case scan no longer shows a "relabel it" note ([aa850a3](https://github.com/craftandculture/Craft-Culture/commit/aa850a36d06a8bb4f6bf8363faf7ed9b3b6a30a7))
+* case scan stops saying "relabel it" for a correctly labelled opened case ([1d65369](https://github.com/craftandculture/Craft-Culture/commit/1d6536999ebe5ce0db1a61406f8adaed25a84008))
+
 ## [2.1.287](https://github.com/craftandculture/Craft-Culture/compare/v2.1.286...v2.1.287) (2026-12-19)
 
 ### Bug Fixes
