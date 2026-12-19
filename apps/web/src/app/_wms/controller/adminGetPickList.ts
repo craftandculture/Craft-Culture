@@ -192,7 +192,7 @@ const adminGetPickList = wmsOperatorProcedure
     const items = storedItems.map((item) => {
       const pattern = item.isPicked ? null : lwinPackAgnosticPattern(item.lwin18);
 
-      if (!pattern) return { ...item, bayMovedFrom: null };
+      if (!pattern) return { ...item, bayMovedFrom: null, looseOnHand: 0 };
 
       const prefix = pattern.split('%')[0] ?? '';
       const suffix = pattern.split('%')[1] ?? '';
@@ -214,7 +214,34 @@ const adminGetPickList = wmsOperatorProcedure
         rows,
       );
 
-      if (!live) return { ...item, bayMovedFrom: null };
+      /*
+        Loose bottles of this wine already in the bay: a singles row left by an
+        earlier break, plus open bottles. The line still points at the sealed
+        case it was written against, so without this the screen said "Break
+        open a 6x75cl case" while the opened case sat on the shelf with five
+        bottles in it (Revello Cerreta, PL-2026-0255, 19 Dec). The pick itself
+        already takes the loose bottles first.
+      */
+      const looseAt = (locationId: string | null) =>
+        rows
+          .filter((row) => row.locationId === locationId)
+          .reduce(
+            (sum, row) =>
+              sum +
+              row.openBottles +
+              (row.caseConfig === 1
+                ? Math.max(0, row.availableCases) + row.heldForThisOrder
+                : 0),
+            0,
+          );
+
+      if (!live) {
+        return {
+          ...item,
+          bayMovedFrom: null,
+          looseOnHand: looseAt(item.suggestedLocationId),
+        };
+      }
 
       return {
         ...item,
@@ -224,6 +251,7 @@ const adminGetPickList = wmsOperatorProcedure
         bottleSize: live.bottleSize,
         /* The bay the list was written against, so the screen can say why */
         bayMovedFrom: item.suggestedLocationCode,
+        looseOnHand: looseAt(live.locationId),
       };
     });
 

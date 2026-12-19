@@ -322,6 +322,16 @@ const WMSPickListDetailPage = () => {
       return;
     }
 
+    /*
+      A case label scanned at the bay step: it is the wine's code, not a bay,
+      and "Location not found: 1848333-2020-01-00750" left the picker unsure
+      what went wrong. Say what to scan instead.
+    */
+    if (/^\d{7}-?\d{4}-?\d{2}-?\d{5}$/.test(barcode.trim())) {
+      setLocationError('That is a case label. Scan the bay label on the shelf, or tap Skip Scan.');
+      return;
+    }
+
     setIsLookingUpLocation(true);
     setLocationError(null);
     try {
@@ -576,10 +586,41 @@ const WMSPickListDetailPage = () => {
     return Math.floor(item.quantityBottles / pack);
   };
 
+  /**
+   * Loose bottles this line can take from a case already opened in the bay,
+   * instead of breaking a new one. All or nothing: a part-cover still needs a
+   * break, and the pick itself takes the loose bottles first either way.
+   */
+  const fromOpened = (item: {
+    quantityBottles?: number | null;
+    caseConfig: number | null;
+    looseOnHand?: number;
+  }) => {
+    const need = looseBottles(item);
+    return need > 0 && (item.looseOnHand ?? 0) >= need ? need : 0;
+  };
+
   const isCrackPick = (item: {
     quantityBottles?: number | null;
     caseConfig: number | null;
-  }) => looseBottles(item) > 0;
+    looseOnHand?: number;
+  }) => looseBottles(item) > 0 && fromOpened(item) === 0;
+
+  /** Said instead of "Break open a case" when an opened one is on the shelf */
+  const openedCaseNote = (item: {
+    quantityBottles?: number | null;
+    caseConfig: number | null;
+    bottleSize: string | null;
+    looseOnHand?: number;
+  }) => {
+    const n = fromOpened(item);
+    const whole = wholeCases(item);
+    return `${
+      whole > 0
+        ? `Take ${whole} sealed ${formatCaseConfig(item)} case${whole === 1 ? '' : 's'}, plus `
+        : 'Take '
+    }${n} loose bottle${n === 1 ? '' : 's'} from the case already opened on the shelf. Do not break a new case.`;
+  };
 
   return (
     <div className="mx-auto max-w-lg px-3 py-4 sm:px-4 md:max-w-2xl">
@@ -988,6 +1029,15 @@ const WMSPickListDetailPage = () => {
                 </div>
               )}
 
+              {fromOpened(currentItem) > 0 && (
+                <div className="mx-4 mb-2 flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 dark:border-emerald-800 dark:bg-emerald-900/20">
+                  <Icon icon={IconPackage} size="sm" className="shrink-0 text-emerald-600" />
+                  <Typography variant="bodyXs" className="font-semibold text-emerald-800 dark:text-emerald-300">
+                    {openedCaseNote(currentItem)}
+                  </Typography>
+                </div>
+              )}
+
               {/* Crack-a-case alert — stock is a multi-pack, pick is loose bottles */}
               {isCrackPick(currentItem) && (
                 <div className="mx-4 mb-2 flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 dark:border-amber-800 dark:bg-amber-900/20">
@@ -1125,6 +1175,14 @@ const WMSPickListDetailPage = () => {
             badge and nothing saying a case had to be opened, and the relabel
             prompt for the two left over only arrives after Confirm Pick.
           */}
+          {pickingLine && fromOpened(pickingLine) > 0 && (
+            <div className="flex items-center gap-2 rounded-lg border-2 border-emerald-400 bg-emerald-50 px-3 py-2 dark:border-emerald-800 dark:bg-emerald-900/20">
+              <Icon icon={IconPackage} size="sm" className="shrink-0 text-emerald-600" />
+              <Typography variant="bodySm" className="font-semibold text-emerald-800 dark:text-emerald-300">
+                {openedCaseNote(pickingLine)}
+              </Typography>
+            </div>
+          )}
           {pickingLine && isCrackPick(pickingLine) && (
             <div className="flex items-center gap-2 rounded-lg border-2 border-amber-400 bg-amber-50 px-3 py-2 dark:border-amber-800 dark:bg-amber-900/20">
               <Icon icon={IconPackage} size="sm" className="shrink-0 text-amber-600" />
