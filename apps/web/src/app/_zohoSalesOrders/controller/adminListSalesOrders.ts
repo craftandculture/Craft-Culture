@@ -9,6 +9,8 @@
 
 import { desc, eq, gt, inArray, isNotNull, or } from 'drizzle-orm';
 
+import getOwnerDeliveryOwners from '@/app/_cellar/data/getOwnerDeliveryOwners';
+import dropHeldStock from '@/app/_wms/data/dropHeldStock';
 import readOrderedPack from '@/app/_wms/utils/readOrderedPack';
 import resolveRepackFromStock from '@/app/_wms/utils/resolveRepackFromStock';
 import type { RepackStockRow } from '@/app/_wms/utils/resolveRepackFromStock';
@@ -69,9 +71,12 @@ const adminListSalesOrders = wmsOperatorProcedure.query(async () => {
       .map((order) => order.id),
   );
 
-  const stockRows: RepackStockRow[] = readyOrderIds.size
+  const allStockRows = readyOrderIds.size
     ? await db
         .select({
+          id: wmsStock.id,
+          ownerId: wmsStock.ownerId,
+          notForSale: wmsStock.notForSale,
           lwin18: wmsStock.lwin18,
           productName: wmsStock.productName,
           // The maker, which the order names and the product name does not
@@ -87,6 +92,13 @@ const adminListSalesOrders = wmsOperatorProcedure.query(async () => {
         .leftJoin(wmsLocations, eq(wmsLocations.id, wmsStock.locationId))
         .where(or(gt(wmsStock.quantityCases, 0), gt(wmsStock.openBottles, 0)))
     : [];
+  // Held wine is no order's stock but its owner's own delivery (SO-00337, 19 Dec 2026)
+  const ownDeliveries = await getOwnerDeliveryOwners([...readyOrderIds]);
+  const stockRows: RepackStockRow[] = await dropHeldStock(allStockRows);
+  const stockRowsFor = async (orderId: string): Promise<RepackStockRow[]> => {
+    const ownerId = ownDeliveries.get(orderId)?.ownerId;
+    return ownerId ? dropHeldStock(allStockRows, { ownerId }) : stockRows;
+  };
 
   // Partner logos for the order cards, loaded once and matched in memory: on
   // the Zoho contact first, else on the business name (as the pick list does).
@@ -138,8 +150,9 @@ const adminListSalesOrders = wmsOperatorProcedure.query(async () => {
       let repackLines = 0;
       let unmatchedLines = 0;
       if (readyOrderIds.has(order.id)) {
+        const orderStock = await stockRowsFor(order.id);
         for (const item of items) {
-          const repack = resolveRepackFromStock(stockRows, {
+          const repack = resolveRepackFromStock(orderStock, {
             name: item.name,
             sku: item.sku,
             description: item.description,
