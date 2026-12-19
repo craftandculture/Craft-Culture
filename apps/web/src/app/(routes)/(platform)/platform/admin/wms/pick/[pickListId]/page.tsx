@@ -38,7 +38,7 @@ import RelabelRemainderPrompt from '@/app/_wms/components/RelabelRemainderPrompt
 import type { RemainderToRelabel } from '@/app/_wms/components/RelabelRemainderPrompt';
 import ScanInput from '@/app/_wms/components/ScanInput';
 import type { ScanInputHandle } from '@/app/_wms/components/ScanInput';
-import usePrintPcoLabels from '@/app/_wms/hooks/usePrintPcoLabels';
+import usePrintPcoLabels, { pcoLabelsPrinted } from '@/app/_wms/hooks/usePrintPcoLabels';
 import useWmsApi from '@/app/_wms/hooks/useWmsApi';
 import caseScanMatchesLwin from '@/app/_wms/utils/caseScanMatchesLwin';
 import lwinPackAgnosticPattern from '@/app/_wms/utils/lwinPackAgnosticPattern';
@@ -114,6 +114,27 @@ const WMSPickListDetailPage = () => {
   } = usePrintPcoLabels();
   /** The per-case list, opened to reprint a single missed label */
   const [showCaseLabels, setShowCaseLabels] = useState(false);
+  /*
+    Every PCO pick needs its client labels, and the button at the top was easy
+    to miss. So they print on their own when the last line is picked (below),
+    and Complete prints them first if that did not happen. If the printer can't
+    be reached the pick is not completed; the picker retries or completes
+    without labels.
+  */
+  const [labelsPrinted, setLabelsPrinted] = useState(false);
+  const [labelPrintFailed, setLabelPrintFailed] = useState(false);
+  useEffect(() => {
+    setLabelsPrinted(pcoLabelsPrinted(pcoOrder?.orderNumber));
+  }, [pcoOrder?.orderNumber]);
+  const printAllLabels = useCallback(async () => {
+    if (!pcoOrder) return false;
+    const ok = await printLabels(pcoOrder);
+    if (ok) {
+      setLabelsPrinted(true);
+      setLabelPrintFailed(false);
+    }
+    return ok;
+  }, [pcoOrder, printLabels]);
   /*
     Set when a pick cracked a case. The bottles left over are physically still
     in the box they came out of, wearing its label, so the picker is asked to
@@ -470,10 +491,34 @@ const WMSPickListDetailPage = () => {
   };
 
   // Handle complete
-  const handleComplete = () => {
+  const handleComplete = async ({ skipLabels = false } = {}) => {
     if (!data) return;
+    if (pcoRef?.orderId && !labelsPrinted && !skipLabels) {
+      const ok = await printAllLabels();
+      if (!ok) {
+        setLabelPrintFailed(true);
+        return;
+      }
+    }
     completeMutation.mutate({ pickListId: data.id });
   };
+  /** A PCO pick still waiting on its labels */
+  const labelsDue = !!pcoRef?.orderId && !labelsPrinted;
+  /*
+    Automatic: the moment the last line is picked the cases are in hand, so the
+    labels print without a press. Once per order on this device; if the printer
+    can't be reached, Complete offers the print again.
+  */
+  const autoPrintTried = useRef(false);
+  const lastLinePicked =
+    !!data && data.status !== 'completed' && data.items.length > 0 && unpickedItems.length === 0;
+  useEffect(() => {
+    if (!lastLinePicked || !labelsDue || !pcoOrder || autoPrintTried.current) return;
+    autoPrintTried.current = true;
+    void printAllLabels().then((ok) => {
+      if (!ok) setLabelPrintFailed(true);
+    });
+  }, [lastLinePicked, labelsDue, pcoOrder, printAllLabels]);
 
   if (isLoading) {
     return (
@@ -716,7 +761,7 @@ const WMSPickListDetailPage = () => {
           <div className="flex items-stretch gap-2">
             <button
               type="button"
-              onClick={() => pcoOrder && void printLabels(pcoOrder)}
+              onClick={() => void printAllLabels()}
               disabled={!pcoOrder || isPrintingLabels}
               title="Print every case label for this order"
               className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-border-primary bg-fill-secondary px-4 py-2.5 text-left transition-colors hover:bg-fill-muted disabled:opacity-60"
@@ -730,10 +775,15 @@ const WMSPickListDetailPage = () => {
               </span>
               <span className="min-w-0 flex-1">
                 <Typography variant="bodySm" className="font-semibold text-text-primary">
-                  {isPrintingLabels ? 'Printing…' : 'Print PCO Labels'}
+                  {isPrintingLabels
+                    ? 'Printing…'
+                    : labelsPrinted
+                      ? 'PCO Labels printed · reprint'
+                      : 'Print PCO Labels'}
                 </Typography>
                 <Typography variant="bodyXs" colorRole="muted" className="truncate">
                   {pcoRef.orderNumber}
+                  {labelsPrinted ? '' : ' · prints when the last line is picked'}
                 </Typography>
               </span>
               {pcoRef.labelCount ? (
@@ -823,18 +873,59 @@ const WMSPickListDetailPage = () => {
               All Items Picked
             </Typography>
             <Typography variant="bodyXs" colorRole="muted" className="mb-4">
-              Ready to complete the pick list
+              {labelsDue
+                ? 'Client labels print first, then the pick list completes'
+                : pcoRef?.orderId
+                  ? 'PCO labels printed. Ready to complete the pick list'
+                  : 'Ready to complete the pick list'}
             </Typography>
+            {labelPrintFailed && labelsDue && (
+              <div className="mb-3 flex items-start gap-2 rounded-lg border-2 border-amber-400 bg-amber-50 px-3 py-2 text-left dark:bg-amber-900/20">
+                <Icon icon={IconAlertTriangle} size="sm" className="mt-0.5 shrink-0 text-amber-600" />
+                <Typography variant="bodySm" className="font-semibold text-amber-800 dark:text-amber-300">
+                  Labels did not print. Check the printer and try again.
+                </Typography>
+              </div>
+            )}
             <Button
               variant="default"
               className="h-14 w-full text-base font-semibold shadow-sm"
-              onClick={handleComplete}
-              disabled={completeMutation.isPending}
+              onClick={() => void handleComplete()}
+              disabled={
+                completeMutation.isPending ||
+                isPrintingLabels ||
+                // Wait for the order so the labels can actually be built
+                (labelsDue && !pcoOrder)
+              }
             >
-              <ButtonContent iconLeft={completeMutation.isPending ? IconLoader2 : IconCheck}>
-                {completeMutation.isPending ? 'Completing...' : 'Complete Pick List'}
+              <ButtonContent
+                iconLeft={
+                  completeMutation.isPending || isPrintingLabels
+                    ? IconLoader2
+                    : labelsDue
+                      ? IconTag
+                      : IconCheck
+                }
+              >
+                {isPrintingLabels
+                  ? 'Printing labels…'
+                  : completeMutation.isPending
+                    ? 'Completing...'
+                    : labelsDue
+                      ? 'Print Labels & Complete'
+                      : 'Complete Pick List'}
               </ButtonContent>
             </Button>
+            {labelPrintFailed && labelsDue && (
+              <Button
+                variant="outline"
+                className="mt-2 h-12 w-full"
+                onClick={() => void handleComplete({ skipLabels: true })}
+                disabled={completeMutation.isPending || isPrintingLabels}
+              >
+                <ButtonContent iconLeft={IconCheck}>Complete without labels</ButtonContent>
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}

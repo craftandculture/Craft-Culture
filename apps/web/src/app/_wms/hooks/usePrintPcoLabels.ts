@@ -7,6 +7,38 @@ import useLabelOwner from '@/app/_wms/hooks/useLabelOwner';
 import usePrint from '@/app/_wms/hooks/usePrint';
 import { generateBatchLabelsZpl } from '@/app/_wms/utils/generateLabelZpl';
 
+/*
+  One key, one definition: the pick screen reads what this hook writes. Kept
+  in the scanner's own browser storage because labels are printed from the
+  device doing the pick; a missing or blocked store only means the labels are
+  printed again, never that they are skipped.
+*/
+const printedKey = (orderNumber: string) => `pco-labels-printed:${orderNumber}`;
+
+/**
+ * Whether this device has printed the full label set for an order.
+ *
+ * @example
+ *   pcoLabelsPrinted('PCO-2026-00412'); // true once printLabels succeeded
+ */
+export const pcoLabelsPrinted = (orderNumber?: string | null) => {
+  if (!orderNumber) return false;
+  try {
+    return window.localStorage.getItem(printedKey(orderNumber)) !== null;
+  } catch {
+    return false;
+  }
+};
+
+const markPcoLabelsPrinted = (orderNumber?: string | null) => {
+  if (!orderNumber) return;
+  try {
+    window.localStorage.setItem(printedKey(orderNumber), new Date().toISOString());
+  } catch {
+    // Storage blocked: the labels are simply offered again
+  }
+};
+
 /** A single line item on a private-client order, as needed for its label. */
 export interface PcoLabelItem {
   productName?: string | null;
@@ -152,6 +184,8 @@ const usePrintPcoLabels = () => {
       );
       const success = await print(zpl, '4x2');
       if (success) {
+        // Only the full set counts: one reprinted case is not the order labelled
+        if (!only) markPcoLabelsPrinted(order.orderNumber);
         toast.success(`Printed ${labels.length} label${labels.length === 1 ? '' : 's'}`);
       } else {
         toast.error('Failed to reach printer — check WiFi connection');
