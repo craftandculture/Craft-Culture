@@ -443,6 +443,15 @@ const WMSPickListDetailPage = () => {
     [data?.items],
   );
   const currentItem = unpickedItems[currentItemIndex];
+
+  // A tapped line in All Items becomes the current item, scrolled into view
+  const currentCardRef = useRef<HTMLDivElement>(null);
+  const jumpToItem = (itemId: string) => {
+    const index = unpickedItems.findIndex((item) => item.id === itemId);
+    if (index < 0) return;
+    setCurrentItemIndex(index);
+    requestAnimationFrame(() => currentCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
   const currentLookalikes = currentItem
     ? lookalikeData?.byLwin18[currentItem.lwin18] ?? []
     : [];
@@ -990,7 +999,7 @@ const WMSPickListDetailPage = () => {
 
       {/* ── Pre-Pick: Current Item Card ── */}
       {!isComplete && !allPicked && !pickingItem && currentItem && (
-        <div className="space-y-3">
+        <div ref={currentCardRef} className="scroll-mt-20 space-y-3">
           <Card className="border-2 border-text-primary">
             <CardContent className="p-0">
               {/* Item counter + location row */}
@@ -1491,9 +1500,34 @@ const WMSPickListDetailPage = () => {
               {data.items.map((item, idx) => (
                 <div
                   key={item.id}
+                  /*
+                    Tap a line still to pick to make it the current item. The
+                    floor picks in whatever order the bays suit, and stepping
+                    through Skip one line at a time on a 44-line list was the
+                    only way to reach it (Kevin, 19 Dec 2026).
+                  */
+                  role={item.isPicked ? undefined : 'button'}
+                  tabIndex={item.isPicked ? undefined : 0}
+                  onClick={item.isPicked ? undefined : () => jumpToItem(item.id)}
+                  onKeyDown={
+                    item.isPicked
+                      ? undefined
+                      : (event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            jumpToItem(item.id);
+                          }
+                        }
+                  }
                   className={`flex items-center gap-3 px-3 py-2.5 ${
                     idx > 0 ? 'border-t border-border-primary' : ''
-                  } ${item.isPicked ? 'bg-emerald-50/50 dark:bg-emerald-900/5' : ''}`}
+                  } ${
+                    item.isPicked
+                      ? 'bg-emerald-50/50 dark:bg-emerald-900/5'
+                      : `cursor-pointer active:bg-fill-secondary ${
+                          currentItem?.id === item.id ? 'bg-fill-secondary ring-2 ring-inset ring-text-primary' : ''
+                        }`
+                  }`}
                 >
                   {/* Status indicator */}
                   <div
@@ -1552,11 +1586,12 @@ const WMSPickListDetailPage = () => {
                     <button
                       type="button"
                       disabled={shipShortMutation.isPending}
-                      onClick={() =>
-                        confirmShortId === item.id
-                          ? shipShortMutation.mutate({ pickListItemId: item.id })
-                          : setConfirmShortId(item.id)
-                      }
+                      onClick={(event) => {
+                        // Not a tap on the row: that would jump to the line instead
+                        event.stopPropagation();
+                        if (confirmShortId === item.id) shipShortMutation.mutate({ pickListItemId: item.id });
+                        else setConfirmShortId(item.id);
+                      }}
                       className="shrink-0 rounded-lg border border-border-primary px-2 py-1 text-xs font-medium text-text-muted transition-colors hover:bg-fill-secondary"
                     >
                       {confirmShortId === item.id ? 'Tap again: none left' : 'Not here — ship short'}
