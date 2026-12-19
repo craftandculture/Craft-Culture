@@ -107,6 +107,7 @@ const adminCreatePickList = wmsOperatorProcedure
           lwin18: item.lwin,
           productName: item.productName,
           neededCases,
+          orderId: orderId,
           db: tx,
         });
 

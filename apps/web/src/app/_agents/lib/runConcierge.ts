@@ -160,7 +160,7 @@ const runConcierge = async () => {
         availableCases: wmsStock.availableCases,
       })
       .from(wmsStock)
-      .where(sql`${wmsStock.availableCases} > 0`)
+      .where(sql`${wmsStock.availableCases} > 0 AND ${wmsStock.notForSale} = false`)
       .limit(50);
 
     const contactsCtx = contacts

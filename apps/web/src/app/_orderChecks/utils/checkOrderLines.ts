@@ -136,7 +136,7 @@ const checkOrderLines = (input: CheckLine[], ctx: CheckContext) => {
     // Stock
     const key = parts ? lwinPakKeyOf(code!) : null;
     if (key && !(ctx.stockBottles.get(key) ?? 0)) {
-      add('warning', 'NOT_HELD', 'Not in our warehouse or on the water');
+      add('warning', 'NOT_HELD', 'No stock we may sell, in our warehouse or on the water (client-held wine does not count)');
     }
 
     // Price

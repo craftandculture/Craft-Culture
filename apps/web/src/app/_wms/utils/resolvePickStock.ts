@@ -32,6 +32,8 @@ interface ResolvePickStockParams {
     Crurated's order and sent the picker to Michael Humphreys-Davies' cases.
   */
   saleOwnerId?: string | null;
+  /** The order asking: rows bought for a different order are left out (sweep, 19 Dec 2026) */
+  orderId?: string | null;
   /** The ordered line's LWIN18 (dashed or raw); may be empty. */
   lwin18: string | null | undefined;
   /** The ordered line's product name, for the name fallback. */
@@ -79,6 +81,7 @@ const resolvePickStock = async ({
   sourceStockId,
   ownerId,
   saleOwnerId,
+  orderId,
   lwin18,
   productName,
   neededCases,
@@ -155,7 +158,10 @@ const resolvePickStock = async ({
     // Whose bottles may go: the member's own on their delivery, otherwise none held for an owner
     const holds = ownerId
       ? null
-      : await getCollectorStockHolds(present.map((s) => ({ ...s, id: s.stockId })));
+      : await getCollectorStockHolds(
+          present.map((s) => ({ ...s, id: s.stockId })),
+          orderId ? { orderIds: [orderId] } : undefined,
+        );
     const inStock = present.filter((s) =>
       ownerId
         ? s.ownerId === ownerId

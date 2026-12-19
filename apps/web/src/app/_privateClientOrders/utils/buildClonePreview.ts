@@ -92,9 +92,15 @@ const buildClonePreview = async (
               wine to a draft and read what other partners and cellar members
               hold back for themselves.
             */
-            scope.partnerId
-              ? or(eq(wmsStock.ownerId, scope.partnerId), eq(wmsStock.notForSale, false))
-              : undefined,
+            /*
+              Staff see the same: the order's partner's own bottles plus stock
+              on sale. Counting every owner read members' held bottles as
+              supply, so boxes looked covered by wine nobody may sell
+              (sweep, 19 Dec 2026).
+            */
+            source.partnerId
+              ? or(eq(wmsStock.ownerId, source.partnerId), eq(wmsStock.notForSale, false))
+              : eq(wmsStock.notForSale, false),
           ),
         )
         .groupBy(wmsStock.lwin18)

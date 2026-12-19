@@ -284,6 +284,7 @@ const adminResyncPickList = wmsOperatorProcedure
           lwin18: resolvedLwin18,
           productName: item.name,
           neededCases: remaining,
+          orderId: order.id,
           db: tx,
         });
 

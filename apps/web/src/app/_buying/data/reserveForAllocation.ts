@@ -1,3 +1,4 @@
+import getCollectorStockHolds from '@/app/_wms/data/getCollectorStockHolds';
 import lwinPackAgnosticPattern from '@/app/_wms/utils/lwinPackAgnosticPattern';
 import normalizeLwin18 from '@/app/_wms/utils/normalizeLwin18';
 import reserveStockForOrderItems from '@/app/_wms/utils/reserveStockForOrderItems';
@@ -64,8 +65,11 @@ const reserveForAllocation = async (
   // Same wine, vintage and bottle size, any pack; an odd-shaped code matches exactly
   const pattern = lwinPackAgnosticPattern(lwin18) ?? lwin18;
 
-  const rows = await client<{ id: string; pack: number }[]>`
-    SELECT id, GREATEST(COALESCE(case_config, 1), 1) AS pack
+  const candidates = await client<
+    { id: string; pack: number; ownerId: string | null; lwin18: string; notForSale: boolean; pickOnly: boolean }[]
+  >`
+    SELECT id, GREATEST(COALESCE(case_config, 1), 1) AS pack,
+           owner_id AS "ownerId", lwin18, not_for_sale AS "notForSale", pick_only AS "pickOnly"
     FROM wms_stock
     WHERE lwin18 LIKE ${pattern}
       AND owner_id = ANY(${ownerIds}::uuid[])
@@ -76,6 +80,10 @@ const reserveForAllocation = async (
              pick_only DESC,
              received_at DESC NULLS LAST
   `;
+
+  // Rows bought for a different order stay that order's (sweep, 19 Dec 2026)
+  const holds = await getCollectorStockHolds(candidates, { orderIds: [order.id] });
+  const rows = candidates.filter((row) => !holds.isHeld(row));
 
   const [first] = rows;
   if (!first) return { reserved: 0, reason: 'None of the landed stock is free to reserve' };

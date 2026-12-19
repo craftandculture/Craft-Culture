@@ -194,6 +194,7 @@ const adminCreatePickListFromSalesOrder = wmsOperatorProcedure
           lwin18: resolvedLwin18,
           productName: item.name,
           neededCases: item.quantity,
+          orderId: salesOrderId,
           db,
         });
 

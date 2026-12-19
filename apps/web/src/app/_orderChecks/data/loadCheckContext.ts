@@ -1,4 +1,4 @@
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import resolveTradePrices from '@/app/_privateClientOrders/utils/resolveTradePrices';
 import INBOUND_SHIPMENT_STATUSES from '@/app/_wms/utils/inboundShipmentStatuses';
@@ -26,6 +26,8 @@ const loadCheckContext = async () => {
         bottles: sql<number>`sum(${wmsStock.quantityCases} * coalesce(${wmsStock.caseConfig}, 1) + ${wmsStock.openBottles})::int`,
       })
       .from(wmsStock)
+      // Only wine we may sell: a client's held cases are not stock for a trade order
+      .where(eq(wmsStock.notForSale, false))
       .groupBy(sql`1`),
     db
       .select({
@@ -34,7 +36,12 @@ const loadCheckContext = async () => {
       })
       .from(logisticsShipmentItems)
       .innerJoin(logisticsShipments, eq(logisticsShipments.id, logisticsShipmentItems.shipmentId))
-      .where(inArray(logisticsShipments.status, [...INBOUND_SHIPMENT_STATUSES]))
+      .where(
+        and(
+          inArray(logisticsShipments.status, [...INBOUND_SHIPMENT_STATUSES]),
+          sql`COALESCE(${logisticsShipmentItems.notForSale}, ${logisticsShipments.notForSale}, false) = false`,
+        ),
+      )
       .groupBy(logisticsShipmentItems.lwin),
   ]);
 
