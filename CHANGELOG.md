@@ -1,3 +1,9 @@
+## [2.1.287](https://github.com/craftandculture/Craft-Culture/compare/v2.1.286...v2.1.287) (2026-12-19)
+
+### Bug Fixes
+
+* pick screen uses the opened case on the shelf instead of asking to break a new one ([093616e](https://github.com/craftandculture/Craft-Culture/commit/093616e11cdd5f0066946c5c8380125a5457dcec))
+
 ## [2.1.286](https://github.com/craftandculture/Craft-Culture/compare/v2.1.285...v2.1.286) (2026-12-19)
 
 ### Features
