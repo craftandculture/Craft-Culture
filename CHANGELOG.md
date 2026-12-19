@@ -1,3 +1,9 @@
+## [2.1.296](https://github.com/craftandculture/Craft-Culture/compare/v2.1.295...v2.1.296) (2026-12-19)
+
+### Bug Fixes
+
+* send a partner the summary that went to the shadow inbox ([d980d4b](https://github.com/craftandculture/Craft-Culture/commit/d980d4b0a91ddfafe0c0116af50df9418fd9bc5e))
+
 ## [2.1.295](https://github.com/craftandculture/Craft-Culture/compare/v2.1.294...v2.1.295) (2026-12-19)
 
 ### Bug Fixes
