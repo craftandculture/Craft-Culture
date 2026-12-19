@@ -1,5 +1,6 @@
 'use client';
 
+import * as Sentry from '@sentry/nextjs';
 import {
   IconAlertCircle,
   IconAlertTriangle,
@@ -477,6 +478,50 @@ const WMSReceiveShipmentPage = () => {
     setPalletLabelQty(1);
     setReprintQty({});
   }, [currentItemKey, getCurrentItem]);
+
+  /*
+    Never leave the receiver on a product with nothing to do. On SHP-2026-0080
+    (19 Dec 2026) Confirm sometimes landed on Château Canon 2014 showing only
+    the notes box: labels printed, no bay on record, no Confirm button, and
+    the line still "Verified" in the list. Whatever led there, a line that is
+    not booked in must always show its next step: recount what is left to
+    shelve from its own bays and put it back on the step that fits.
+  */
+  useEffect(() => {
+    if (viewMode !== 'detail') return;
+    const currentItem = getCurrentItem();
+    if (!currentItem || currentItem.isCommitted || currentItem.isSkipped) return;
+
+    const assigned = currentItem.locationAssignments.reduce((sum, a) => sum + a.cases, 0);
+    const shouldPend = Math.max(0, currentItem.receivedCases - assigned);
+    const shelving = productPhase === 'printing' || productPhase === 'shelving';
+    const blank =
+      productPhase === 'complete' ||
+      (shelving && pendingCases <= 0 && currentItem.locationAssignments.length === 0);
+    const miscounted = shelving && pendingCases !== shouldPend;
+    if (!blank && !miscounted) return;
+
+    Sentry.captureMessage('Receiving: product screen with no next step, recovered', {
+      level: 'warning',
+      extra: {
+        shipmentId,
+        itemId: currentItem.id,
+        productName: currentItem.productName,
+        productPhase,
+        pendingCases,
+        shouldPend,
+        receivedCases: currentItem.receivedCases,
+        assignments: currentItem.locationAssignments.length,
+        isVerified: currentItem.isVerified,
+      },
+    });
+    setPendingCases(shouldPend);
+    if (productPhase === 'complete') {
+      setProductPhase(currentItem.isVerified ? 'printing' : 'verifying');
+    } else if (blank) {
+      setProductPhase('printing');
+    }
+  }, [viewMode, getCurrentItem, productPhase, pendingCases, shipmentId]);
 
   // Cleanup
   useEffect(() => {
