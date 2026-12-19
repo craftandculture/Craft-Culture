@@ -421,10 +421,12 @@ const WMSPickListDetailPage = () => {
       setCaseVerified(true);
       setScannedBarcodes((prev) => new Set(prev).add(barcode.toUpperCase()));
 
-      // Say so, because the box is wrong and only the picker can put that right.
-      if (!exactMatch) {
-        toast.info('Right wine — case label shows the old pack, relabel it');
-      }
+      /*
+        No "relabel it" note here. A verified scan that also raised a doubt
+        left pickers unsure the right case was in their hands (Kevin, 19 Dec).
+        A box that really needs a new label is handled by the relabel prompt
+        after Confirm Pick, when a case is actually broken.
+      */
     } else {
       toast.error('Wrong case — barcode does not match this product');
     }
