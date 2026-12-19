@@ -1,3 +1,9 @@
+## [2.1.295](https://github.com/craftandculture/Craft-Culture/compare/v2.1.294...v2.1.295) (2026-12-19)
+
+### Bug Fixes
+
+* orders, buying and agents never treat a client's held wine as sellable ([5afd142](https://github.com/craftandculture/Craft-Culture/commit/5afd142336ba4474e18d8b358062039f7981effa))
+
 ## [2.1.294](https://github.com/craftandculture/Craft-Culture/compare/v2.1.293...v2.1.294) (2026-12-19)
 
 ### Bug Fixes
