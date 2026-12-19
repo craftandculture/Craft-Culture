@@ -77,7 +77,7 @@ const moveBottlesToSingles = async ({
 
   const singlesName = `${String(source.productName).replace(/ \(\d+x\)$/, '')} (1x)`;
 
-  const [existing] = await db
+  const [sameRow] = await db
     .select({ id: wmsStock.id })
     .from(wmsStock)
     .where(
@@ -93,6 +93,39 @@ const moveBottlesToSingles = async ({
           : eq(wmsStock.lotNumber, source.lotNumber),
       ),
     );
+
+  /*
+    The table allows one row per wine, bay, shipment and owner
+    (wms_stock_lwin18_location_shipment_unique). A singles row already there
+    for this shipment and owner, but with a different lot or hold, was missed
+    by the lookup above, and creating a second one failed the whole pick:
+    "Something went wrong" cracking cases at B-04-01 on PL-2026-0259 (Kevin,
+    19 Dec 2026). The bottles join that row instead. They are the same owner's
+    wine, so the stricter flag wins: held stays held, pick-only stays
+    pick-only, and nothing held is ever listed by the merge.
+  */
+  const [keyRow] =
+    sameRow || source.shipmentId === null
+      ? []
+      : await db
+          .select({ id: wmsStock.id, notForSale: wmsStock.notForSale, pickOnly: wmsStock.pickOnly })
+          .from(wmsStock)
+          .where(
+            and(
+              eq(wmsStock.locationId, source.locationId),
+              eq(wmsStock.lwin18, singlesLwin18),
+              eq(wmsStock.ownerId, source.ownerId),
+              eq(wmsStock.shipmentId, source.shipmentId),
+            ),
+          );
+
+  const existing = sameRow ?? keyRow;
+  const stricterFlags = keyRow
+    ? {
+        notForSale: !!(keyRow.notForSale || source.notForSale),
+        pickOnly: !!(keyRow.pickOnly || source.pickOnly),
+      }
+    : {};
 
   // The ledger has to see these bottles arrive. Without a movement they are an
   // "orphan" stock record — and the reconciliation's auto-fix DELETES those.
@@ -124,6 +157,7 @@ const moveBottlesToSingles = async ({
       .set({
         quantityCases: sql`${wmsStock.quantityCases} + ${bottles}`,
         availableCases: sql`${wmsStock.availableCases} + ${bottles}`,
+        ...stricterFlags,
         updatedAt: new Date(),
       })
       .where(eq(wmsStock.id, existing.id));
