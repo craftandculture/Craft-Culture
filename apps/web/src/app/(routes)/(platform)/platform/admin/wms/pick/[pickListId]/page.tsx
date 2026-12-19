@@ -475,6 +475,13 @@ const WMSPickListDetailPage = () => {
   // Start picking current item
   const startPicking = () => {
     if (!currentItem) return;
+    /*
+      A new line starts clean. A refusal on an earlier line stayed on screen:
+      picking Charles Lachaux at B-04-01 showed "The Philipponnat ... belongs
+      to Ihab Toma" from the line before it (Kevin, 19 Dec 2026).
+    */
+    pickItemMutation.reset();
+    pickBottlesMutation.reset();
     const isBottle = currentItem.quantityBottles != null;
     const needed = currentItem.quantityBottles ?? currentItem.quantityCases;
     setPickingItem({
@@ -1390,6 +1397,8 @@ const WMSPickListDetailPage = () => {
               variant="outline"
               className="h-14 flex-1"
               onClick={() => {
+                pickItemMutation.reset();
+                pickBottlesMutation.reset();
                 setPickingItem(null);
                 setPickedLocationId(null);
                 setPickedLocationCode('');
