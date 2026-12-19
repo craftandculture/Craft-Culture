@@ -1,3 +1,9 @@
+## [2.1.290](https://github.com/craftandculture/Craft-Culture/compare/v2.1.289...v2.1.290) (2026-12-19)
+
+### Bug Fixes
+
+* **wms:** a pick error no longer follows you to the next line ([66341cd](https://github.com/craftandculture/Craft-Culture/commit/66341cdd9295edb211867ad2e162f0b7c5ce4654))
+
 ## [2.1.289](https://github.com/craftandculture/Craft-Culture/compare/v2.1.288...v2.1.289) (2026-12-19)
 
 ### Features
