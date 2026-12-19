@@ -231,6 +231,8 @@ const transferStockOwnership = async ({
             listed parcel merged into a held one would take it off.
           */
           eq(wmsStock.notForSale, destinationNotForSale),
+          // Never into a row reserved for an order: those are pickable by it
+          eq(wmsStock.pickOnly, false),
         ),
       )
       .limit(1)

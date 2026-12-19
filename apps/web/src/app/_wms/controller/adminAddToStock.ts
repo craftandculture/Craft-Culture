@@ -207,6 +207,9 @@ const adminAddToStock = staffAdminProcedure
               eq(wmsStock.ownerId, owner.id),
               eq(wmsStock.locationId, location.id),
               lotNumber ? eq(wmsStock.lotNumber, lotNumber) : isNull(wmsStock.lotNumber),
+              // Held bottles never join a row that is for sale or reserved for an order
+              eq(wmsStock.notForSale, notForSale),
+              eq(wmsStock.pickOnly, false),
             ),
           )
           .limit(1)

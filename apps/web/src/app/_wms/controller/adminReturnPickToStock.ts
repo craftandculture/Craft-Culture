@@ -93,7 +93,8 @@ const adminReturnPickToStock = wmsOperatorProcedure
               .select()
               .from(wmsStock)
               .where(and(eq(wmsStock.lwin18, pick.lwin18), eq(wmsStock.ownerId, pick.fromOwnerId)))
-              .orderBy(desc(wmsStock.updatedAt))
+              // Held first: returned bottles never land on a for-sale row by default
+              .orderBy(desc(wmsStock.notForSale), desc(wmsStock.updatedAt))
               .limit(1)
               .for('update')
           : [];

@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
+import getOwnerDeliveryOwners from '@/app/_cellar/data/getOwnerDeliveryOwners';
 import db from '@/database/client';
 import {
   partners,
@@ -16,6 +17,7 @@ import {
 } from '@/database/schema';
 import { staffAdminProcedure } from '@/lib/trpc/procedures';
 
+import getCollectorStockHolds from '../data/getCollectorStockHolds';
 import convertReservationToPick from '../utils/convertReservationToPick';
 import moveBottlesToSingles from '../utils/moveBottlesToSingles';
 import planStockOut from '../utils/planStockOut';
@@ -111,6 +113,24 @@ const adminCorrectPickSource = staffAdminProcedure
             ),
           );
         heldForOrder += held?.cases ?? 0;
+      }
+
+      /*
+        Re-booking a pick onto a client's held row books their bottles as sold
+        on their statement. Only for their own delivery, or cases held for
+        this very order.
+      */
+      if (heldForOrder === 0) {
+        const ownDelivery = movement.orderId
+          ? (await getOwnerDeliveryOwners([movement.orderId])).get(movement.orderId)
+          : undefined;
+        const holds = await getCollectorStockHolds([right], { orderIds });
+        if (holds.isHeld(right) && right.ownerId !== ownDelivery?.ownerId) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: `That row belongs to ${holds.ownerNameOf(right.ownerId)} and is not for sale. A pick for this order cannot be booked to it.`,
+          });
+        }
       }
 
       const rightPack = right.caseConfig ?? 12;

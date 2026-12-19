@@ -207,6 +207,8 @@ const adminImportStock = adminProcedure
             receivedAt: importedAt,
             category: item.category || 'Wine',
             salesArrangement: 'consignment',
+            // A member's wine arrives held for them, as it does through receiving and Add to stock
+            notForSale: owner.type === 'private_collector',
             notes: notes ?? 'Bulk import from Zoho Inventory',
           })
           .returning();

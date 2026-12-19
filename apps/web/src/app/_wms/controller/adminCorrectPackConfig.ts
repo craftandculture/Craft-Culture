@@ -3,7 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 
 import db from '@/database/client';
-import { wmsCaseLabels, wmsStock, wmsStockMovements } from '@/database/schema';
+import { wmsCaseLabels, wmsStock, wmsStockMovements, wmsStockReservations } from '@/database/schema';
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
 import generateCaseLabelBarcode from '../utils/generateCaseLabelBarcode';
@@ -208,6 +208,24 @@ const adminCorrectPackConfig = wmsOperatorProcedure
           ),
         );
 
+      /*
+        Never merge a held row into a for-sale one, or the reverse: the kept
+        row's flags win, so a member's held bottles would go on sale (or
+        offered wine would vanish from sale). Two parcels kept apart instead.
+      */
+      if (
+        existing &&
+        existing.id !== stockId &&
+        (!!existing.notForSale !== !!stock.notForSale || !!existing.pickOnly !== !!stock.pickOnly)
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message:
+            `${stock.ownerName ?? 'The owner'} already has ${newProductName} at this bay, held differently ` +
+            '(one for sale, one held or reserved for an order). Correct it from Stock Explorer or ask the office.',
+        });
+      }
+
       let targetStockId = stockId;
 
       if (splitting) {
@@ -264,6 +282,11 @@ const adminCorrectPackConfig = wmsOperatorProcedure
             updatedAt: new Date(),
           })
           .where(eq(wmsStock.id, existing.id));
+        // Reservations on the row being merged away follow its cases
+        await tx
+          .update(wmsStockReservations)
+          .set({ stockId: existing.id })
+          .where(eq(wmsStockReservations.stockId, stockId));
         await tx.delete(wmsStock).where(eq(wmsStock.id, stockId));
         targetStockId = existing.id;
       } else {

@@ -6,6 +6,7 @@ import getOwnerDeliveryOwners from '@/app/_cellar/data/getOwnerDeliveryOwners';
 import advancePcoStockFromWarehouse from '@/app/_privateClientOrders/data/advancePcoStockFromWarehouse';
 import noteBatchReady from '@/app/_warehouseUpdates/data/noteBatchReady';
 import announceDispatch from '@/app/_wms/data/announceDispatch';
+import getOrderStockOwner from '@/app/_wms/data/getOrderStockOwner';
 import db from '@/database/client';
 import {
   partners,
@@ -277,6 +278,23 @@ const adminQuickDispatch = wmsOperatorProcedure
           pick list, which relabels what is left — here it would take a whole
           case for every bottle.
         */
+        const saleOwners = new Map<string, string | null>();
+        const saleOwnerOf = async (orderId: string) => {
+          if (!orderId) return null;
+          if (!saleOwners.has(orderId)) {
+            const [order] = await tx
+              .select({ referenceNumber: zohoSalesOrders.referenceNumber })
+              .from(zohoSalesOrders)
+              .where(eq(zohoSalesOrders.id, orderId))
+              .limit(1);
+            const owner = order
+              ? await getOrderStockOwner({ db: tx, referenceNumber: order.referenceNumber })
+              : null;
+            saleOwners.set(orderId, owner?.ownerId ?? null);
+          }
+          return saleOwners.get(orderId) ?? null;
+        };
+
         const drawLine = async ({
           orderId,
           orderNumber,
@@ -346,12 +364,15 @@ const adminQuickDispatch = wmsOperatorProcedure
             another partner's for-sale row of the same wine.
           */
           const ownDeliveryOwnerId = ownDeliveries.get(orderId)?.ownerId;
+          // A consignment order (CONSIGNMENT_<TAG>) sells its owner's wine and nobody else's
+          const saleOwnerId = ownDeliveryOwnerId ? null : await saleOwnerOf(orderId);
 
           const usable = rows
             .filter((row) =>
               ownDeliveryOwnerId
                 ? row.ownerId === ownDeliveryOwnerId
-                : reservedHere.has(row.id) || !row.notForSale,
+                : (reservedHere.has(row.id) || !row.notForSale) &&
+                  (!saleOwnerId || row.ownerId === saleOwnerId),
             )
             .filter((row) =>
               isBottleLine
