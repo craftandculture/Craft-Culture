@@ -1,3 +1,9 @@
+## [2.1.286](https://github.com/craftandculture/Craft-Culture/compare/v2.1.285...v2.1.286) (2026-12-19)
+
+### Features
+
+* PCO labels print automatically when the last line is picked ([254b182](https://github.com/craftandculture/Craft-Culture/commit/254b182d08ebb2c131c9d928feab6f709e70b7d3))
+
 ## [2.1.285](https://github.com/craftandculture/Craft-Culture/compare/v2.1.284...v2.1.285) (2026-12-18)
 
 ### Features
