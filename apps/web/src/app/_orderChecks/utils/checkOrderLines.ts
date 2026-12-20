@@ -44,6 +44,12 @@ export interface CheckContext {
   checkStock?: boolean;
   /** Compare prices with the in-bond list (trade documents); off for PCO cost lines */
   comparePrices: boolean;
+  /**
+   * Warn on prices above the list. Off for a Zoho order raised from a PCO: it
+   * bills landed duty free on the private-client price, which is above the
+   * trade list by design, so every line would warn.
+   */
+  compareAboveList?: boolean;
 }
 
 export interface LineResult {
@@ -269,7 +275,7 @@ const checkOrderLines = (input: CheckLine[], ctx: CheckContext) => {
           add('warning', 'BELOW_LIST', `${money(perBottleUsd)}/btl is below the in-bond list ${money(list)}/btl`);
         } else if (perBottleUsd > list * 3) {
           add('info', 'FAR_ABOVE_LIST', `${money(perBottleUsd)}/btl is over 3× the in-bond list ${money(list)}/btl — check the pack or currency`);
-        } else if (perBottleUsd > list * (1 + ABOVE_LIST_TOLERANCE)) {
+        } else if (ctx.compareAboveList !== false && perBottleUsd > list * (1 + ABOVE_LIST_TOLERANCE)) {
           const pct = Math.round((perBottleUsd / list - 1) * 100);
           add('warning', 'ABOVE_LIST', `${money(perBottleUsd)}/btl is ${pct}% above the in-bond list ${money(list)}/btl`);
         }

@@ -1,6 +1,7 @@
 import { and, eq, or, sql } from 'drizzle-orm';
 
 import { PEGGED } from '@/app/_logistics/utils/resolveFxToUsd';
+import { pcoNumberInReference } from '@/app/_privateClientOrders/utils/warehouseStockStage';
 import getOrderStockOwner from '@/app/_wms/data/getOrderStockOwner';
 import lwinPakKey from '@/app/_wms/utils/lwinPakKey';
 import db from '@/database/client';
@@ -162,6 +163,7 @@ const checkDocument = async (doc: CheckDocument, context: LoadedCheckContext) =>
     toUsd: PEGGED[doc.currency] ?? null,
     // A PCO line holds C&C's cost, not the price the client is billed
     comparePrices: doc.kind !== 'pco',
+    compareAboveList: !pcoNumberInReference(doc.reference),
   });
 };
 
