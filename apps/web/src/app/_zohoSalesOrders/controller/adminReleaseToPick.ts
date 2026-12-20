@@ -11,6 +11,8 @@ import { and, eq, gt, ilike, inArray, like, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import getOwnerDeliveryOwners from '@/app/_cellar/data/getOwnerDeliveryOwners';
+import getPaymentsBoard from '@/app/_payments/data/getPaymentsBoard';
+import overdueForCustomer from '@/app/_payments/utils/overdueForCustomer';
 import notePickListUpdate from '@/app/_warehouseUpdates/data/notePickListUpdate';
 import announcePickList from '@/app/_wms/data/announcePickList';
 import getCollectorStockHolds from '@/app/_wms/data/getCollectorStockHolds';
@@ -34,6 +36,8 @@ import {
   zohoSalesOrders,
 } from '@/database/schema';
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
+import logger from '@/utils/logger';
+import tryCatch from '@/utils/tryCatch';
 
 import getReleaseTypes from '../data/getReleaseTypes';
 import recordReleaseType from '../data/recordReleaseType';
@@ -41,7 +45,13 @@ import tagInvoiceFromRelease from '../data/tagInvoiceFromRelease';
 import isPickableZohoStatus from '../utils/isPickableZohoStatus';
 
 const adminReleaseToPick = wmsOperatorProcedure
-  .input(z.object({ salesOrderId: z.string().uuid() }))
+  .input(
+    z.object({
+      salesOrderId: z.string().uuid(),
+      /** The person saw the overdue-invoice warning and chose to release anyway */
+      releaseDespiteOverdue: z.boolean().optional(),
+    }),
+  )
   .mutation(async ({ input, ctx }) => {
     const { salesOrderId } = input;
 
@@ -63,6 +73,37 @@ const adminReleaseToPick = wmsOperatorProcedure
       throw new TRPCError({
         code: 'BAD_REQUEST',
         message: `Order must be invoiced in Zoho before release. Current Zoho status: ${order.zohoStatus}`,
+      });
+    }
+
+    /*
+      Wine going out to a customer who is behind on paying. Not a block: a
+      prepaid or agreed order may be right to send. The screen shows the
+      warning and asks for "Release anyway", which comes back as
+      releaseDespiteOverdue. Checked here, before anything is written, so no
+      screen can skip it. A board that cannot be read never stops a release.
+    */
+    if (!input.releaseDespiteOverdue) {
+      const [board] = await tryCatch(getPaymentsBoard());
+      const warning = board
+        ? overdueForCustomer(board.groups, order.customerName, {
+            // sums owed are for the office; the warehouse sees that it is overdue
+            amounts: ctx.user.role === 'admin',
+          })
+        : null;
+
+      if (warning) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message: `${warning} Release ${order.salesOrderNumber} anyway?`,
+        });
+      }
+    } else {
+      logger.info('Released despite overdue invoices', {
+        salesOrderId,
+        salesOrderNumber: order.salesOrderNumber,
+        customer: order.customerName,
+        by: ctx.user.email,
       });
     }
 
