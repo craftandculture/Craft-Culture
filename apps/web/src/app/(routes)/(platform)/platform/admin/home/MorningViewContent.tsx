@@ -21,6 +21,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
 
+import FromYourAgentsCard from '@/app/_agentTeam/components/FromYourAgentsCard';
 import HomeTasksCard from '@/app/_teamTasks/components/HomeTasksCard';
 import Card from '@/app/_ui/components/Card/Card';
 import CardContent from '@/app/_ui/components/Card/CardContent';
@@ -464,6 +465,7 @@ const MorningViewContent = () => {
       <div className="grid gap-5 lg:grid-cols-5">
         {/* Left 3 cols: what is waiting, then any agent briefs from the last week */}
         <div className="min-w-0 space-y-5 lg:col-span-3">
+          <FromYourAgentsCard />
           <HomeAttentionCard overdueInvoices={data?.kpis?.overdueInvoices ?? 0} />
 
           {freshBriefs.length > 0 && (

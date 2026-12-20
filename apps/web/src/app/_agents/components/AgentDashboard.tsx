@@ -11,6 +11,7 @@ import {
   IconSparkles,
 } from '@tabler/icons-react';
 
+import AgentKeyPanel from '@/app/_agentTeam/components/AgentKeyPanel';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import Tabs from '@/app/_ui/components/Tabs/Tabs';
 import TabsContent from '@/app/_ui/components/Tabs/TabsContent';
@@ -33,6 +34,7 @@ import SupplierUpload from './SupplierUpload';
 const AgentDashboard = () => {
   return (
     <div className="container space-y-6 py-6">
+      <AgentKeyPanel />
       <Tabs defaultValue="scout">
         <TabsList>
           <TabsTrigger value="scout">
