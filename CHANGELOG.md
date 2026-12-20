@@ -1,3 +1,9 @@
+## [2.1.299](https://github.com/craftandculture/Craft-Culture/compare/v2.1.298...v2.1.299) (2026-12-20)
+
+### Bug Fixes
+
+* **wms:** wine that has left the warehouse can never be returned to stock ([d46b849](https://github.com/craftandculture/Craft-Culture/commit/d46b849636c434869398465e36a38e9c5844f880))
+
 ## [2.1.298](https://github.com/craftandculture/Craft-Culture/compare/v2.1.297...v2.1.298) (2026-12-20)
 
 ### Bug Fixes
