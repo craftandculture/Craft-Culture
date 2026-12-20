@@ -1,4 +1,4 @@
-import { desc, eq, inArray, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, notInArray, or } from 'drizzle-orm';
 import { z } from 'zod';
 
 import db from '@/database/client';
@@ -8,6 +8,7 @@ import {
   privateClientOrders,
   wmsDispatchBatches,
   wmsPickLists,
+  zohoInvoiceLineItems,
   zohoInvoices,
   zohoSalesOrders,
 } from '@/database/schema';
@@ -124,6 +125,7 @@ const adminGetOrderChain = adminProcedure
             status: zohoSalesOrders.status,
             customerName: zohoSalesOrders.customerName,
             invoiceNumber: zohoSalesOrders.invoiceNumber,
+            zohoSalesOrderId: zohoSalesOrders.zohoSalesOrderId,
             pickListId: zohoSalesOrders.pickListId,
             dispatchBatchId: zohoSalesOrders.dispatchBatchId,
             orderDate: zohoSalesOrders.orderDate,
@@ -134,17 +136,48 @@ const adminGetOrderChain = adminProcedure
       : [];
     const salesOrder = salesOrders[0];
 
-    const [invoice] = salesOrder?.invoiceNumber
+    const invoiceFields = {
+      number: zohoInvoices.invoiceNumber,
+      status: zohoInvoices.status,
+      date: zohoInvoices.invoiceDate,
+      balance: zohoInvoices.balance,
+    };
+    const [linkedInvoice] = salesOrder?.invoiceNumber
       ? await db
-          .select({
-            number: zohoInvoices.invoiceNumber,
-            status: zohoInvoices.status,
-            date: zohoInvoices.invoiceDate,
-            balance: zohoInvoices.balance,
-          })
+          .select(invoiceFields)
           .from(zohoInvoices)
           .where(eq(zohoInvoices.invoiceNumber, salesOrder.invoiceNumber))
       : [];
+    /*
+      The sales order row does not always carry its invoice number: SO-00340
+      was invoiced on INV-000614 and the chain still showed no invoice. The
+      invoice's own lines name the sales order they bill, and the invoice's
+      reference often does too, so those are asked next.
+    */
+    const [foundInvoice] =
+      !linkedInvoice && salesOrder
+        ? await db
+            .selectDistinct(invoiceFields)
+            .from(zohoInvoices)
+            .leftJoin(
+              zohoInvoiceLineItems,
+              eq(zohoInvoiceLineItems.zohoInvoiceId, zohoInvoices.zohoInvoiceId),
+            )
+            .where(
+              and(
+                notInArray(zohoInvoices.status, ['void', 'draft']),
+                or(
+                  salesOrder.zohoSalesOrderId
+                    ? eq(zohoInvoiceLineItems.zohoSalesorderId, salesOrder.zohoSalesOrderId)
+                    : undefined,
+                  eq(zohoInvoices.referenceNumber, salesOrder.number),
+                ),
+              ),
+            )
+            .orderBy(desc(zohoInvoices.invoiceDate))
+            .limit(1)
+        : [];
+    const invoice = linkedInvoice ?? foundInvoice;
 
     const pickOrderIds = [
       ...salesOrders.map((so) => so.id),
