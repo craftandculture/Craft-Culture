@@ -196,15 +196,41 @@ const WMSReceiveShipmentPage = () => {
     ...api.wms.admin.receiving.uploadPhoto.mutationOptions(),
   });
 
+  /*
+    Saving, one at a time. Each save carries the time of the last draft this
+    screen saw (draftBaseRef); a save from a screen behind another device is
+    refused, so two tablets no longer overwrite each other's progress. Saves
+    are queued so this screen never trips over its own save still in flight.
+  */
+  const draftBaseRef = useRef<string | null>(null);
+  const saveInFlightRef = useRef(false);
+  const saveQueuedRef = useRef(false);
+  const [draftConflict, setDraftConflict] = useState<string | null>(null);
+  const sendDraftRef = useRef<() => void>(() => undefined);
+
   // Save draft mutation
   const { mutate: saveDraftMutate } = useMutation({
     ...api.wms.admin.receiving.saveDraft.mutationOptions(),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      draftBaseRef.current = result.lastModifiedAt;
       setLastSaved(new Date());
-      setIsSaving(false);
     },
-    onError: () => {
-      setIsSaving(false);
+    onError: (error) => {
+      // A failed save used to clear the spinner and say nothing, so progress was lost unseen
+      if (error.data?.code === 'CONFLICT') {
+        setDraftConflict(error.message);
+      } else {
+        toast.error(`Not saved: ${error.message}`);
+      }
+    },
+    onSettled: () => {
+      saveInFlightRef.current = false;
+      if (saveQueuedRef.current) {
+        saveQueuedRef.current = false;
+        sendDraftRef.current();
+      } else {
+        setIsSaving(false);
+      }
     },
   });
 
@@ -215,6 +241,8 @@ const WMSReceiveShipmentPage = () => {
       setReceivedItems(new Map());
       setInitialized(false);
       setLastSaved(null);
+      // A fresh draft starts with nothing to compare against
+      draftBaseRef.current = null;
       setCurrentProductIndex(0);
       setProductPhase('verifying');
       void queryClient.invalidateQueries();
@@ -263,6 +291,12 @@ const WMSReceiveShipmentPage = () => {
     closure saved the map from before the change, so an added wine or a
     commit could be missing from the draft and come back wrong on reload.
   */
+  /*
+    The day and the shipment, e.g. 2026-12-20-SHP-2026-0080. It was the day
+    and "001", so every shipment received that day shared one lot.
+  */
+  const shipmentLot = () => `${generateLotNumber(1).slice(0, 10)}-${shipment?.shipmentNumber ?? '001'}`;
+
   const latestDraftRef = useRef({ receivedItems, notes, lotNumber });
   latestDraftRef.current = { receivedItems, notes, lotNumber };
 
@@ -294,7 +328,18 @@ const WMSReceiveShipmentPage = () => {
 
     setIsSaving(true);
 
-    saveTimeoutRef.current = setTimeout(() => {
+    saveTimeoutRef.current = setTimeout(() => sendDraftRef.current(), 1000);
+  }, [receivedItems]);
+
+  // Send the latest draft now, or after the save in flight
+  sendDraftRef.current = () => {
+    if (draftConflict) return;
+    if (saveInFlightRef.current) {
+      saveQueuedRef.current = true;
+      return;
+    }
+    saveInFlightRef.current = true;
+    {
       const { receivedItems: latestItems, notes: latestNotes, lotNumber: latestLot } =
         latestDraftRef.current;
       const items = Array.from(latestItems.values()).map((item) => ({
@@ -317,6 +362,7 @@ const WMSReceiveShipmentPage = () => {
         isChecked: item.isVerified,
         isCommitted: item.isCommitted,
         committedAt: item.committedAt,
+        isSkipped: item.isSkipped,
         locationAssignments: item.locationAssignments,
         lotNumber: latestLot || undefined,
         locationId: item.locationAssignments[0]?.locationId,
@@ -328,9 +374,10 @@ const WMSReceiveShipmentPage = () => {
         shipmentId,
         items,
         notes: latestNotes || undefined,
+        baseModifiedAt: draftBaseRef.current ?? undefined,
       });
-    }, 1000);
-  }, [receivedItems, shipmentId, saveDraftMutate]);
+    }
+  };
 
   // Get current item - defined early so it can be used in effects
   const getCurrentItem = useCallback((): ReceivedItem | undefined => {
@@ -389,7 +436,9 @@ const WMSReceiveShipmentPage = () => {
                 // the old expected) and it isn't committed, keep it in step with
                 // the edited expected so the line shows the correct count.
                 ...(item.receivedCases === item.expectedCases &&
-                !(item.isCommitted ?? false)
+                !(item.isCommitted ?? false) &&
+                // Once bays are labelled the count is what they hold
+                !item.locationAssignments?.length
                   ? { receivedCases: live.cases }
                   : {}),
               }
@@ -397,6 +446,7 @@ const WMSReceiveShipmentPage = () => {
           isVerified: item.isChecked,
           isCommitted: item.isCommitted ?? false,
           committedAt: item.committedAt,
+          isSkipped: item.isSkipped ?? false,
           locationAssignments: item.locationAssignments?.length
             ? item.locationAssignments
             : item.locationId
@@ -436,6 +486,7 @@ const WMSReceiveShipmentPage = () => {
       setNotes(savedDraft.notes || '');
       if (savedDraft.lastModifiedAt) {
         setLastSaved(new Date(savedDraft.lastModifiedAt));
+        draftBaseRef.current = new Date(savedDraft.lastModifiedAt).toISOString();
       }
       // Restore lot number from draft
       const savedLotNumber = savedDraft.items.find((i) => i.lotNumber)?.lotNumber;
@@ -567,6 +618,11 @@ const WMSReceiveShipmentPage = () => {
   const updateReceivedCases = (cases: number) => {
     const currentItem = getCurrentItem();
     if (!currentItem) return;
+    // Once bays are labelled, the count is what they hold: change the bays, not the number
+    if (currentItem.locationAssignments.length > 0) {
+      toast.error('Bays are already labelled for this wine. Remove a bay to change the count.');
+      return;
+    }
 
     const newCases = Math.max(0, cases);
     const newMap = new Map(receivedItems.set(currentItem.id, { ...currentItem, receivedCases: newCases }));
@@ -671,7 +727,7 @@ const WMSReceiveShipmentPage = () => {
       // Generate lot number on first print (shared across entire session)
       let currentLotNumber = lotNumber;
       if (!currentLotNumber) {
-        currentLotNumber = generateLotNumber(1);
+        currentLotNumber = shipmentLot();
         setLotNumber(currentLotNumber);
       }
 
@@ -709,6 +765,11 @@ const WMSReceiveShipmentPage = () => {
           shipmentId,
           productName: currentItem.productName,
           lwin18,
+          // So the server prints the code the receipt will book (receivingLwin18)
+          lwin: currentItem.lwin ?? null,
+          producer: currentItem.producer ?? null,
+          bottlesPerCase: currentItem.receivedBottlesPerCase,
+          bottleSizeMl: currentItem.receivedBottleSizeMl,
           packSize,
           vintage: currentItem.vintage ?? undefined,
           lotNumber: currentLotNumber,
@@ -865,7 +926,7 @@ const WMSReceiveShipmentPage = () => {
       // Lot number is normally set during first label print; fallback if not set
       let currentLotNumber = lotNumber;
       if (!currentLotNumber) {
-        currentLotNumber = generateLotNumber(1);
+        currentLotNumber = shipmentLot();
         setLotNumber(currentLotNumber);
       }
 
@@ -923,7 +984,7 @@ const WMSReceiveShipmentPage = () => {
     setPrintError(null);
 
     try {
-      const currentLotNumber = lotNumber || generateLotNumber(1);
+      const currentLotNumber = lotNumber || shipmentLot();
       const lwin18 = item.lwin || `${item.productName.replace(/\s+/g, '-').slice(0, 20)}`;
       const bottleSizeCl = Math.round(item.receivedBottleSizeMl / 10);
       const packSize = `${item.receivedBottlesPerCase}x${bottleSizeCl}cl`;
@@ -1221,6 +1282,18 @@ const WMSReceiveShipmentPage = () => {
 
   return (
     <div className="min-h-screen bg-fill-secondary pb-32 sm:bg-fill-primary sm:pb-32">
+      {draftConflict && (
+        <div className="sticky top-0 z-20 flex items-center justify-between gap-3 bg-amber-100 px-4 py-3 text-sm font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+          <span>{draftConflict}</span>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="shrink-0 rounded-lg bg-amber-900 px-3 py-2 text-sm font-semibold text-white"
+          >
+            Reload
+          </button>
+        </div>
+      )}
       {/* Header */}
       <div className="sticky top-0 z-10 bg-fill-primary p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3">

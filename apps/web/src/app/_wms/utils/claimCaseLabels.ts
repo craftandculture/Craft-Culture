@@ -52,6 +52,12 @@ const claimCaseLabels = async (
         like(wmsCaseLabels.barcode, `${barcodePrefix}%`),
         eq(wmsCaseLabels.shipmentId, shipmentId),
         eq(wmsCaseLabels.isActive, true),
+        /*
+          The labels printed for THIS bay. Claimed by wine and shipment alone,
+          a line confirmed for bay X took the labels stuck on another line's
+          cases in bay Y, or labels voided when a wrong bay was removed.
+        */
+        sql`(${wmsCaseLabels.currentLocationId} = ${locationId} OR ${wmsCaseLabels.currentLocationId} IS NULL)`,
         sql`NOT EXISTS (
           SELECT 1 FROM wms_stock_movements m
            WHERE m.movement_type = 'receive'

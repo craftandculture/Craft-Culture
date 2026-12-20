@@ -8,6 +8,7 @@ import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 import resolveLabelOwner from '../data/resolveLabelOwner';
 import generateCaseLabelBarcode from '../utils/generateCaseLabelBarcode';
 import generateLabelZpl, { type LabelData } from '../utils/generateLabelZpl';
+import receivingLwin18 from '../utils/receivingLwin18';
 
 /**
  * Create case labels for a product during receiving
@@ -32,6 +33,15 @@ const adminCreateCaseLabels = wmsOperatorProcedure
       shipmentId: z.string().uuid(),
       productName: z.string().min(1),
       lwin18: z.string().min(1),
+      /*
+        The line's own LWIN (or none) and its pack: when sent, the code is
+        worked out the way receiving books it (receivingLwin18), so the
+        printed barcodes are the ones the receipt claims.
+      */
+      lwin: z.string().nullable().optional(),
+      producer: z.string().nullable().optional(),
+      bottlesPerCase: z.number().int().positive().optional(),
+      bottleSizeMl: z.number().int().positive().optional(),
       packSize: z.string().optional(),
       vintage: z.number().optional(),
       lotNumber: z.string().optional(),
@@ -41,7 +51,18 @@ const adminCreateCaseLabels = wmsOperatorProcedure
     }),
   )
   .mutation(async ({ input }) => {
-    const { shipmentId, productName, lwin18, packSize, vintage, lotNumber, locationId, owner, quantity } = input;
+    const { shipmentId, productName, packSize, vintage, lotNumber, locationId, owner, quantity } = input;
+    const lwin18 =
+      input.bottlesPerCase && input.bottleSizeMl
+        ? receivingLwin18({
+            lwin: input.lwin,
+            productName,
+            producer: input.producer,
+            vintage,
+            bottlesPerCase: input.bottlesPerCase,
+            bottleSizeMl: input.bottleSizeMl,
+          })
+        : input.lwin18;
 
     // The label never carries a private client's name, whatever the screen sent
     const ownerText = await resolveLabelOwner({ name: owner });

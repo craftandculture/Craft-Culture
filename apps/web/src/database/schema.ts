@@ -6177,6 +6177,20 @@ interface WmsReceivingDraftItem {
   packChanged: boolean;
   isAddedItem: boolean;
   isChecked: boolean;
+  /** Booked into stock already (incremental receiving) */
+  isCommitted?: boolean;
+  committedAt?: string;
+  /** Not found on the dock; kept so a reload does not bring the line back */
+  isSkipped?: boolean;
+  /** The bays this line's cases were labelled for */
+  locationAssignments?: {
+    locationId: string;
+    locationCode: string;
+    cases: number;
+    labelsPrinted: boolean;
+    isPalletized?: boolean;
+  }[];
+  lotNumber?: string;
   locationId?: string;
   expiryDate?: string;
   notes?: string;

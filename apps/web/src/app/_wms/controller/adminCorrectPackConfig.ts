@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import db from '@/database/client';
@@ -192,8 +192,29 @@ const adminCorrectPackConfig = wmsOperatorProcedure
     const movementNumber = await generateMovementNumber();
 
     const result = await db.transaction(async (tx) => {
-      // Merge into an existing line for the corrected SKU at this location,
-      // rather than leaving two rows for the same physical shelf position.
+      /*
+        Locked, and checked again: the row was read before the transaction,
+        and the writes below used to set absolute figures from that read, so a
+        pick made in between came back onto the shelf.
+      */
+      const [locked] = await tx
+        .select({ quantityCases: wmsStock.quantityCases, availableCases: wmsStock.availableCases })
+        .from(wmsStock)
+        .where(eq(wmsStock.id, stockId))
+        .for('update');
+      if (
+        !locked ||
+        locked.quantityCases !== stock.quantityCases ||
+        (splitting && cases > locked.availableCases)
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'This stock changed while the correction was being made. Refresh and try again.',
+        });
+      }
+
+      // Merge into this shipment's row for the corrected SKU at this location
+      // (one row per wine, bay, shipment and owner), never another shipment's.
       const [existing] = await tx
         .select()
         .from(wmsStock)
@@ -202,11 +223,12 @@ const adminCorrectPackConfig = wmsOperatorProcedure
             eq(wmsStock.locationId, stock.locationId),
             eq(wmsStock.lwin18, newLwin18),
             eq(wmsStock.ownerId, stock.ownerId),
-            stock.lotNumber === null
-              ? isNull(wmsStock.lotNumber)
-              : eq(wmsStock.lotNumber, stock.lotNumber),
+            stock.shipmentId === null
+              ? isNull(wmsStock.shipmentId)
+              : eq(wmsStock.shipmentId, stock.shipmentId),
           ),
-        );
+        )
+        .for('update');
 
       /*
         Never merge a held row into a for-sale one, or the reverse: the kept
@@ -232,8 +254,8 @@ const adminCorrectPackConfig = wmsOperatorProcedure
         await tx
           .update(wmsStock)
           .set({
-            quantityCases: stock.quantityCases - cases,
-            availableCases: stock.availableCases - cases,
+            quantityCases: sql`${wmsStock.quantityCases} - ${cases}`,
+            availableCases: sql`${wmsStock.availableCases} - ${cases}`,
             updatedAt: new Date(),
           })
           .where(eq(wmsStock.id, stockId));
@@ -242,8 +264,8 @@ const adminCorrectPackConfig = wmsOperatorProcedure
           await tx
             .update(wmsStock)
             .set({
-              quantityCases: existing.quantityCases + cases,
-              availableCases: existing.availableCases + cases,
+              quantityCases: sql`${wmsStock.quantityCases} + ${cases}`,
+              availableCases: sql`${wmsStock.availableCases} + ${cases}`,
               updatedAt: new Date(),
             })
             .where(eq(wmsStock.id, existing.id));
@@ -275,10 +297,11 @@ const adminCorrectPackConfig = wmsOperatorProcedure
         await tx
           .update(wmsStock)
           .set({
-            quantityCases: existing.quantityCases + cases,
-            availableCases: existing.availableCases + stock.availableCases,
-            reservedCases:
-              (existing.reservedCases ?? 0) + (stock.reservedCases ?? 0),
+            quantityCases: sql`${wmsStock.quantityCases} + ${stock.quantityCases}`,
+            availableCases: sql`${wmsStock.availableCases} + ${stock.availableCases}`,
+            reservedCases: sql`COALESCE(${wmsStock.reservedCases}, 0) + ${stock.reservedCases ?? 0}`,
+            // A cracked case's open bottles go with the cases
+            openBottles: sql`COALESCE(${wmsStock.openBottles}, 0) + ${stock.openBottles ?? 0}`,
             updatedAt: new Date(),
           })
           .where(eq(wmsStock.id, existing.id));
@@ -287,7 +310,16 @@ const adminCorrectPackConfig = wmsOperatorProcedure
           .update(wmsStockReservations)
           .set({ stockId: existing.id })
           .where(eq(wmsStockReservations.stockId, stockId));
-        await tx.delete(wmsStock).where(eq(wmsStock.id, stockId));
+        /*
+          Emptied, not deleted. Pick lines, repacks, counts, cellar releases,
+          sale offers, movements and payouts all point at stock rows; deleting
+          this one failed on their foreign keys or left them pointing at
+          nothing. An empty row harms nothing.
+        */
+        await tx
+          .update(wmsStock)
+          .set({ quantityCases: 0, availableCases: 0, reservedCases: 0, openBottles: 0, updatedAt: new Date() })
+          .where(eq(wmsStock.id, stockId));
         targetStockId = existing.id;
       } else {
         await tx

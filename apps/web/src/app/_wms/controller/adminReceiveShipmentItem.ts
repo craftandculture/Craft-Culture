@@ -4,7 +4,6 @@ import { after } from 'next/server';
 
 import landShipmentItems from '@/app/_buying/data/landShipmentItems';
 import notifyPartnerOfShipment from '@/app/_logistics/data/notifyPartnerOfShipment';
-import normalizeLwin18 from '@/app/_lwin/utils/normalizeLwin18';
 import advanceShipmentIntakes from '@/app/_onboarding/data/advanceShipmentIntakes';
 import announceShipment from '@/app/_wms/data/announceShipment';
 import db from '@/database/client';
@@ -22,10 +21,10 @@ import logger from '@/utils/logger';
 
 import receiveSingleItemSchema from '../schemas/receiveSingleItemSchema';
 import claimCaseLabels from '../utils/claimCaseLabels';
-import generateLwin18 from '../utils/generateLwin18';
 import generateMovementNumber from '../utils/generateMovementNumber';
 import getCategoryFromHsCode from '../utils/getCategoryFromHsCode';
 import notifyOwnerOfArrival from '../utils/notifyOwnerOfArrival';
+import receivingLwin18 from '../utils/receivingLwin18';
 import resyncWaitingPickLists from '../utils/resyncWaitingPickLists';
 
 /**
@@ -144,18 +143,15 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
     // Determine LWIN-18 — normalize to the canonical dashed form so a raw
     // 18-digit supplier LWIN (e.g. Cult Wines) matches the existing dashed
     // stock record instead of creating a duplicate.
-    let lwin18: string;
-    if (receivedItem.lwin) {
-      lwin18 = normalizeLwin18(receivedItem.lwin) ?? receivedItem.lwin;
-    } else {
-      lwin18 = generateLwin18({
-        productName,
-        producer: producer ?? undefined,
-        vintage: vintage ?? undefined,
-        bottlesPerCase: actualBottlesPerCase,
-        bottleSizeMl: actualBottleSizeMl,
-      });
-    }
+    // The same code the label screen printed (receivingLwin18)
+    const lwin18 = receivingLwin18({
+      lwin: receivedItem.lwin,
+      productName,
+      producer,
+      vintage,
+      bottlesPerCase: actualBottlesPerCase,
+      bottleSizeMl: actualBottleSizeMl,
+    });
 
     // Build notes for the stock record
     let stockNotes = receivedItem.notes ?? '';
@@ -167,6 +163,18 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
 
     // 5. Precompute split info for movement notes
     const totalReceivedCases = receivedItem.locationAssignments.reduce((sum, a) => sum + a.cases, 0);
+
+    /*
+      What is booked is what the bays hold, and that must be the count the
+      operator confirmed. A count edited after the bays were labelled showed
+      "All 8 cases assigned" while 10 were booked from the bays.
+    */
+    if (totalReceivedCases !== receivedItem.receivedCases) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: `The bays hold ${totalReceivedCases} case(s) but the count is ${receivedItem.receivedCases}. Fix the bays or the count, then confirm.`,
+      });
+    }
     const isSplit = receivedItem.locationAssignments.length > 1;
 
     // 6. Process each location assignment (same product, split across locations)
@@ -417,68 +425,74 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
       await advanceShipmentIntakes(shipmentId);
     }
 
-    // 8. Sync product to Zoho (non-blocking)
-    try {
-      await findOrCreateWineItem({
-        lwin18,
-        productName,
-        producer: producer ?? undefined,
-        vintage: vintage ?? undefined,
-        hsCode,
-        countryOfOrigin,
-        bottlesPerCase: actualBottlesPerCase,
-        bottleSizeMl: actualBottleSizeMl,
-      });
-    } catch (zohoError) {
-      logger.error('[ReceiveShipmentItem] Failed to sync item to Zoho:', {
-        lwin18,
-        productName,
-        error: zohoError instanceof Error ? zohoError.message : zohoError,
-      });
-    }
-
     /*
-      Tell the owner their wine has landed.
-
-      Arrival is the moment an owner most wants to hear from us and the one
-      they hear nothing about — the cellar just gains a line the next time
-      they happen to look. Deliberately after the stock is written and
-      deliberately unable to fail the receipt.
+      Everything below runs after the reply. Each Confirm used to wait for the
+      Zoho item sync, the owner's and partner's emails, Slack and the purchase
+      holds: seconds per line on the scanner, which invited a second tap. None
+      of it changes what was booked, and each step is logged if it fails. In
+      this order: purchase holds before the orders waiting on the wine, so a
+      bought-for allocation is served first.
     */
-    await notifyOwnerOfArrival({
-      ownerId: receivedOwnerId,
-      productName,
-      cases: casesReceived,
-      bottles: casesReceived * actualBottlesPerCase,
-      shipmentNumber: shipment.shipmentNumber,
-      stockId: createdStock[0]?.stockId ?? null,
-      lwin18,
-    });
+    const stockId = createdStock[0]?.stockId ?? null;
+    const afterReceipt = async () => {
+      const step = async (name: string, run: () => Promise<unknown>) => {
+        try {
+          await run();
+        } catch (error) {
+          logger.error(`[ReceiveShipmentItem] ${name} failed after receipt`, {
+            lwin18,
+            productName,
+            error: error instanceof Error ? error.message : error,
+          });
+        }
+      };
 
-    // The first case scanned means the shipment is here, whatever its status says
-    await notifyPartnerOfShipment(shipmentId, 'landed');
-    await announceShipment(shipmentId, 'landed');
-    // Bought wine does what its purchase said: reserve, hold, or raise the order
-    /*
-      Reservation failures are logged and posted to the warehouse by
-      landShipmentItems; this response keeps the shape the local server
-      mirrors, so they are not returned here.
-    */
-    /*
-      Orders released before this wine landed have lines waiting on it with no
-      bay and no hold. Point them at it and hold it now, after the reply so the
-      scanner is not kept waiting (see resyncWaitingPickLists).
-    */
-    after(() => resyncWaitingPickLists(lwin18));
-
-    // Not for a wine added on the dock: the line it is filed under is another wine's purchase
-    if (!receivedItem.isAddedItem) {
-      await landShipmentItems(
-        shipmentId,
-        [{ shipmentItemId: receivedItem.shipmentItemId, cases: casesReceived, bottlesPerCase: actualBottlesPerCase }],
-        ctx.user,
+      await step('Zoho item sync', () =>
+        findOrCreateWineItem({
+          lwin18,
+          productName,
+          producer: producer ?? undefined,
+          vintage: vintage ?? undefined,
+          hsCode,
+          countryOfOrigin,
+          bottlesPerCase: actualBottlesPerCase,
+          bottleSizeMl: actualBottleSizeMl,
+        }),
       );
-    }
+
+      // Tell the owner their wine has landed: the moment an owner most wants to hear from us
+      await step('Owner arrival notice', () =>
+        notifyOwnerOfArrival({
+          ownerId: receivedOwnerId,
+          productName,
+          cases: casesReceived,
+          bottles: casesReceived * actualBottlesPerCase,
+          shipmentNumber: shipment.shipmentNumber,
+          stockId,
+          lwin18,
+        }),
+      );
+
+      // The first case scanned means the shipment is here, whatever its status says
+      await step('Partner landed notice', () => notifyPartnerOfShipment(shipmentId, 'landed'));
+      await step('Slack announcement', () => announceShipment(shipmentId, 'landed'));
+
+      // Bought wine does what its purchase said: reserve, hold, or raise the order.
+      // Not for a wine added on the dock: the line it is filed under is another wine's purchase.
+      if (!receivedItem.isAddedItem) {
+        await step('Purchase landing', () =>
+          landShipmentItems(
+            shipmentId,
+            [{ shipmentItemId: receivedItem.shipmentItemId, cases: casesReceived, bottlesPerCase: actualBottlesPerCase }],
+            ctx.user,
+          ),
+        );
+      }
+
+      // Orders released before this wine landed: point their waiting lines at it and hold it
+      await step('Waiting pick lists', () => resyncWaitingPickLists(lwin18));
+    };
+    after(afterReceipt);
 
     return {
       success: true,

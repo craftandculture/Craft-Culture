@@ -236,6 +236,8 @@ const WMSPickListDetailPage = () => {
       invalidatePickQueries();
       router.push('/platform/admin/wms/pick');
     },
+    // A refused completion used to just stop spinning: say why
+    onError: (error) => toast.error(error.message),
   });
 
   // Delete pick list mutation
@@ -1130,6 +1132,17 @@ const WMSPickListDetailPage = () => {
                 </div>
               </div>
 
+              {/*
+                The line's note, where the picker is looking. Held, unresolved,
+                verify-the-wine and owner's-parcel notes were written to the
+                line but never shown: the picker saw only Bay "—".
+              */}
+              {currentItem.notes && !currentItem.notes.startsWith('Split:') && (
+                <div className="border-t border-border-muted bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">
+                  {currentItem.notes}
+                </div>
+              )}
+
               {/* Start picking — embedded in card */}
               <div className="p-3">
                 <Button
@@ -1585,13 +1598,14 @@ const WMSPickListDetailPage = () => {
                         </span>
                       )}
                     </div>
-                    {!item.isPicked && item.notes?.startsWith('Remainder of a short pick') && (
+                    {/* Every note the office or the system left on the line: held, unresolved, verify, owner's parcel */}
+                    {!item.isPicked && item.notes && (
                       <Typography variant="bodyXs" colorRole="muted" className="text-xs">
                         {item.notes}
                       </Typography>
                     )}
                   </div>
-                  {!item.isPicked && item.notes?.startsWith('Remainder of a short pick') && (
+                  {!item.isPicked && !(item.pickedQuantity ?? 0) && (
                     <button
                       type="button"
                       disabled={shipShortMutation.isPending}

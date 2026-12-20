@@ -99,6 +99,8 @@ const WMSDispatchBatchDetailPage = () => {
       setShowAddOrders(false);
       setSelectedOrderIds([]);
     },
+    // A refused change (wrong distributor, already dispatched…) used to fail silently
+    onError: (error) => toast.error(error.message),
   });
 
   // Add Zoho orders mutation
@@ -111,6 +113,8 @@ const WMSDispatchBatchDetailPage = () => {
       setShowAddOrders(false);
       setSelectedOrderIds([]);
     },
+    // A refused change (wrong distributor, already dispatched…) used to fail silently
+    onError: (error) => toast.error(error.message),
   });
 
   // Update status mutation
@@ -121,6 +125,8 @@ const WMSDispatchBatchDetailPage = () => {
         queryKey: api.wms.admin.dispatch.getOne.queryKey({ batchId }),
       });
     },
+    // A refused change (wrong distributor, already dispatched…) used to fail silently
+    onError: (error) => toast.error(error.message),
   });
 
   // Remove order mutation
@@ -131,6 +137,8 @@ const WMSDispatchBatchDetailPage = () => {
         queryKey: api.wms.admin.dispatch.getOne.queryKey({ batchId }),
       });
     },
+    // A refused change (wrong distributor, already dispatched…) used to fail silently
+    onError: (error) => toast.error(error.message),
   });
 
   // Generate delivery note mutation
@@ -141,6 +149,8 @@ const WMSDispatchBatchDetailPage = () => {
         queryKey: api.wms.admin.dispatch.getOne.queryKey({ batchId }),
       });
     },
+    // A refused change (wrong distributor, already dispatched…) used to fail silently
+    onError: (error) => toast.error(error.message),
   });
 
   const handleAddOrders = () => {

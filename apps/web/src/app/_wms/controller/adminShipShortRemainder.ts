@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { and, eq, like, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import db from '@/database/client';
@@ -7,15 +7,17 @@ import { wmsPickListItems, wmsPickLists } from '@/database/schema';
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
 /**
- * Let the order go short when the rest of a short pick is not in the building
+ * Let the order go short when a line's wine is not in the building
  *
- * A short pick leaves its remainder on the list, and a list cannot be completed
- * with a line unpicked. When the wine genuinely is not there, the picker needs a
- * way out that leaves a record: the remainder line is removed and the list's
- * notes say what was not shipped, so the office can correct the invoice.
+ * A list cannot be completed with a line unpicked. When the wine genuinely is
+ * not there, the picker needs a way out that leaves a record: the line is
+ * removed and the list's notes say what was not shipped, so the office can
+ * correct the invoice.
  *
- * Only remainder lines can be dropped. An ordinary line still has to be picked,
- * or the list re-synced from the order.
+ * Any line nothing has been picked from (review, 20 Dec 2026: a line with no
+ * stock, or held for its owner, had no way out but Re-sync, which rebuilt it
+ * the same, or Delete). A line part-picked keeps its record: the picked part
+ * is on it.
  */
 const adminShipShortRemainder = wmsOperatorProcedure
   .input(z.object({ pickListItemId: z.string().uuid() }))
@@ -27,7 +29,7 @@ const adminShipShortRemainder = wmsOperatorProcedure
           and(
             eq(wmsPickListItems.id, input.pickListItemId),
             sql`${wmsPickListItems.isPicked} IS NOT TRUE`,
-            like(wmsPickListItems.notes, 'Remainder of a short pick%'),
+            sql`COALESCE(${wmsPickListItems.pickedQuantity}, 0) = 0`,
           ),
         )
         .returning();
@@ -35,7 +37,7 @@ const adminShipShortRemainder = wmsOperatorProcedure
       if (!line) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'Only the unpicked remainder of a short pick can be shipped short.',
+          message: 'Only a line nothing has been picked from can be shipped short.',
         });
       }
 
