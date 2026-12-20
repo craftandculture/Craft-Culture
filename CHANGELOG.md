@@ -1,3 +1,181 @@
+## [2.1.310](https://github.com/craftandculture/Craft-Culture/compare/v2.1.309...v2.1.310) (2026-12-20)
+
+### Tests
+
+* bring two stale tests up to date so CI goes green again ([b1c836e](https://github.com/craftandculture/Craft-Culture/commit/b1c836e393fc6b9973663bab7b1c9b2f4d016c56))
+
+## [2.1.309](https://github.com/craftandculture/Craft-Culture/compare/v2.1.308...v2.1.309) (2026-12-20)
+
+### Bug Fixes
+
+* order tracker finds the invoice even when the sales order does not name it ([d8babb2](https://github.com/craftandculture/Craft-Culture/commit/d8babb21ce52e4eab3e3ff65733ceeaac1df5481))
+* section links land below the top menu ([4fb3400](https://github.com/craftandculture/Craft-Culture/commit/4fb3400fbf5c24c24c75704f2071e239e38939c9))
+
+## [2.1.308](https://github.com/craftandculture/Craft-Culture/compare/v2.1.307...v2.1.308) (2026-12-20)
+
+### Features
+
+* private order page folds its long sections away ([29395ca](https://github.com/craftandculture/Craft-Culture/commit/29395ca2d4dac68aa8bc2b7b9d8af4e62e31e3f1))
+
+## [2.1.307](https://github.com/craftandculture/Craft-Culture/compare/v2.1.306...v2.1.307) (2026-12-20)
+
+### Bug Fixes
+
+* revoked agent keys no longer clutter the Agent key box ([251df84](https://github.com/craftandculture/Craft-Culture/commit/251df8468c109f9ade7d25e2524bd69ea37baa84))
+
+## [2.1.306](https://github.com/craftandculture/Craft-Culture/compare/v2.1.305...v2.1.306) (2026-12-20)
+
+### Features
+
+* Home shows "From your agents", and the agent team gets its own key ([9907e8e](https://github.com/craftandculture/Craft-Culture/commit/9907e8e993facf978e3203afd58b80134046b0f0))
+
+## [2.1.305](https://github.com/craftandculture/Craft-Culture/compare/v2.1.304...v2.1.305) (2026-12-20)
+
+### Features
+
+* **finance:** Margins & Ageing report ([ebf4417](https://github.com/craftandculture/Craft-Culture/commit/ebf4417c03f5675e86812b737d28fe494e4092dc))
+* **orders:** warn before releasing to a customer with overdue invoices ([fe481df](https://github.com/craftandculture/Craft-Culture/commit/fe481df516f3f7fae38ce0fbf47551b336312d29))
+* **quotes:** a sales pipeline on the quotes list ([2b76d03](https://github.com/craftandculture/Craft-Culture/commit/2b76d03202b9697488e6c0e629428ebb816caebc))
+* **quotes:** clients accept a quote on its page; staff turn it into a Zoho draft ([0951cb1](https://github.com/craftandculture/Craft-Culture/commit/0951cb1ef15330f405d542c9060446526402ae93))
+* **quotes:** landed cost, margin and today's In Bond beside every quote line ([c53d352](https://github.com/craftandculture/Craft-Culture/commit/c53d352923ef5988d05836d6d76b0786559b32d0))
+* **tasks:** daily jobs to follow up quotes, leads and overdue invoices ([d5b6369](https://github.com/craftandculture/Craft-Culture/commit/d5b636941c49c81c5ed9369777b2ad57c2ecb66d))
+
+### Bug Fixes
+
+* **logistics:** a corrected supplier price is converted to USD only at its own currency's rate ([4ff920e](https://github.com/craftandculture/Craft-Culture/commit/4ff920e27299e9ce7dcf90009d3342d2080df737))
+* **pricing-manager:** PC prices typed for an owner publish, and the screen explains its rates ([3410913](https://github.com/craftandculture/Craft-Culture/commit/3410913e8816b41f1830b9d61e4055c20f2cd5d3))
+* **pricing:** Apply Margin saves a PC margin, so PC prices follow the cost ([99487bd](https://github.com/craftandculture/Craft-Culture/commit/99487bde57e2ae19169884d96204250af4e4cbf3))
+* **pricing:** the price list, Pricing Manager and Stock Explorer now price from one model ([4adc9f4](https://github.com/craftandculture/Craft-Culture/commit/4adc9f499b00024796157eaebf68697b2e36dce7))
+* **quotes:** case prices are the bottle price to the cent times the pack ([9a5769c](https://github.com/craftandculture/Craft-Culture/commit/9a5769c692c910e405e0a214aa2c63f110727ba6))
+* **quotes:** case quotes count cases, totals price the unit ordered, no $0 or open-ended offers ([34cb382](https://github.com/craftandculture/Craft-Culture/commit/34cb382eb5dfd230d1ab23b29c7b7a0b5faa4a7f))
+* **quotes:** publishing and marking lost merge their fields, so a client view at the same moment is kept ([2d292c4](https://github.com/craftandculture/Craft-Culture/commit/2d292c4ad7a9d85370497569c3b63915339001e8))
+
+### Documentation
+
+* **pricing:** record the one price model, the listed rule and the owner rules ([2aed7df](https://github.com/craftandculture/Craft-Culture/commit/2aed7df57da5597767a8e08f18cef04e44ad458f))
+
+## [2.1.304](https://github.com/craftandculture/Craft-Culture/compare/v2.1.303...v2.1.304) (2026-12-20)
+
+### Features
+
+* **order-check:** free stock in bottles, above-list prices, and checks on every synced order ([316e369](https://github.com/craftandculture/Craft-Culture/commit/316e369c9b2cec81f7b0db4c14e48856fa6e5165))
+
+### Bug Fixes
+
+* **cellar:** a release order keeps the rates and the total the member accepted ([99d4c82](https://github.com/craftandculture/Craft-Culture/commit/99d4c82895cbcd8377809521627f20a8e9e6c9e0))
+* **consignment:** agreed commission in the list floor; partners owed at the agreed price ([59b83dc](https://github.com/craftandculture/Craft-Culture/commit/59b83dc7d317954fcc75a5e4ac8fb87539b227ba))
+* **order-check:** no above-list warning on a Zoho order raised from a PCO ([27a575c](https://github.com/craftandculture/Craft-Culture/commit/27a575c0a72d7cbf9ebe05bf6256f6f04252ac48))
+* **orders:** sales order, PCO subtotal and distributor view bill the same rate per line ([34354c5](https://github.com/craftandculture/Craft-Culture/commit/34354c55f669015ff3110d47b4dbfac228664af7))
+
+## [2.1.303](https://github.com/craftandculture/Craft-Culture/compare/v2.1.302...v2.1.303) (2026-12-20)
+
+### Bug Fixes
+
+* **catalogue:** the price lists no longer carry owners' names or the other list's price ([601f73b](https://github.com/craftandculture/Craft-Culture/commit/601f73b395294ede1ed636ee1687b1f217426a06))
+
+## [2.1.302](https://github.com/craftandculture/Craft-Culture/compare/v2.1.301...v2.1.302) (2026-12-20)
+
+### Bug Fixes
+
+* **wms:** batch 3 of the warehouse review — what slows and confuses the floor ([a037127](https://github.com/craftandculture/Craft-Culture/commit/a037127b6417b159f0401f1afe829465b957e63b))
+
+## [2.1.301](https://github.com/craftandculture/Craft-Culture/compare/v2.1.300...v2.1.301) (2026-12-20)
+
+### Bug Fixes
+
+* **wms:** batch 2 of the warehouse review — the rest of the system follows the warehouse ([9bc5aa2](https://github.com/craftandculture/Craft-Culture/commit/9bc5aa254aa5b788b214a187124082d0be45846c))
+
+## [2.1.300](https://github.com/craftandculture/Craft-Culture/compare/v2.1.299...v2.1.300) (2026-12-20)
+
+### Bug Fixes
+
+* **wms:** batch 1 of the warehouse review — stock and money safety ([4f75a6c](https://github.com/craftandculture/Craft-Culture/commit/4f75a6cd396b3d65308513a1ab4f6e9770bf7a40))
+
+## [2.1.299](https://github.com/craftandculture/Craft-Culture/compare/v2.1.298...v2.1.299) (2026-12-20)
+
+### Bug Fixes
+
+* **wms:** wine that has left the warehouse can never be returned to stock ([d46b849](https://github.com/craftandculture/Craft-Culture/commit/d46b849636c434869398465e36a38e9c5844f880))
+
+## [2.1.298](https://github.com/craftandculture/Craft-Culture/compare/v2.1.297...v2.1.298) (2026-12-20)
+
+### Bug Fixes
+
+* **wms:** a photo finishing upload no longer wipes the bay just scanned ([afce744](https://github.com/craftandculture/Craft-Culture/commit/afce744a5b0e26811a01bdbc0eacbb25cba323bf))
+
+## [2.1.297](https://github.com/craftandculture/Craft-Culture/compare/v2.1.296...v2.1.297) (2026-12-20)
+
+### Features
+
+* send Kevin a copy of the summary a partner was sent ([9361d25](https://github.com/craftandculture/Craft-Culture/commit/9361d254e020694d4ce9873ab11826b997219e7e))
+
+## [2.1.296](https://github.com/craftandculture/Craft-Culture/compare/v2.1.295...v2.1.296) (2026-12-19)
+
+### Bug Fixes
+
+* send a partner the summary that went to the shadow inbox ([d980d4b](https://github.com/craftandculture/Craft-Culture/commit/d980d4b0a91ddfafe0c0116af50df9418fd9bc5e))
+
+## [2.1.295](https://github.com/craftandculture/Craft-Culture/compare/v2.1.294...v2.1.295) (2026-12-19)
+
+### Bug Fixes
+
+* orders, buying and agents never treat a client's held wine as sellable ([5afd142](https://github.com/craftandculture/Craft-Culture/commit/5afd142336ba4474e18d8b358062039f7981effa))
+
+## [2.1.294](https://github.com/craftandculture/Craft-Culture/compare/v2.1.293...v2.1.294) (2026-12-19)
+
+### Bug Fixes
+
+* **wms:** close every warehouse path that could sell or move a client's held wine ([720e544](https://github.com/craftandculture/Craft-Culture/commit/720e544161cba46f9e0217a5329c4dc2f0d6f69a))
+
+## [2.1.293](https://github.com/craftandculture/Craft-Culture/compare/v2.1.292...v2.1.293) (2026-12-19)
+
+### Bug Fixes
+
+* **wms:** order screens never suggest a bay of a client's held wine ([12b4534](https://github.com/craftandculture/Craft-Culture/commit/12b4534258b6bece80c1e13f2e97150f3e9ff624))
+
+## [2.1.292](https://github.com/craftandculture/Craft-Culture/compare/v2.1.291...v2.1.292) (2026-12-19)
+
+### Bug Fixes
+
+* **wms:** receiving never leaves a product on a blank screen ([c00c6ea](https://github.com/craftandculture/Craft-Culture/commit/c00c6ea39db90104efba9dd60ed07eb7c1c1c1f9))
+
+## [2.1.291](https://github.com/craftandculture/Craft-Culture/compare/v2.1.290...v2.1.291) (2026-12-19)
+
+### Bug Fixes
+
+* **wms:** cracking a case no longer fails when loose bottles already sit in the bay ([614194a](https://github.com/craftandculture/Craft-Culture/commit/614194a63a4450c0eed2f465cd88282ab536d715))
+
+## [2.1.290](https://github.com/craftandculture/Craft-Culture/compare/v2.1.289...v2.1.290) (2026-12-19)
+
+### Bug Fixes
+
+* **wms:** a pick error no longer follows you to the next line ([66341cd](https://github.com/craftandculture/Craft-Culture/commit/66341cdd9295edb211867ad2e162f0b7c5ce4654))
+
+## [2.1.289](https://github.com/craftandculture/Craft-Culture/compare/v2.1.288...v2.1.289) (2026-12-19)
+
+### Features
+
+* **wms:** tap a line in All Items to pick it next ([c79bc07](https://github.com/craftandculture/Craft-Culture/commit/c79bc0744e00670299ed0ac2abc5db86696c3dfc))
+
+## [2.1.288](https://github.com/craftandculture/Craft-Culture/compare/v2.1.287...v2.1.288) (2026-12-19)
+
+### Bug Fixes
+
+* a verified case scan no longer shows a "relabel it" note ([aa850a3](https://github.com/craftandculture/Craft-Culture/commit/aa850a36d06a8bb4f6bf8363faf7ed9b3b6a30a7))
+* case scan stops saying "relabel it" for a correctly labelled opened case ([1d65369](https://github.com/craftandculture/Craft-Culture/commit/1d6536999ebe5ce0db1a61406f8adaed25a84008))
+
+## [2.1.287](https://github.com/craftandculture/Craft-Culture/compare/v2.1.286...v2.1.287) (2026-12-19)
+
+### Bug Fixes
+
+* pick screen uses the opened case on the shelf instead of asking to break a new one ([093616e](https://github.com/craftandculture/Craft-Culture/commit/093616e11cdd5f0066946c5c8380125a5457dcec))
+
+## [2.1.286](https://github.com/craftandculture/Craft-Culture/compare/v2.1.285...v2.1.286) (2026-12-19)
+
+### Features
+
+* PCO labels print automatically when the last line is picked ([254b182](https://github.com/craftandculture/Craft-Culture/commit/254b182d08ebb2c131c9d928feab6f709e70b7d3))
+
 ## [2.1.285](https://github.com/craftandculture/Craft-Culture/compare/v2.1.284...v2.1.285) (2026-12-18)
 
 ### Features

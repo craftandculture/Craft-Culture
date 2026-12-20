@@ -122,7 +122,7 @@ const runStorytellerGeneration = async () => {
         bottleSize: wmsStock.bottleSize,
       })
       .from(wmsStock)
-      .where(sql`${wmsStock.availableCases} > 0`)
+      .where(sql`${wmsStock.availableCases} > 0 AND ${wmsStock.notForSale} = false`)
       .orderBy(desc(wmsStock.availableCases))
       .limit(30);
 

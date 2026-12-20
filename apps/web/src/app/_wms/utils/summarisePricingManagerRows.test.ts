@@ -37,9 +37,10 @@ describe('summarisePricingManagerRows', () => {
     const tiles = summarisePricingManagerRows([EXAMPLE], RATES);
 
     expect(tiles.stockAtCost).toBe(315);
-    expect(tiles.inBondValue).toBe(393.75);
-    expect(tiles.pcValue).toBe(525.04);
-    expect(tiles.potentialGrossProfit).toBe(78.75);
+    // Six bottles at the In Bond and PC prices as shown, to the cent
+    expect(tiles.inBondValue).toBe(393.78);
+    expect(tiles.pcValue).toBe(525.06);
+    expect(tiles.potentialGrossProfit).toBe(78.78);
     expect(tiles.blendedMargin).toBe(20);
     expect(tiles.unpricedCount).toBe(0);
     expect(tiles.belowCostCount).toBe(0);
@@ -63,5 +64,32 @@ describe('summarisePricingManagerRows', () => {
     expect(tiles.unpricedCount).toBe(1);
     expect(tiles.belowCostCount).toBe(1);
     expect(tiles.totalProducts).toBe(2);
+  });
+
+  it('values each lot at its own cost, and sells every bottle at the one price', () => {
+    /* Fourrier: 6 bottles bought at $282.07 (freight 47.93), 6 at $170 (15) */
+    const tiles = summarisePricingManagerRows(
+      [
+        {
+          ...EXAMPLE,
+          importPricePerBottle: 170,
+          systemLogistics: 15,
+          b2bMarginPct: 12,
+          pcMarginPct: null,
+          bottles: 12,
+          lots: [
+            { importPricePerBottle: 282.07, systemLogistics: 47.93, bottles: 6 },
+            { importPricePerBottle: 170, systemLogistics: 15, bottles: 6 },
+          ],
+        },
+      ],
+      RATES,
+    );
+
+    // 6 × 332.50 + 6 × 187.50, not 12 × 187.50
+    expect(tiles.stockAtCost).toBe(3120);
+    // The price is the newest lot's: 187.50 / 0.88 = 213.07, for all 12
+    expect(tiles.inBondValue).toBe(2556.84);
+    expect(tiles.potentialGrossProfit).toBe(-563.16);
   });
 });

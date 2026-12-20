@@ -6177,6 +6177,20 @@ interface WmsReceivingDraftItem {
   packChanged: boolean;
   isAddedItem: boolean;
   isChecked: boolean;
+  /** Booked into stock already (incremental receiving) */
+  isCommitted?: boolean;
+  committedAt?: string;
+  /** Not found on the dock; kept so a reload does not bring the line back */
+  isSkipped?: boolean;
+  /** The bays this line's cases were labelled for */
+  locationAssignments?: {
+    locationId: string;
+    locationCode: string;
+    cases: number;
+    labelsPrinted: boolean;
+    isPalletized?: boolean;
+  }[];
+  lotNumber?: string;
   locationId?: string;
   expiryDate?: string;
   notes?: string;
@@ -6732,8 +6746,9 @@ export const wmsProductPricing = pgTable(
      * allocated or a margin set, which published a price barely above the buy
      * price — and then moved it once the real costs landed.
      *
-     * Cleared automatically whenever the import price changes, so a re-costed
-     * wine cannot keep selling at a price nobody has re-checked.
+     * Re-costing no longer clears it: the Pricing Manager flags a wine whose
+     * cost changed after release instead. Landed stock is listed without one;
+     * only in-transit lines are gated on it (see _wms/PRICING.md).
      */
     pricingReleasedAt: timestamp('pricing_released_at', { mode: 'date' }),
     pricingReleasedBy: uuid('pricing_released_by').references(() => users.id, {
@@ -7372,6 +7387,60 @@ export interface SalesQuoteOptions {
   paymentTerms?: string;
   /** extra free-text terms appended to the generated ones */
   extraTerms?: string[];
+  /**
+   * Set when the quote was published with a line at or under landed cost:
+   * the reason typed, and the lines as they stood then. Staff only; never
+   * rendered on the client page.
+   */
+  belowCost?: {
+    reason: string;
+    at: string;
+    by: string | null;
+    lines: { lwin18: string; wine: string; busd: number; landed: number }[];
+  };
+  /** When the link first went out: stamped on first publish (ISO) */
+  sentAt?: string;
+  /** Last time someone other than staff opened the client page (ISO) */
+  viewedAt?: string;
+  /** First time someone other than staff opened it (ISO) */
+  firstViewedAt?: string;
+  /** Client opens of the page, staff excluded */
+  viewCount?: number;
+  /** The client's acceptance from the page, quantities in bottles */
+  acceptance?: SalesQuoteAcceptance;
+  /** Marked lost by staff, with why */
+  lost?: { at: string; by: string | null; reason: string };
+  /** The Zoho draft raised from the acceptance */
+  zohoDraft?: {
+    salesOrderId: string | null;
+    salesOrderNumber: string | null;
+    at: string;
+    by: string | null;
+    held: boolean;
+  };
+}
+
+/** What a client accepted on the /q page */
+export interface SalesQuoteAcceptance {
+  /** ISO time the client submitted */
+  acceptedAt: string;
+  /** "Name, Company" as typed */
+  acceptedBy: string;
+  name: string;
+  company: string;
+  email?: string;
+  note?: string;
+  lines: {
+    lwin18: string;
+    wine: string;
+    vintage: string;
+    /** bottles the client is taking */
+    bottles: number;
+    /** units as the client chose them on the page (bottles or cases) */
+    units: number;
+    busd: number;
+  }[];
+  totalUsd: number;
 }
 
 export const salesQuotes = pgTable(

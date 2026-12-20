@@ -1,7 +1,7 @@
 import { and, inArray, sql } from 'drizzle-orm';
 
 import db from '@/database/client';
-import { logisticsShipmentItems, logisticsShipments, wmsStock } from '@/database/schema';
+import { logisticsShipmentItems, logisticsShipments, partners, wmsStock } from '@/database/schema';
 
 /**
  * Make received stock say what its shipment and lines now say about sale.
@@ -23,7 +23,15 @@ const syncReceivedAvailability = async (shipmentIds: string[]) => {
   const rows = await db
     .update(wmsStock)
     .set({
-      notForSale: sql`COALESCE(
+      /*
+        A member's held wine is never put on sale from here: it goes on sale
+        only through their own offer. Held from Stock Explorer, or back from a
+        withdrawn offer, it stayed held only until someone edited any line of
+        its shipment, then reappeared on the lists (sweep, 19 Dec 2026).
+      */
+      notForSale: sql`CASE WHEN ${wmsStock.notForSale} AND ${wmsStock.ownerId} IN (
+          SELECT ${partners.id} FROM ${partners} WHERE ${partners.type} = 'private_collector'
+        ) THEN true ELSE COALESCE(
         (
           SELECT BOOL_OR(${logisticsShipmentItems.notForSale})
           FROM ${logisticsShipmentItems}
@@ -37,7 +45,7 @@ const syncReceivedAvailability = async (shipmentIds: string[]) => {
           WHERE ${logisticsShipments.id} = ${wmsStock.shipmentId}
         ),
         ${wmsStock.notForSale}
-      )`,
+      ) END`,
       /*
         Reserved for orders: a line marked pick-only whose own answer, or its
         shipment's, is held. Anything else is plainly held or for sale.

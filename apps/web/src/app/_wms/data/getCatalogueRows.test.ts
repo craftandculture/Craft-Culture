@@ -92,11 +92,12 @@ describe('getCatalogueRows', () => {
       availableCases: 2,
       availableBottles: 12,
       ibPerBottle: round2((500 + 20 + 2.5) / 0.9),
-      ibPerCase: round2(((500 + 20 + 2.5) / 0.9) * 6),
+      // The bottle price to the cent, times the pack
+      ibPerCase: round2(round2((500 + 20 + 2.5) / 0.9) * 6),
     });
   });
 
-  it('lists one line per wine: cases summed, owners averaged by bottles', async () => {
+  it('lists one line per wine: cases summed, at the lowest owner price', async () => {
     queued.push(
       [
         ownerRow({}),
@@ -118,9 +119,30 @@ describe('getCatalogueRows', () => {
     expect(rows[0]).toMatchObject({
       availableCases: 5,
       availableBottles: 30,
-      // 12 bottles at C&C's price, 18 at Crurated's
-      ibPerBottle: round2((12 * (522.5 / 0.9) + 18 * (575 / 0.9)) / 30),
+      // C&C's $580.56 against Crurated's $638.89: the lower, an owner's own price
+      ibPerBottle: round2(522.5 / 0.9),
     });
+  });
+
+  it("leaves an unpriced holder's bottles off another owner's line", async () => {
+    queued.push(
+      [
+        ownerRow({}),
+        ownerRow({
+          ownerId: 'owner-ihab',
+          isCraftCulture: 0,
+          lotProductCost: null,
+          lotLandedCost: null,
+          lotOwnLine: null,
+          availableCases: 4,
+        }),
+      ],
+      [],
+    );
+
+    const rows = await getCatalogueRows();
+
+    expect(rows[0]).toMatchObject({ availableCases: 2, availableBottles: 12 });
   });
 
   it('dates a wine from its earliest receipt across every holder', async () => {

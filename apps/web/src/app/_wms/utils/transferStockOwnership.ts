@@ -8,6 +8,7 @@ import {
   wmsStockReservations,
 } from '@/database/schema';
 
+import findStockMergeRow from './findStockMergeRow';
 import generateMovementNumber from './generateMovementNumber';
 
 export interface TransferStockOwnershipParams {
@@ -157,9 +158,29 @@ const transferStockOwnership = async ({
     the case counts match, because that branch re-owns the row in place and the
     reservation would travel with it.
   */
+  /*
+    Nor when the new owner already has a row for this wine, bay and shipment:
+    re-owning in place would make a second row on the unique key and fail with
+    a raw error. The cases join that row through the partial branch instead.
+  */
+  const [ownerAlreadyHere] = sourceStock.shipmentId
+    ? await tx
+        .select({ id: wmsStock.id })
+        .from(wmsStock)
+        .where(
+          and(
+            eq(wmsStock.locationId, sourceStock.locationId),
+            eq(wmsStock.lwin18, sourceStock.lwin18),
+            eq(wmsStock.ownerId, newOwnerId),
+            eq(wmsStock.shipmentId, sourceStock.shipmentId),
+          ),
+        )
+        .limit(1)
+    : [];
   const isFullTransfer =
     sourceStock.quantityCases === quantityCases &&
-    sourceStock.reservedCases === 0;
+    sourceStock.reservedCases === 0 &&
+    !ownerAlreadyHere;
 
   let destinationStockId = stockId;
 
@@ -211,30 +232,19 @@ const transferStockOwnership = async ({
     const destinationNotForSale = boughtForCellar ? true : sourceStock.notForSale;
 
     /*
-      Keyed the way receiving keys it — wine, place, owner. The previous lookup
-      also compared lot numbers with `=`, which is NULL-unsafe, so for the great
-      majority of stock (which carries no lot) the merge branch could never
-      match and every partial transfer tried to insert. A differing lot is
-      recorded on the movement rather than expressed as a second stock row.
+      Same wine, bay, owner, shipment and hold only (see findStockMergeRow).
+      Never into a row reserved for an order: those are pickable by it. A
+      pool purchase never joins the buyer's listed row, nor a listed parcel a
+      held one; a clash on the shipment's row is refused plainly.
     */
-    const [existingStock] = await tx
-      .select()
-      .from(wmsStock)
-      .where(
-        and(
-          eq(wmsStock.locationId, sourceStock.locationId),
-          eq(wmsStock.lwin18, sourceStock.lwin18),
-          eq(wmsStock.ownerId, newOwnerId),
-          /*
-            Only merge into a row held the same way. A pool purchase merged
-            into the buyer's listed row would put the bought wine on sale; a
-            listed parcel merged into a held one would take it off.
-          */
-          eq(wmsStock.notForSale, destinationNotForSale),
-        ),
-      )
-      .limit(1)
-      .for('update');
+    const existingStock = await findStockMergeRow(tx, {
+      lwin18: sourceStock.lwin18,
+      locationId: sourceStock.locationId,
+      ownerId: newOwnerId,
+      shipmentId: sourceStock.shipmentId,
+      notForSale: destinationNotForSale,
+      pickOnly: false,
+    });
 
     if (existingStock) {
       await tx
@@ -248,35 +258,6 @@ const transferStockOwnership = async ({
 
       destinationStockId = existingStock.id;
     } else {
-      /*
-        The new owner already holds this shipment's wine in this bay, but held
-        the other way (for sale vs held). One row per shipment/bay/owner is
-        enforced, so say so plainly instead of failing on the index.
-      */
-      if (sourceStock.shipmentId) {
-        const [clash] = await tx
-          .select({ id: wmsStock.id })
-          .from(wmsStock)
-          .where(
-            and(
-              eq(wmsStock.locationId, sourceStock.locationId),
-              eq(wmsStock.lwin18, sourceStock.lwin18),
-              eq(wmsStock.ownerId, newOwnerId),
-              eq(wmsStock.shipmentId, sourceStock.shipmentId),
-            ),
-          )
-          .limit(1);
-
-        if (clash) {
-          throw new TRPCError({
-            code: 'CONFLICT',
-            message: destinationNotForSale
-              ? 'The new owner already has this wine from the same shipment in this bay listed for sale. Hold that row first, then transfer.'
-              : 'The new owner already has this wine from the same shipment in this bay held off sale. Put that row on sale first, then transfer.',
-          });
-        }
-      }
-
       const [created] = await tx
         .insert(wmsStock)
         .values({

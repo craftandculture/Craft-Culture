@@ -102,19 +102,22 @@ const QuoteLinePicker = ({ chosen, onAdd }: QuoteLinePickerProps) => {
                 <Typography variant="bodyXs" colorRole="muted" asChild>
                   <p>
                     {row.caseConfig} × {cl >= 100 ? `${cl / 100}L` : `${cl}cl`} ·{' '}
-                    {row.availableBottles} btl · ${row.ibPerBottle.toFixed(2)}/btl
+                    {row.availableBottles} btl ·{' '}
+                    {row.priced ? `$${row.ibPerBottle.toFixed(2)}/btl` : 'No price'}
                     {row.owner ? ` · ${row.owner}` : ''}
                   </p>
                 </Typography>
               </div>
 
               {row.inbound ? <Badge colorRole="info">Inbound</Badge> : null}
+              {!row.priced ? <Badge colorRole="warning">No price</Badge> : null}
 
               <Button
                 size="sm"
-                colorRole={added ? 'muted' : 'brand'}
-                variant={added ? 'outline' : 'default'}
-                isDisabled={added}
+                colorRole={added || !row.priced ? 'muted' : 'brand'}
+                variant={added || !row.priced ? 'outline' : 'default'}
+                // an unpriced wine went onto the quote at $0: price it first
+                isDisabled={added || !row.priced}
                 onClick={() =>
                   onAdd({
                     lwin18: row.lwin18,
@@ -134,6 +137,8 @@ const QuoteLinePicker = ({ chosen, onAdd }: QuoteLinePickerProps) => {
               >
                 {added ? (
                   'Added'
+                ) : !row.priced ? (
+                  'Price first'
                 ) : (
                   <>
                     <IconPlus className="mr-1 size-3.5" />

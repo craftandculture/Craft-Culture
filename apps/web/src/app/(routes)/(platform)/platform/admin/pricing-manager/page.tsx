@@ -1582,39 +1582,34 @@ const PricingManagerPage = () => {
     for (const row of rows) {
       const caseConfig = row.caseConfig || 1;
       const rowBottles = (row.totalCases ?? 0) * caseConfig;
-      const override = row.costOverridePerBottle ?? null;
-      const hasCost =
-        (row.importPricePerBottle != null && row.importPricePerBottle > 0) ||
-        override != null;
 
       products += 1;
       bottles += rowBottles;
 
-      if (!hasCost) continue;
-
       /*
-        Priced by the function the rows use, so a margin or transfer rule on
-        a line counts here too; this tile kept its own copy and ignored them.
+        Priced by the function and the rates the rows use: the owner's rates
+        with an owner picked, else each line's owner's rates, else the
+        toolbar. This tile priced every line at the toolbar In Bond % and no
+        PC at all, whatever the line's owner had set.
       */
       const priced = pricePricingManagerRow(row as PricingManagerRowInput, {
-        ownerSelected: false,
-        effInbondPct: inBondMarkupPct,
-        effPcPct: null,
+        ownerSelected: !!ownerId,
+        effInbondPct,
+        effPcPct,
         inBondMarkupPct,
-        pcMarginPct: 0,
+        pcMarginPct,
       });
-      const landed = priced.landed ?? 0;
-      const inBondPrice = priced.inBond;
-      // No PC margin means no private-client price, not a zero
-      const pcPrice = priced.computedPc;
 
-      cost += landed * rowBottles;
-      if (inBondPrice != null) inBond += inBondPrice * rowBottles;
-      if (pcPrice != null) pc += pcPrice * rowBottles;
+      if (priced.landed == null) continue;
+
+      cost += priced.landed * rowBottles;
+      if (priced.inBond != null) inBond += priced.inBond * rowBottles;
+      // No PC price means none, not a zero
+      if (priced.sellPrice != null && priced.sellPrice > 0) pc += priced.sellPrice * rowBottles;
     }
 
     return { products, bottles, cost, inBond, pc };
-  }, [data?.inbound, includeInbound, inBondMarkupPct]);
+  }, [data?.inbound, includeInbound, ownerId, effInbondPct, effPcPct, inBondMarkupPct, pcMarginPct]);
   /**
    * Every line on screen, with its owner.
    *
@@ -1654,19 +1649,6 @@ const PricingManagerPage = () => {
 
   const totalCount = pagination?.total ?? 0;
   const totalPages = Math.ceil(totalCount / limit);
-
-  // Fetch owner-specific PC prices when an owner is selected
-  const lwin18s = useMemo(() => products.map((p) => p.lwin18), [products]);
-
-  const { data: ownerPricingData } = useQuery({
-    ...api.wms.admin.stock.pricing.getOwnerPricing.queryOptions({
-      lwin18s,
-      ownerId: ownerId!,
-    }),
-    enabled: !!ownerId && lwin18s.length > 0,
-  });
-
-  const ownerPriceMap = ownerPricingData?.priceMap ?? {};
 
   // London in-bond market from the Wine Labs snapshot; reading it spends no credits
   const visibleKey = visibleLwins.join(',');
@@ -1850,17 +1832,6 @@ const PricingManagerPage = () => {
     onError: () => toast.error('Failed to update PC price'),
   });
 
-  const setOwnerPricingMut = useMutation({
-    ...api.wms.admin.stock.pricing.setOwnerPricing.mutationOptions(),
-    retry: 2,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: api.wms.admin.stock.pricing.getOwnerPricing.queryKey() });
-      const ownerName = owners.find((o) => o.ownerId === ownerId)?.ownerName ?? 'owner';
-      toast.success(`PC price updated for ${ownerName}`);
-    },
-    onError: () => toast.error('Failed to update owner PC price'),
-  });
-
   const bulkApplyMarginMut = useMutation({
     ...api.wms.admin.stock.pricing.bulkApplyMargin.mutationOptions(),
     retry: 2,
@@ -1871,7 +1842,7 @@ const PricingManagerPage = () => {
         ? owners.find((o) => o.ownerId === ownerId)?.ownerName ?? 'owner'
         : 'default PC';
       toast.success(
-        `${scope}: ${result.updated} priced, ${result.skipped} already priced and left` +
+        `${scope}: PC margin set on ${result.updated}, ${result.skipped} already priced and left` +
           (result.unpriced > 0 ? `, ${result.unpriced} without a cost` : ''),
       );
       setShowMarginPopover(false);
@@ -1951,19 +1922,6 @@ const PricingManagerPage = () => {
         return;
       }
 
-      // Owner-specific PC prices when an owner is selected
-      const ownerPrices: Record<string, number> = {};
-      if (ownerId) {
-        const lwins = [...new Set(all.map((p) => p.lwin18))];
-        for (let i = 0; i < lwins.length; i += 500) {
-          const partial = await trpcClient.wms.admin.stock.pricing.getOwnerPricing.query({
-            lwin18s: lwins.slice(i, i + 500),
-            ownerId,
-          });
-          Object.assign(ownerPrices, partial.priceMap);
-        }
-      }
-
       const XLSX = await import('xlsx');
       const aoa: (string | number)[][] = [[
         'Product', 'Producer', 'Vintage', 'Status', 'Pack', 'Cases', 'Bottles', 'Import $/btl', 'Logistics $/btl',
@@ -1980,7 +1938,8 @@ const PricingManagerPage = () => {
           effPcPct,
           inBondMarkupPct,
           pcMarginPct,
-          ownerPcPrice: ownerId ? ownerPrices[p.lwin18] : null,
+          // Each row carries its owner's old per-owner PC price itself
+          ownerPcPrice: null,
         });
         const rowLog = priced.logistics;
         const rowTransfer = priced.transfer;
@@ -2322,7 +2281,9 @@ const PricingManagerPage = () => {
                     )}
                   </p>
                   <p className="mt-1 text-[11px] text-text-muted">
-                    PC on each line&apos;s In Bond price, from the same landed cost as the table
+                    Saves the PC margin on each line, stacked on its In Bond price, so the PC
+                    price follows the cost when freight or the invoice moves. Spirits and RTD
+                    are left alone: their PC price is their In Bond price.
                   </p>
                 </div>
                 <label className="flex items-center gap-2 text-xs text-text-secondary">
@@ -2918,7 +2879,7 @@ const PricingManagerPage = () => {
                           from PC: PC stays put while the In Bond rate moves */}
                       <HeaderPctInput
                         tone="blue"
-                        title={ownerId ? `${ownerName ?? 'Owner'} In Bond margin %` : 'In Bond margin % for all wines'}
+                        title={ownerId ? `${ownerName ?? 'Owner'} In Bond margin %` : 'In Bond margin %: preview only; the price list uses owner rates'}
                         value={ownerId ? ownerDraft.inbondPct : inBondMarkupPct}
                         onChange={(v) =>
                           ownerId
@@ -2927,7 +2888,7 @@ const PricingManagerPage = () => {
                         }
                         onCommit={() => ownerId && saveOwnerSettings(ownerDraft)}
                       />
-                      <HeaderInfo text="In-Bond (B2B) price = Landed / (1 − margin). The % here moves every wine (or every wine of the owner picked). To change ONE wine's margin, type its In Bond price per bottle in that row: the margin it implies is saved for that wine only." />
+                      <HeaderInfo text="In-Bond (B2B) price = Landed / (1 − margin). With an owner picked, the % here is that owner's rate and moves every wine they hold. With no owner picked it is a preview only: the price lists use each owner's own rate, else 10%. To change ONE wine's margin, type its In Bond price per bottle in that row: the margin it implies is saved for that wine only." />
                     </span>
                   </th>
                   <th className="px-3 pb-2.5 pt-1 text-right text-xs font-medium text-blue-600/80">
@@ -2945,7 +2906,7 @@ const PricingManagerPage = () => {
                       <HeaderPctInput
                         tone="violet"
                         allowEmpty
-                        title={ownerId ? `${ownerName ?? 'Owner'} PC margin %` : 'PC margin % for all wines (empty keeps stored prices)'}
+                        title={ownerId ? `${ownerName ?? 'Owner'} PC margin %` : 'PC margin %: preview only; the price list uses owner rates (empty keeps stored prices)'}
                         value={ownerId ? ownerDraft.pcPct : pcMarginPct || null}
                         onChange={(v) =>
                           ownerId
@@ -2954,7 +2915,7 @@ const PricingManagerPage = () => {
                         }
                         onCommit={() => ownerId && saveOwnerSettings(ownerDraft)}
                       />
-                      <HeaderInfo text="Private Client price = Landed / (1 − PC margin), taken over landed cost in its own right rather than stacked on the B2B price. Click a cell to type a fixed price instead." />
+                      <HeaderInfo text="Private Client price = In Bond / (1 − PC margin): stacked on the In Bond (B2B) price, never taken from landed cost alone. Spirits and RTD have one price, so their PC price is their In Bond price. Click a cell to type a fixed price instead; a margin always wins over a typed price. With no owner picked, the % here is a preview only: the price lists use each owner's own rates (else 10% In Bond and the stored PC price)." />
                     </span>
                   </th>
                   <th
@@ -3112,7 +3073,8 @@ const PricingManagerPage = () => {
                       effPcPct,
                       inBondMarkupPct,
                       pcMarginPct,
-                      ownerPcPrice: ownerId ? ownerPriceMap[product.lwin18] : null,
+                      // The row carries its owner's old per-owner PC price itself
+                      ownerPcPrice: null,
                     });
                     const rowLogistics = priced.logistics;
                     const rowTransfer = priced.transfer;
@@ -3206,6 +3168,17 @@ const PricingManagerPage = () => {
                         toast.error('This wine has no landed cost yet, so an In Bond price cannot be set. Add the cost first.');
                         return;
                       }
+                      /*
+                        A price under landed cost would be a negative margin,
+                        which used to be clamped to 0% and saved silently:
+                        the row then showed landed cost, not the price typed.
+                      */
+                      if (price < landed) {
+                        toast.error(
+                          `${money(price, currency)} is below the landed cost of ${money(landed, currency)}, so it was not saved. Lower the cost (override) first, or type a price at or above landed.`,
+                        );
+                        return;
+                      }
                       const pct = ((price - landed) / price) * 100;
                       setLineMarginsMut.mutate({
                         lwin18s: [product.lwin18],
@@ -3225,20 +3198,17 @@ const PricingManagerPage = () => {
                           ? `below cost — landed is ${money(landed, currency)}`
                           : `${(((price - landed) / price) * 100).toFixed(1)}% margin on landed`
                         : null;
+                    /*
+                      Saved on the holding owner's pricing row, which the price
+                      lists read. With an owner picked it went to a table only
+                      this screen read, so it never published.
+                    */
                     const savePc = (v: number) => {
-                      if (ownerId) {
-                        setOwnerPricingMut.mutate({
-                          lwin18: product.lwin18,
-                          ownerId,
-                          pcSellingPricePerBottle: v,
-                        });
-                      } else {
-                        setSellingPriceMut.mutate({
-                          lwin18: product.lwin18,
-                          ownerId: rowOwnerId,
-                          sellingPricePerBottle: v,
-                        });
-                      }
+                      setSellingPriceMut.mutate({
+                        lwin18: product.lwin18,
+                        ownerId: ownerId ?? rowOwnerId,
+                        sellingPricePerBottle: v,
+                      });
                     };
 
                     return (
@@ -3372,9 +3342,11 @@ const PricingManagerPage = () => {
                           {/* Whether this wine is on the price lists, and the
                               one control that changes it. */}
                           {(() => {
-                            const released = (
-                              product as { pricingReleasedAt?: Date | string | null }
-                            ).pricingReleasedAt;
+                            // Landed stock is listed without a release; the badge is for in-transit lines
+                            const released = isInbound
+                              ? (product as { pricingReleasedAt?: Date | string | null })
+                                  .pricingReleasedAt
+                              : null;
                             /*
                               Released is not the same as listed.
 
@@ -3389,10 +3361,12 @@ const PricingManagerPage = () => {
                               hsCode?: string | null;
                               shipmentStatus?: string;
                               importPricePerBottle?: number | null;
+                              earmarked?: boolean;
                             };
                             const blockers = isInbound
                               ? [
                                   p.notForSale ? 'held for its owner' : null,
+                                  p.earmarked ? 'bought for a client or distributor' : null,
                                   !p.hsCode ? 'no HS code — outside the wine feed' : null,
                                   !INBOUND_LISTABLE.includes(p.shipmentStatus ?? '')
                                     ? `shipment is ${p.shipmentStatus?.replace(/_/g, ' ')}`
@@ -3454,11 +3428,33 @@ const PricingManagerPage = () => {
                               need doing. The badge already says whether it has
                               been released; this says what else is missing.
                             */
-                            if (!isInbound) return null;
+                            const flags = product as {
+                              costChangedSinceRelease?: boolean;
+                              releaseSharedElsewhere?: boolean;
+                              earmarked?: boolean;
+                            };
+                            /*
+                              A stored PC price under today's In Bond price:
+                              the cost moved after it was typed. Re-costing
+                              no longer takes a wine off the list, so the row
+                              says so instead.
+                            */
+                            const pcUnderInBond =
+                              !isSuggestedPc &&
+                              sellPrice != null &&
+                              sellPrice > 0 &&
+                              inBondPrice != null &&
+                              sellPrice < inBondPrice;
                             const why = [
-                              p.notForSale ? 'held for its owner' : null,
-                              !p.hsCode ? 'no HS code' : null,
-                              landed == null || landed <= 0 ? 'no cost' : null,
+                              isInbound && p.notForSale ? 'held for its owner' : null,
+                              isInbound && flags.earmarked ? 'bought for a client' : null,
+                              isInbound && !p.hsCode ? 'no HS code' : null,
+                              isInbound && (landed == null || landed <= 0) ? 'no cost' : null,
+                              isInbound && flags.releaseSharedElsewhere
+                                ? 'another owner holds this wine, so its release is not this owner\'s'
+                                : null,
+                              flags.costChangedSinceRelease ? 'cost changed since released: re-check' : null,
+                              pcUnderInBond ? 'PC price below In Bond' : null,
                             ].filter(Boolean);
 
                             return why.length > 0 ? (

@@ -1,8 +1,9 @@
+import { TRPCError } from '@trpc/server';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 
 import db from '@/database/client';
-import { wmsStock } from '@/database/schema';
+import { partners, wmsStock } from '@/database/schema';
 import { staffAdminProcedure } from '@/lib/trpc/procedures';
 
 /**
@@ -35,6 +36,25 @@ const adminSetOwnerStockForSale = staffAdminProcedure
   )
   .mutation(async ({ input }) => {
     const { ownerId, lwin18s, notForSale } = input;
+
+    /*
+      A member's wine goes on sale only through their own sale offer, which
+      records the price they agreed (the same rule as the single-row switch,
+      adminSetStockForSale). Holding it back is always allowed.
+    */
+    if (!notForSale) {
+      const [owner] = await db
+        .select({ name: partners.businessName, type: partners.type })
+        .from(partners)
+        .where(eq(partners.id, ownerId))
+        .limit(1);
+      if (owner?.type === 'private_collector') {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: `${owner.name}'s wine goes on sale through a sale offer. Ask them to offer it, or transfer it to Craft & Culture first.`,
+        });
+      }
+    }
 
     const rows = await db
       .update(wmsStock)

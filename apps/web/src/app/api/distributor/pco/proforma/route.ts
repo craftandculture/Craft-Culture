@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import getCurrentUser from '@/app/_auth/data/getCurrentUser';
 import distributorItemView from '@/app/_privateClientOrders/utils/distributorItemView';
 import distributorPartnerView from '@/app/_privateClientOrders/utils/distributorPartnerView';
+import loadOrderPCOVariables from '@/app/_privateClientOrders/utils/loadOrderPCOVariables';
 import renderProformaInvoicePDF from '@/app/_privateClientOrders/utils/renderProformaInvoicePDF';
 import isTeamMember from '@/app/_teamTasks/utils/isTeamMember';
 import db from '@/database/client';
@@ -86,7 +87,11 @@ export async function GET(request: NextRequest) {
 
     // Each line's share of the distributor cost and client price, never the partner's price
     const orderTotal = order.totalUsd ?? 0;
-    const visibleItems = distributorItemView(lineItems, order);
+    const visibleItems = distributorItemView(
+      lineItems,
+      order,
+      await loadOrderPCOVariables(order.id, order.partnerId),
+    );
 
     // Generate PDF with client-facing prices
     const pdfBuffer = await renderProformaInvoicePDF({

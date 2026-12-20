@@ -14,7 +14,7 @@ import {
 } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import Button from '@/app/_ui/components/Button/Button';
@@ -85,10 +85,18 @@ const WMSTransferPage = () => {
   const [destLabelCopies, setDestLabelCopies] = useState(1);
   const [sourceLabelCopies, setSourceLabelCopies] = useState(1);
 
+  /*
+    One key per attempt, kept until the move succeeds or is reset. A reply
+    lost on Wi-Fi and a second tap send the same key, and the server refuses
+    to move the cases again (refuseRepeatedAction).
+  */
+  const attemptKeyRef = useRef<string | null>(null);
+
   // Transfer mutation — routes through local NUC when available
   const transferMutation = useMutation({
     ...wmsApi.transferMutationOptions(),
     onSuccess: (data) => {
+      attemptKeyRef.current = null;
       void queryClient.invalidateQueries({ queryKey: [['wms', 'admin', 'stock']] });
       void queryClient.invalidateQueries({ queryKey: [['wms', 'admin', 'operations']] });
       setLastSuccess({
@@ -239,14 +247,17 @@ const WMSTransferPage = () => {
   const handleConfirm = () => {
     if (!selectedStock || !destLocation) return;
 
+    attemptKeyRef.current ??= crypto.randomUUID();
     transferMutation.mutate({
       stockId: selectedStock.id,
       quantityCases: transferQuantity,
       toLocationId: destLocation.id,
+      idempotencyKey: attemptKeyRef.current,
     });
   };
 
   const handleReset = () => {
+    attemptKeyRef.current = null;
     setStep('scan-source');
     setSourceLocation(null);
     setStockAtSource([]);

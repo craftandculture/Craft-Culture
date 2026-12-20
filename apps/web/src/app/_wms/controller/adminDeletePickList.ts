@@ -6,7 +6,7 @@
  */
 
 import { TRPCError } from '@trpc/server';
-import { eq } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import notePickListUpdate from '@/app/_warehouseUpdates/data/notePickListUpdate';
@@ -44,6 +44,34 @@ const adminDeletePickList = wmsOperatorProcedure
     }
 
     /*
+      Never once anything is picked. The picked cases are off the shelf, the
+      delete would drop the lines that record them, and re-releasing counts
+      what is owed from the lines that remain, so the whole order would be
+      sent for again and taken off the shelf a second time.
+    */
+    const [picked] = await db
+      .select({ id: wmsPickListItems.id })
+      .from(wmsPickListItems)
+      .where(
+        and(
+          eq(wmsPickListItems.pickListId, pickListId),
+          or(
+            sql`${wmsPickListItems.isPicked} IS TRUE`,
+            sql`COALESCE(${wmsPickListItems.pickedQuantity}, 0) > 0`,
+          ),
+        ),
+      )
+      .limit(1);
+
+    if (picked) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message:
+          'Some of this list is already picked, so it cannot be deleted. Finish it, ship the rest short, or ask the office to re-sync it.',
+      });
+    }
+
+    /*
       Hand the held cases back before the pick list goes.
 
       Releasing to pick reserves the stock it promises — reservedCases up,
@@ -57,12 +85,15 @@ const adminDeletePickList = wmsOperatorProcedure
       converted to a pick are untouched.
     */
     if (pickList.orderId) {
-      await releaseStockReservations({
-        orderId: pickList.orderId,
-        orderType: 'zoho',
-        reason: `Pick list ${pickList.pickListNumber} deleted`,
-        db,
-      });
+      // A list can be for a Zoho order or a PCO; release whichever it holds
+      for (const orderType of ['zoho', 'pco'] as const) {
+        await releaseStockReservations({
+          orderId: pickList.orderId,
+          orderType,
+          reason: `Pick list ${pickList.pickListNumber} deleted`,
+          db,
+        });
+      }
     }
 
     // IMPORTANT: Clear FK reference FIRST before deleting pick list

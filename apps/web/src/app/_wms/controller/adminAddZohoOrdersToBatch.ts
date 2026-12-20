@@ -11,6 +11,8 @@ import {
 } from '@/database/schema';
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
+import refuseOtherDistributorsOrders from '../utils/refuseOtherDistributorsOrders';
+
 /**
  * Add Zoho Sales Orders to a dispatch batch
  *
@@ -79,12 +81,21 @@ const adminAddZohoOrdersToBatch = wmsOperatorProcedure
       });
     }
 
-    // Update orders to link to batch
+    await refuseOtherDistributorsOrders({
+      distributorId: batch.distributorId,
+      zohoOrderIds: availableOrders.map((o) => o.id),
+    });
+
+    /*
+      Linked to the batch only. Marking them dispatched here said "on its way"
+      to members while the wine was still on the floor, and stopped a pick
+      completed afterwards from setting them picked; dispatch sets the status
+      when the batch leaves (adminUpdateBatchStatus).
+    */
     await db
       .update(zohoSalesOrders)
       .set({
         dispatchBatchId: batchId,
-        status: 'dispatched',
         updatedAt: new Date(),
       })
       .where(inArray(zohoSalesOrders.id, availableOrders.map((o) => o.id)));

@@ -7,7 +7,6 @@ import getCollectorStockHolds from '@/app/_wms/data/getCollectorStockHolds';
 import getOrderStockOwner from '@/app/_wms/data/getOrderStockOwner';
 import db from '@/database/client';
 import {
-  privateClientOrders,
   wmsLocations,
   wmsPickListItems,
   wmsPickLists,
@@ -339,16 +338,17 @@ const adminPickItem = wmsOperatorProcedure
         orders because any row of the wine was accepted. Other rows of the same
         wine in this bay are still pickable.
       */
-      const [pcoOrder] = await tx
-        .select({ orderKind: privateClientOrders.orderKind })
-        .from(privateClientOrders)
-        .where(eq(privateClientOrders.id, pickList.orderId));
       // A member's own delivery may come as the PCO or as a Zoho order quoting it
       const ownDelivery = (await getOwnerDeliveryOwners([pickList.orderId])).get(
         pickList.orderId,
       );
 
-      if (pcoOrder?.orderKind !== 'cellar_sale') {
+      /*
+        Every order is checked, cellar_sale included: nothing narrows that kind
+        to its seller's rows, so skipping the check accepted any owner's held
+        bottles at the bay (sweep, 19 Dec 2026).
+      */
+      {
         // Naming the order refuses pick_only rows bought for a different order (audit F1)
         const holds = await getCollectorStockHolds(candidates, { orderIds: [pickList.orderId] });
         const free = candidates.filter(

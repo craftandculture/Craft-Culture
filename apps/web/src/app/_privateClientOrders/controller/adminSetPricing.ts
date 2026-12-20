@@ -71,9 +71,27 @@ const adminSetPricing = adminProcedure
       .limit(1);
 
     if (input.mode === 'standard') {
-      await db
-        .delete(orderPricingOverrides)
-        .where(eq(orderPricingOverrides.orderId, input.orderId));
+      /*
+        Only the percentages go back to standard. The row also holds the
+        handling and the distributor's logistics frozen at approval (the
+        logistics in a column only raw SQL reaches), and deleting the row
+        threw those away, so the order repriced at whatever the live rate card
+        said that day. Nulled percentages fall through to the partner's or
+        the global rates, as getOrderPCOVariables reads them.
+      */
+      if (before) {
+        await db
+          .update(orderPricingOverrides)
+          .set({
+            ccMarginPercent: null,
+            importDutyPercent: null,
+            transferCostPercent: null,
+            distributorMarginPercent: null,
+            vatPercent: null,
+            notes: 'Standard rates; handling and logistics as frozen at approval',
+          })
+          .where(eq(orderPricingOverrides.orderId, input.orderId));
+      }
     } else {
       const { mode: _mode, orderId, ...variables } = input;
 

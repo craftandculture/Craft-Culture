@@ -1,9 +1,9 @@
 import { TRPCError } from '@trpc/server';
 import { and, eq, inArray, like, sql } from 'drizzle-orm';
+import { after } from 'next/server';
 
 import landShipmentItems from '@/app/_buying/data/landShipmentItems';
 import notifyPartnerOfShipment from '@/app/_logistics/data/notifyPartnerOfShipment';
-import normalizeLwin18 from '@/app/_lwin/utils/normalizeLwin18';
 import advanceShipmentIntakes from '@/app/_onboarding/data/advanceShipmentIntakes';
 import announceShipment from '@/app/_wms/data/announceShipment';
 import db from '@/database/client';
@@ -21,10 +21,11 @@ import logger from '@/utils/logger';
 
 import receiveSingleItemSchema from '../schemas/receiveSingleItemSchema';
 import claimCaseLabels from '../utils/claimCaseLabels';
-import generateLwin18 from '../utils/generateLwin18';
 import generateMovementNumber from '../utils/generateMovementNumber';
 import getCategoryFromHsCode from '../utils/getCategoryFromHsCode';
 import notifyOwnerOfArrival from '../utils/notifyOwnerOfArrival';
+import receivingLwin18 from '../utils/receivingLwin18';
+import resyncWaitingPickLists from '../utils/resyncWaitingPickLists';
 
 /**
  * Receive a single item from a shipment into the WMS (incremental receiving)
@@ -142,18 +143,15 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
     // Determine LWIN-18 — normalize to the canonical dashed form so a raw
     // 18-digit supplier LWIN (e.g. Cult Wines) matches the existing dashed
     // stock record instead of creating a duplicate.
-    let lwin18: string;
-    if (receivedItem.lwin) {
-      lwin18 = normalizeLwin18(receivedItem.lwin) ?? receivedItem.lwin;
-    } else {
-      lwin18 = generateLwin18({
-        productName,
-        producer: producer ?? undefined,
-        vintage: vintage ?? undefined,
-        bottlesPerCase: actualBottlesPerCase,
-        bottleSizeMl: actualBottleSizeMl,
-      });
-    }
+    // The same code the label screen printed (receivingLwin18)
+    const lwin18 = receivingLwin18({
+      lwin: receivedItem.lwin,
+      productName,
+      producer,
+      vintage,
+      bottlesPerCase: actualBottlesPerCase,
+      bottleSizeMl: actualBottleSizeMl,
+    });
 
     // Build notes for the stock record
     let stockNotes = receivedItem.notes ?? '';
@@ -165,12 +163,40 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
 
     // 5. Precompute split info for movement notes
     const totalReceivedCases = receivedItem.locationAssignments.reduce((sum, a) => sum + a.cases, 0);
+
+    /*
+      What is booked is what the bays hold, and that must be the count the
+      operator confirmed. A count edited after the bays were labelled showed
+      "All 8 cases assigned" while 10 were booked from the bays.
+    */
+    if (totalReceivedCases !== receivedItem.receivedCases) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: `The bays hold ${totalReceivedCases} case(s) but the count is ${receivedItem.receivedCases}. Fix the bays or the count, then confirm.`,
+      });
+    }
     const isSplit = receivedItem.locationAssignments.length > 1;
 
     // 6. Process each location assignment (same product, split across locations)
     /* Captured for the arrival notice, which is sent once the item is booked in. */
-    const receivedOwnerId = shipmentItem.overrideOwnerId ?? partner.id;
-    const notForSale = (line?.notForSale ?? null) ?? shipment.notForSale;
+    /*
+      A wine added on the dock belongs to the shipment's partner. It used to take
+      the first line's override owner, because that line's id is the one the
+      screen files it under, so a surplus case could be booked to a member.
+    */
+    const receivedOwnerId = line?.overrideOwnerId ?? partner.id;
+    const receivedOwnerName = line?.overrideOwnerName ?? partner.businessName;
+    const [owner] =
+      receivedOwnerId === partner.id
+        ? [{ type: partner.type }]
+        : await db.select({ type: partners.type }).from(partners).where(eq(partners.id, receivedOwnerId));
+    /*
+      A private collector's wine is always held for them, whatever the line or
+      shipment says. A member's wine arriving on sale would put it on the price
+      lists; it goes on sale only through their own sale offer.
+    */
+    const isCollector = owner?.type === 'private_collector';
+    const notForSale = isCollector || ((line?.notForSale ?? null) ?? shipment.notForSale);
     // Reserved for orders only means anything on held wine
     const pickOnly = notForSale && !!line?.pickOnly;
     const idempotencyKey = input.idempotencyKey ?? null;
@@ -224,8 +250,12 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
         const itemLocationId = assignment.locationId;
         const assignmentCases = assignment.cases;
 
-        // The row for this wine, bay and owner, held the same way. This
-        // shipment's own row first, so its BOE and lot stay together.
+        /*
+          This shipment's own row for the wine, bay and owner, never another
+          shipment's: a receipt merged into an older row took on that row's
+          shipment, BOE and lot, so a re-export quoted the wrong BOE. One row
+          per wine, bay, shipment and owner is also what the unique index holds.
+        */
         const [existingStock] = await tx
           .select()
           .from(wmsStock)
@@ -234,13 +264,18 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
               eq(wmsStock.lwin18, lwin18),
               eq(wmsStock.locationId, itemLocationId),
               eq(wmsStock.ownerId, receivedOwnerId),
-              eq(wmsStock.notForSale, notForSale),
-              eq(wmsStock.pickOnly, pickOnly),
+              eq(wmsStock.shipmentId, shipmentId),
             ),
           )
-          .orderBy(sql`(${wmsStock.shipmentId} IS NOT DISTINCT FROM ${shipmentId}) DESC`)
           .limit(1)
           .for('update');
+
+        if (existingStock && (existingStock.notForSale !== notForSale || existingStock.pickOnly !== pickOnly)) {
+          throw new TRPCError({
+            code: 'CONFLICT',
+            message: `This bay already holds ${productName} from this shipment, ${existingStock.notForSale ? 'held for its owner' : 'on sale'}. Put these cases in a different bay.`,
+          });
+        }
 
         let stock: typeof wmsStock.$inferSelect | undefined;
 
@@ -265,7 +300,7 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
             .values({
               locationId: itemLocationId,
               ownerId: receivedOwnerId,
-              ownerName: shipmentItem.overrideOwnerName ?? partner.businessName,
+              ownerName: receivedOwnerName,
               lwin18,
               supplierSku,
               productName,
@@ -390,58 +425,74 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
       await advanceShipmentIntakes(shipmentId);
     }
 
-    // 8. Sync product to Zoho (non-blocking)
-    try {
-      await findOrCreateWineItem({
-        lwin18,
-        productName,
-        producer: producer ?? undefined,
-        vintage: vintage ?? undefined,
-        hsCode,
-        countryOfOrigin,
-        bottlesPerCase: actualBottlesPerCase,
-        bottleSizeMl: actualBottleSizeMl,
-      });
-    } catch (zohoError) {
-      logger.error('[ReceiveShipmentItem] Failed to sync item to Zoho:', {
-        lwin18,
-        productName,
-        error: zohoError instanceof Error ? zohoError.message : zohoError,
-      });
-    }
-
     /*
-      Tell the owner their wine has landed.
-
-      Arrival is the moment an owner most wants to hear from us and the one
-      they hear nothing about — the cellar just gains a line the next time
-      they happen to look. Deliberately after the stock is written and
-      deliberately unable to fail the receipt.
+      Everything below runs after the reply. Each Confirm used to wait for the
+      Zoho item sync, the owner's and partner's emails, Slack and the purchase
+      holds: seconds per line on the scanner, which invited a second tap. None
+      of it changes what was booked, and each step is logged if it fails. In
+      this order: purchase holds before the orders waiting on the wine, so a
+      bought-for allocation is served first.
     */
-    await notifyOwnerOfArrival({
-      ownerId: receivedOwnerId,
-      productName,
-      cases: casesReceived,
-      bottles: casesReceived * actualBottlesPerCase,
-      shipmentNumber: shipment.shipmentNumber,
-      stockId: createdStock[0]?.stockId ?? null,
-      lwin18,
-    });
+    const stockId = createdStock[0]?.stockId ?? null;
+    const afterReceipt = async () => {
+      const step = async (name: string, run: () => Promise<unknown>) => {
+        try {
+          await run();
+        } catch (error) {
+          logger.error(`[ReceiveShipmentItem] ${name} failed after receipt`, {
+            lwin18,
+            productName,
+            error: error instanceof Error ? error.message : error,
+          });
+        }
+      };
 
-    // The first case scanned means the shipment is here, whatever its status says
-    await notifyPartnerOfShipment(shipmentId, 'landed');
-    await announceShipment(shipmentId, 'landed');
-    // Bought wine does what its purchase said: reserve, hold, or raise the order
-    /*
-      Reservation failures are logged and posted to the warehouse by
-      landShipmentItems; this response keeps the shape the local server
-      mirrors, so they are not returned here.
-    */
-    await landShipmentItems(
-      shipmentId,
-      [{ shipmentItemId: receivedItem.shipmentItemId, cases: casesReceived, bottlesPerCase: actualBottlesPerCase }],
-      ctx.user,
-    );
+      await step('Zoho item sync', () =>
+        findOrCreateWineItem({
+          lwin18,
+          productName,
+          producer: producer ?? undefined,
+          vintage: vintage ?? undefined,
+          hsCode,
+          countryOfOrigin,
+          bottlesPerCase: actualBottlesPerCase,
+          bottleSizeMl: actualBottleSizeMl,
+        }),
+      );
+
+      // Tell the owner their wine has landed: the moment an owner most wants to hear from us
+      await step('Owner arrival notice', () =>
+        notifyOwnerOfArrival({
+          ownerId: receivedOwnerId,
+          productName,
+          cases: casesReceived,
+          bottles: casesReceived * actualBottlesPerCase,
+          shipmentNumber: shipment.shipmentNumber,
+          stockId,
+          lwin18,
+        }),
+      );
+
+      // The first case scanned means the shipment is here, whatever its status says
+      await step('Partner landed notice', () => notifyPartnerOfShipment(shipmentId, 'landed'));
+      await step('Slack announcement', () => announceShipment(shipmentId, 'landed'));
+
+      // Bought wine does what its purchase said: reserve, hold, or raise the order.
+      // Not for a wine added on the dock: the line it is filed under is another wine's purchase.
+      if (!receivedItem.isAddedItem) {
+        await step('Purchase landing', () =>
+          landShipmentItems(
+            shipmentId,
+            [{ shipmentItemId: receivedItem.shipmentItemId, cases: casesReceived, bottlesPerCase: actualBottlesPerCase }],
+            ctx.user,
+          ),
+        );
+      }
+
+      // Orders released before this wine landed: point their waiting lines at it and hold it
+      await step('Waiting pick lists', () => resyncWaitingPickLists(lwin18));
+    };
+    after(afterReceipt);
 
     return {
       success: true,

@@ -1,9 +1,12 @@
 import { createTRPCRouter } from '@/lib/trpc/trpc';
 
+import adminCreateQuoteDraft from './controller/adminCreateQuoteDraft';
 import adminDeleteSalesQuote from './controller/adminDeleteSalesQuote';
+import adminGetLinePrices from './controller/adminGetLinePrices';
 import adminGetSalesQuote from './controller/adminGetSalesQuote';
 import adminGetSalesQuotes from './controller/adminGetSalesQuotes';
 import adminGetSelectableLines from './controller/adminGetSelectableLines';
+import adminMarkQuoteLost from './controller/adminMarkQuoteLost';
 import adminSaveSalesQuote from './controller/adminSaveSalesQuote';
 import adminSetSalesQuoteStatus from './controller/adminSetSalesQuoteStatus';
 
@@ -22,11 +25,15 @@ import adminSetSalesQuoteStatus from './controller/adminSetSalesQuoteStatus';
 const salesQuotesRouter = createTRPCRouter({
   admin: createTRPCRouter({
     selectableLines: adminGetSelectableLines,
+    linePrices: adminGetLinePrices,
     getMany: adminGetSalesQuotes,
     getOne: adminGetSalesQuote,
     save: adminSaveSalesQuote,
     setStatus: adminSetSalesQuoteStatus,
     delete: adminDeleteSalesQuote,
+    // staff turn a client's acceptance into a Zoho draft; never automatic
+    createZohoDraft: adminCreateQuoteDraft,
+    markLost: adminMarkQuoteLost,
   }),
 });
 

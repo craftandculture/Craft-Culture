@@ -42,7 +42,7 @@ const mergeDuplicateStockRows = async () => {
       SELECT lwin18, MAX(product_name) AS product_name, MAX(owner_name) AS owner_name,
              ARRAY_AGG(id::text ORDER BY created_at, id) AS stock_ids
         FROM wms_stock
-       GROUP BY owner_id, lwin18, location_id, shipment_id, not_for_sale
+       GROUP BY owner_id, lwin18, location_id, shipment_id, not_for_sale, pick_only
       HAVING COUNT(*) > 1
     `),
   );
@@ -112,7 +112,9 @@ const mergeDuplicateStockRows = async () => {
             row.lwin18 === keep.lwin18 &&
             row.locationId === keep.locationId &&
             row.shipmentId === keep.shipmentId &&
-            row.notForSale === keep.notForSale,
+            row.notForSale === keep.notForSale &&
+            // A row reserved for an order is not the owner's held parcel
+            row.pickOnly === keep.pickOnly,
         );
         if (!sameParcel) return null;
 

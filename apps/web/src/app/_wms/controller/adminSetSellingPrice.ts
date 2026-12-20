@@ -1,16 +1,16 @@
 import { adminProcedure } from '@/lib/trpc/procedures';
 
 import { setSellingPriceSchema } from '../schemas/pricingManagerSchema';
-import writeProductPricing from '../utils/writeProductPricing';
-
+import writeSellingPrice from '../utils/writeSellingPrice';
 
 /**
- * Upsert selling price for a product by LWIN18
+ * Save a wine's PC selling price for one holding
  *
- * Uses raw postgres-js client to bypass Drizzle's RLS query builder.
- * If no pricing row exists yet, creates one with only the selling price set.
+ * Written to the holding owner's pricing row, which the price lists read (see
+ * writeSellingPrice). Creates the wine's pricing row if it has none.
  *
  * @param lwin18 - The product LWIN18 identifier
+ * @param ownerId - The holding's owner, where known
  * @param sellingPricePerBottle - Selling price per bottle in USD
  */
 const adminSetSellingPrice = adminProcedure
@@ -18,10 +18,10 @@ const adminSetSellingPrice = adminProcedure
   .mutation(async ({ input, ctx }) => {
     const { lwin18, sellingPricePerBottle, ownerId } = input;
 
-    const written = await writeProductPricing({
+    const written = await writeSellingPrice({
       lwin18,
       ownerId,
-      set: { sellingPricePerBottle },
+      price: sellingPricePerBottle,
       userId: ctx.user.id,
     });
 

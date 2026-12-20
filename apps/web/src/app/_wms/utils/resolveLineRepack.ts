@@ -2,8 +2,10 @@ import { and, eq, gt, ilike, isNull, like, or } from 'drizzle-orm';
 
 import { wmsLocations, wmsStock } from '@/database/schema';
 
+
 import readLineVintage from './readLineVintage';
 import resolveRepackFromStock from './resolveRepackFromStock';
+import dropHeldStock from '../data/dropHeldStock';
 
 interface RepackParams {
   name: string;
@@ -13,6 +15,8 @@ interface RepackParams {
   quantity?: number | null;
   /** The Zoho line unit ('Case'/'Cases'/'Bottle'). */
   unit?: string | null;
+  /** A member's own delivery: their held bottles may be suggested */
+  ownerId?: string | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any;
 }
@@ -44,6 +48,7 @@ const resolveLineRepack = async ({
   description,
   quantity,
   unit,
+  ownerId,
   db,
 }: RepackParams) => {
   // Read in one place, because this screen and the pick-list picker were
@@ -106,6 +111,9 @@ const resolveLineRepack = async ({
 
   const rows = await db
     .select({
+      id: wmsStock.id,
+      ownerId: wmsStock.ownerId,
+      notForSale: wmsStock.notForSale,
       lwin18: wmsStock.lwin18,
       productName: wmsStock.productName,
       producer: wmsStock.producer,
@@ -125,7 +133,10 @@ const resolveLineRepack = async ({
       ),
     );
 
-  return resolveRepackFromStock(rows, { name, sku, description, quantity, unit });
+  // Never a bay holding another owner's held wine (SO-00337, 19 Dec 2026)
+  const free = await dropHeldStock(rows as { id: string; ownerId: string | null; lwin18: string; notForSale: boolean | null }[], { ownerId });
+
+  return resolveRepackFromStock(free as typeof rows, { name, sku, description, quantity, unit });
 };
 
 export default resolveLineRepack;

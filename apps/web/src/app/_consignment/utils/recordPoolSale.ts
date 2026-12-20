@@ -3,8 +3,10 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import withNumberRetry from '@/app/_cellar/utils/withNumberRetry';
 import type db from '@/database/client';
 import { poolSales, saleMandateLots, saleMandates } from '@/database/schema';
+import logger from '@/utils/logger';
 
 
+import describeCommissionShortfall from './describeCommissionShortfall';
 import generateSaleNumber from './generateSaleNumber';
 import { SELLABLE_STATUSES } from './mandateStatuses';
 import writeConsignmentSettlement from './writeConsignmentSettlement';
@@ -99,7 +101,8 @@ const recordPoolSale = async ({
     );
   }
 
-  const commissionPct = commissionPctFor(
+  /* What was agreed: the mandate's own rate, else the buyer's house rate */
+  const agreedPct = commissionPctFor(
     buyerAudience,
     mandate.commissionPctOverride,
   );
@@ -116,6 +119,31 @@ const recordPoolSale = async ({
     Math.round(mandate.askPerBottleUsd * bottles * 100) / 100;
 
   const commissionUsd = Math.round((saleTotalUsd - owedToOwnerUsd) * 100) / 100;
+
+  /*
+    The rate the sale actually earned. Commission is the remainder, so a sale
+    below the floor earns less than the agreed rate, and the sale recorded the
+    agreed rate beside a smaller amount: two figures that did not agree, and a
+    shortfall nobody was told about. The realised rate is recorded and the
+    shortfall named on the sale.
+  */
+  const shortfall = describeCommissionShortfall({
+    agreedPct,
+    saleTotalUsd,
+    commissionUsd,
+  });
+  const commissionPct = shortfall ? shortfall.realisedPct : agreedPct;
+
+  if (shortfall) {
+    logger.warn('[consignment] Pool sale below the agreed commission', {
+      mandateId,
+      mandateNumber: mandate.mandateNumber,
+      agreedPct,
+      realisedPct: shortfall.realisedPct,
+      commissionUsd,
+      saleTotalUsd,
+    });
+  }
 
   const sale = await withNumberRetry((attempt) =>
     tx.transaction(async (savepoint) => {
@@ -143,7 +171,7 @@ const recordPoolSale = async ({
           commissionUsd,
           source,
           recordedBy,
-          notes,
+          notes: [notes, shortfall?.note].filter(Boolean).join(' · ') || null,
         })
         .returning();
 

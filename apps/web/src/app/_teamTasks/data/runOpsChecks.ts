@@ -1,14 +1,16 @@
-import { and, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, ne, notInArray, sql } from 'drizzle-orm';
 
 import getDeliveryLinkExceptions from '@/app/_cellar/data/getDeliveryLinkExceptions';
 import type { DeliveryLinkExceptionKind } from '@/app/_cellar/data/getDeliveryLinkExceptions';
 import getAttentionGroups from '@/app/_logistics/data/getAttentionGroups';
+import getPaymentsBoard from '@/app/_payments/data/getPaymentsBoard';
 import {
   DISTRIBUTOR_SKU_LOCKED_STATUSES,
   PCO_STAGES,
 } from '@/app/_privateClientOrders/constants';
+import quoteFollowUps from '@/app/_salesQuotes/utils/quoteFollowUps';
 import findStockCounterDrift from '@/app/_wms/data/findStockCounterDrift';
-import db from '@/database/client';
+import db, { client } from '@/database/client';
 import type { PrivateClientOrder } from '@/database/schema';
 import {
   cellarApplications,
@@ -19,6 +21,8 @@ import {
   partners,
   privateClientOrders,
   quotes,
+  salesQuotes,
+  users,
   wmsPartnerRequests,
   wmsPickLists,
   zohoSalesOrders,
@@ -42,7 +46,7 @@ export interface OpsCheckResult {
   key: string;
   /** The job's title while anything is found */
   title: string;
-  area: 'Orders' | 'Logistics' | 'Private Cellar' | 'Warehouse';
+  area: 'Orders' | 'Logistics' | 'Private Cellar' | 'Warehouse' | 'Sales' | 'Finance';
   /** Who gets each part, by email; the first is tagged on urgent posts */
   owners: string[];
   /** Posted to #tasks the moment a new record is found */
@@ -774,6 +778,175 @@ const stockCounterCheck = async (): Promise<OpsCheckResult> => {
   };
 };
 
+const QUOTES_LIST = '/platform/admin/quote-builder';
+
+/**
+ * Sales quotes that need following up
+ *
+ * A quote went out and nobody looked at it again until the client had bought
+ * elsewhere or the offer had lapsed. Each part goes to whoever built the
+ * quote (else Kevin): chase an unanswered quote after 3 days, renew or chase
+ * one about to expire, and raise the Zoho draft for an acceptance a day old
+ * (the acceptance itself is posted to #tasks the moment it arrives).
+ */
+const quoteChecks = async (now: Date): Promise<OpsCheckResult[]> => {
+  const rows = await db
+    .select({
+      id: salesQuotes.id,
+      quoteRef: salesQuotes.quoteRef,
+      client: salesQuotes.client,
+      status: salesQuotes.status,
+      validUntil: salesQuotes.validUntil,
+      publishedAt: salesQuotes.publishedAt,
+      options: salesQuotes.options,
+      ownerEmail: users.email,
+    })
+    .from(salesQuotes)
+    .leftJoin(users, eq(users.id, salesQuotes.createdBy))
+    .where(ne(salesQuotes.status, 'draft'));
+
+  const { unanswered, expiring, noDraft } = quoteFollowUps(rows, now, dubaiToday(now));
+  const ownerOf = new Map(rows.map((r) => [r.id, r.ownerEmail ?? undefined]));
+  const label = (q: { quoteRef: string; client: string }) => `${q.quoteRef} · ${q.client}`;
+  const sentDay = (q: Pick<(typeof rows)[number], 'options' | 'publishedAt'>) =>
+    shortDay(q.options?.sentAt ? new Date(q.options.sentAt) : q.publishedAt);
+
+  return [
+    {
+      key: 'sales_quote_unanswered',
+      title: 'Quotes with no answer after 3 days',
+      area: 'Sales',
+      owners: [KEVIN],
+      urgent: false,
+      linkUrl: QUOTES_LIST,
+      complete: true,
+      findings: unanswered.map((q) => {
+        const views = q.options?.viewCount ?? 0;
+        return {
+          recordKey: q.id,
+          what: `${label(q)}: sent ${sentDay(q) ?? ''}, ${
+            views ? `opened ${views} time${views === 1 ? '' : 's'}, no answer` : 'not opened yet'
+          }. Follow up with the client`,
+          ownerEmail: ownerOf.get(q.id),
+          url: QUOTES_LIST,
+        };
+      }),
+    },
+    {
+      key: 'sales_quote_expiring',
+      title: 'Quotes expiring in the next 2 days',
+      area: 'Sales',
+      owners: [KEVIN],
+      urgent: false,
+      linkUrl: QUOTES_LIST,
+      complete: true,
+      findings: expiring.map((q) => ({
+        // keyed by the date, so extending the quote clears it and a new date is new work
+        recordKey: `${q.id}:${String(q.validUntil).slice(0, 10)}`,
+        what: `${label(q)}: valid until ${String(q.validUntil).slice(0, 10)}, no answer. Chase it or extend it`,
+        ownerEmail: ownerOf.get(q.id),
+        url: QUOTES_LIST,
+      })),
+    },
+    {
+      key: 'sales_quote_no_draft',
+      title: 'Accepted quotes with no Zoho draft',
+      area: 'Sales',
+      owners: [KEVIN],
+      urgent: false,
+      linkUrl: QUOTES_LIST,
+      complete: true,
+      findings: noDraft.map((q) => ({
+        recordKey: q.id,
+        what: `${label(q)}: accepted by ${q.options?.acceptance?.acceptedBy ?? 'the client'} ${
+          shortDay(q.options?.acceptance ? new Date(q.options.acceptance.acceptedAt) : null) ?? ''
+        }. Create the Zoho draft`,
+        ownerEmail: ownerOf.get(q.id),
+        url: QUOTES_LIST,
+      })),
+    },
+  ];
+};
+
+/**
+ * Leads from the "Request access" forms nobody has picked up after a day
+ *
+ * The forms write to access_requests (made by the marketing site, so it is
+ * not in this app's schema and may not exist on every database). The table
+ * has no "contacted" column, so ticking the part is the record that the lead
+ * was contacted: a ticked part is not reopened. Only the last 14 days are
+ * looked at, so the backlog does not arrive as one job.
+ */
+const leadCheck = async (): Promise<OpsCheckResult> => {
+  const result: OpsCheckResult = {
+    key: 'sales_lead_not_contacted',
+    title: 'New leads not contacted after a day',
+    area: 'Sales',
+    owners: [KEVIN],
+    urgent: false,
+    linkUrl: QUOTES_LIST,
+    complete: true,
+    findings: [],
+  };
+
+  try {
+    const leads = await client<
+      { id: string; name: string; company: string | null; email: string; listType: string; createdAt: Date }[]
+    >`
+      SELECT id::text AS id, name, company, email, list_type AS "listType", created_at AS "createdAt"
+      FROM access_requests
+      WHERE created_at < now() - interval '24 hours'
+        AND created_at > now() - interval '14 days'
+      ORDER BY created_at
+      LIMIT 200
+    `;
+
+    result.findings = leads.map((lead) => ({
+      recordKey: `lead:${lead.id}`,
+      what:
+        `${lead.name}${lead.company ? ` · ${lead.company}` : ''} (${lead.email}) asked for ` +
+        `${lead.listType === 'private' ? 'private-client' : 'trade'} access ${shortDay(new Date(lead.createdAt)) ?? ''}. ` +
+        'Contact them, then tick this',
+    }));
+  } catch {
+    // No such table here: report nothing, and tick nothing off
+    result.complete = false;
+  }
+
+  return result;
+};
+
+/**
+ * Overdue customer invoices nobody has booked a chase for
+ *
+ * Read from the Payments board, so its rules (Centaurus's monthly cycle, City
+ * Drinks' pay-on-delivery, consignment and very old items kept apart) decide
+ * what is overdue. A row with a status or a next chase date set is in hand.
+ */
+const paymentChecks = async (): Promise<OpsCheckResult> => {
+  const board = await getPaymentsBoard();
+  const unchased = board.groups.filter(
+    (g) => g.side === 'in' && g.overdue && !g.nextChaseOn && g.status === 'overdue',
+  );
+
+  return {
+    key: 'finance_overdue_no_chase',
+    title: 'Overdue invoices with no chase booked',
+    area: 'Finance',
+    owners: [LARAINE, KEVIN],
+    urgent: false,
+    linkUrl: '/platform/admin/payments',
+    complete: true,
+    findings: unchased.map((g) => ({
+      recordKey: g.key,
+      what:
+        `${g.name}: ${g.label}, ${g.currency} ${Math.round(g.amount).toLocaleString('en-US')} ` +
+        `overdue${g.overdueDays != null ? ` ${g.overdueDays} days` : ''}. Chase it and book the next date`,
+      url: '/platform/admin/payments',
+    })),
+  };
+};
+
 /**
  * Run every ops check the Index has, for the Team Tasks sync
  *
@@ -797,6 +970,9 @@ const runOpsChecks = async (now = new Date()) => {
     intakeChecks(now),
     logisticsChecks(now),
     stockCounterCheck().then((r) => [r]),
+    quoteChecks(now),
+    leadCheck().then((r) => [r]),
+    paymentChecks().then((r) => [r]),
   ]);
 
   const failed = settled.filter((s) => s.status === 'rejected').map((s) => String((s as PromiseRejectedResult).reason));

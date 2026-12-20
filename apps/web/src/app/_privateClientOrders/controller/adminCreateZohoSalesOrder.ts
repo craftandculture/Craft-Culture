@@ -19,6 +19,7 @@ import planZohoSalesOrder, {
   CLAIM,
   CLAIM_TIMEOUT_MS,
 } from '../utils/planZohoSalesOrder';
+import getUnlinkedSalesOrders from '../utils/unlinkedSalesOrders';
 
 /**
  * Raise a draft Zoho sales order from a private client order
@@ -183,12 +184,31 @@ const adminCreateZohoSalesOrder = adminProcedure
       const { salesOrders: existingOrders } = await listSalesOrders({
         referenceNumber: orderNumber,
       });
-      const matches = (existingOrders ?? []).filter(
+      const live = (existingOrders ?? []).filter(
         (order) =>
           order.status !== 'void' &&
           (order.reference_number ?? '').trim().toLowerCase() ===
             orderNumber.toLowerCase(),
       );
+
+      /*
+        A sales order unlinked on purpose is never linked back. It was dropped
+        to change the order, so it carries the old prices, and linking it
+        undid the unlink in one press. While it is still live in Zoho, raising
+        a new one alongside it would be a duplicate, so the raise stops and
+        says so; once it is voided there, the raise goes ahead.
+      */
+      const unlinked = await getUnlinkedSalesOrders(input.orderId);
+      const stale = live.find((order) => unlinked.has(order.salesorder_id));
+
+      if (stale) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: `${stale.salesorder_number} is still open in Zoho with the old prices. Void it in Zoho, then raise again.`,
+        });
+      }
+
+      const matches = live;
       const existing = matches.find((order) => order.customer_id === customerId);
 
       if (existing) {

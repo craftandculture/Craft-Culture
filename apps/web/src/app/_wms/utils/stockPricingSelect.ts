@@ -5,6 +5,7 @@ import {
   wmsStock,
 } from '@/database/schema';
 
+import lwinPakKey from './lwinPakKey';
 import { ownerPriced } from './ownerPricingJoin';
 
 /**
@@ -20,7 +21,9 @@ import { ownerPriced } from './ownerPricingJoin';
  *
  * Use in a query over `wms_stock` grouped by `(lwin18, owner_id)`, joined to
  * `wms_product_pricing` pack-agnostically, `ownerPricingJoin` (`opp`),
- * `wms_owner_pricing_settings` on the owner and `lotShipmentCost` (`ship`).
+ * `wms_owner_pricing_settings` on the owner and `pricingLotShipmentCost`
+ * (`ship`), which gives every row of the group the same cost lot whatever
+ * rows the query keeps.
  * Turn the result into a price with `stockPricingInput` and then
  * `pricePricingManagerRow`.
  *
@@ -31,7 +34,11 @@ import { ownerPriced } from './ownerPricingJoin';
  *     .groupBy(wmsStock.lwin18, wmsStock.ownerId);
  */
 const stockPricingSelect = {
-  /* The newest lot's paid and landed cost — see lotShipmentCost */
+  /*
+    The pricing lot's paid and landed cost. With pricingLotShipmentCost every
+    row of the group carries the same lot, so taking the first is the lot;
+    with the per-row lotShipmentCost it is the newest kept row's.
+  */
   lotProductCost: sql<
     number | null
   >`(array_agg(ship.product_cost ORDER BY ${wmsStock.receivedAt} DESC NULLS LAST))[1]`,
@@ -75,6 +82,16 @@ const stockPricingSelect = {
   >`MAX(${ownerPriced('sellingPricePerBottle')})`,
   /* A spirit's old single margin, read as its In Bond margin */
   sellMarginPct: sql<number | null>`MAX(${ownerPriced('sellMarginPct')})`,
+  /*
+    A PC price typed for this owner in the old per-owner table, matched
+    pack-agnostically. PC prices are now saved on the owner's pricing row;
+    this is read so none typed before that is lost.
+  */
+  ownerPcPrice: sql<number | null>`MAX((
+    SELECT MAX(op.pc_selling_price_per_bottle) FROM wms_owner_pricing op
+     WHERE ${lwinPakKey(sql`op.lwin18`)} = ${lwinPakKey(wmsStock.lwin18)}
+       AND op.owner_id = ${wmsStock.ownerId}
+  ))`,
   /* Margins typed on this line, which beat the owner's rates */
   b2bMarginPct: sql<number | null>`MAX(${ownerPriced('b2bMarginPct')})`,
   pcMarginPct: sql<number | null>`MAX(${ownerPriced('pcMarginPct')})`,

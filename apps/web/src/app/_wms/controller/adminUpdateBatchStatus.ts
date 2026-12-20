@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 
 import advancePcoStockFromWarehouse from '@/app/_privateClientOrders/data/advancePcoStockFromWarehouse';
 import noteBatchReady from '@/app/_warehouseUpdates/data/noteBatchReady';
@@ -7,7 +7,6 @@ import announceDispatch from '@/app/_wms/data/announceDispatch';
 import db from '@/database/client';
 import {
   privateClientOrderItems,
-  privateClientOrders,
   wmsDispatchBatchOrders,
   wmsDispatchBatches,
   wmsPickLists,
@@ -120,17 +119,13 @@ const adminUpdateBatchStatus = wmsOperatorProcedure
       const orderIds = batchOrders.map((o) => o.orderId);
 
       if (orderIds.length > 0) {
-        // Update orders: dispatched → stock_in_transit, delivered → with_distributor
-        const newOrderStatus =
-          status === 'dispatched' ? 'stock_in_transit' : 'with_distributor';
-
-        await db
-          .update(privateClientOrders)
-          .set({
-            status: newOrderStatus,
-            updatedAt: new Date(),
-          })
-          .where(inArray(privateClientOrders.id, orderIds));
+        /*
+          PCO statuses move in advancePcoStockFromWarehouse (below), forward
+          only and for PCOs reached through their Zoho order too. Setting them
+          here for the batch's raw ids missed every PCO shipped as its Zoho
+          order (PCO-2026-00140 stayed "Client Paid") and could move a
+          delivered or cancelled PCO backwards.
+        */
 
         // Update Zoho orders (IDs that don't match Zoho rows are no-ops)
         const newZohoStatus =
@@ -142,7 +137,7 @@ const adminUpdateBatchStatus = wmsOperatorProcedure
             status: newZohoStatus,
             updatedAt: new Date(),
           })
-          .where(inArray(zohoSalesOrders.id, orderIds));
+          .where(and(inArray(zohoSalesOrders.id, orderIds), ne(zohoSalesOrders.status, 'cancelled')));
 
         // Create dispatch movement records for audit trail
         if (status === 'dispatched') {

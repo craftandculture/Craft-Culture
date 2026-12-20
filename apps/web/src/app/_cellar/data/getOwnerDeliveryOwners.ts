@@ -42,6 +42,7 @@ const getOwnerDeliveryOwners = async (orderIds: (string | null)[]) => {
     .select({
       id: zohoSalesOrders.id,
       pcoId: zohoSalesOrders.privateClientOrderId,
+      zohoId: zohoSalesOrders.zohoSalesOrderId,
       ref: zohoSalesOrders.referenceNumber,
     })
     .from(zohoSalesOrders)
@@ -61,6 +62,8 @@ const getOwnerDeliveryOwners = async (orderIds: (string | null)[]) => {
       pcoNumber: privateClientOrders.orderNumber,
       status: privateClientOrders.status,
       deliveredAt: privateClientOrders.deliveredAt,
+      linkedZohoId: privateClientOrders.zohoSalesOrderId,
+      releaseStatus: cellarReleaseRequests.status,
       ownerId: cellarReleaseRequests.partnerId,
     })
     .from(privateClientOrders)
@@ -93,10 +96,22 @@ const getOwnerDeliveryOwners = async (orderIds: (string | null)[]) => {
   }
   for (const so of salesOrders) {
     const refNumber = so.ref?.match(/PCO-\d{4}-\d+/i)?.[0]?.toUpperCase();
+    /*
+      The reference is free text (the LPO tool copies a client's PO number into
+      it), so it counts only for a live release whose PCO has no other Zoho
+      order linked — the same guards as getReleaseOwnerForZohoOrder. Without
+      them a trade order quoting a member's PCO number was treated as their
+      delivery, and their held bottles were offered to it (sweep, 19 Dec 2026).
+    */
+    const byReference = refNumber ? byNumber.get(refNumber) : undefined;
+    const referenceTrusted =
+      !!byReference &&
+      !['draft', 'cancelled'].includes(byReference.releaseStatus ?? '') &&
+      (!byReference.linkedZohoId || byReference.linkedZohoId === so.zohoId);
     const viaRef = so.pcoId
       ? byPcoId.get(so.pcoId)
-      : refNumber
-        ? byNumber.get(refNumber)
+      : referenceTrusted
+        ? byReference
         : undefined;
     if (viaRef) result.set(so.id, describe(viaRef));
   }

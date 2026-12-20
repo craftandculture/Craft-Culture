@@ -11,9 +11,11 @@ import {
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
 import { repackByStockSchema } from '../schemas/repackSchema';
+import findStockMergeRow from '../utils/findStockMergeRow';
 import generateCaseLabelBarcode from '../utils/generateCaseLabelBarcode';
 import generateMovementNumber from '../utils/generateMovementNumber';
 import generateRepackNumber from '../utils/generateRepackNumber';
+import refuseRepeatedAction from '../utils/refuseRepeatedAction';
 
 type Tx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -68,22 +70,15 @@ const findOrCreateStock = async (
     reExportBoeNumber: string | null;
   },
 ) => {
-  const [existing] = await tx
-    .select()
-    .from(wmsStock)
-    .where(
-      and(
-        eq(wmsStock.locationId, targetLocationId),
-        eq(wmsStock.lwin18, targetLwin18),
-        eq(wmsStock.ownerId, sourceStock.ownerId),
-        // Held wine never merges into a listed row
-        eq(wmsStock.notForSale, sourceStock.notForSale),
-        eq(wmsStock.pickOnly, sourceStock.pickOnly),
-        sourceStock.lotNumber === null
-          ? isNull(wmsStock.lotNumber)
-          : eq(wmsStock.lotNumber, sourceStock.lotNumber),
-      ),
-    );
+  // Same wine, bay, owner, shipment and hold only (see findStockMergeRow)
+  const existing = await findStockMergeRow(tx, {
+    lwin18: targetLwin18,
+    locationId: targetLocationId,
+    ownerId: sourceStock.ownerId,
+    shipmentId: sourceStock.shipmentId,
+    notForSale: sourceStock.notForSale,
+    pickOnly: sourceStock.pickOnly,
+  });
 
   if (existing) {
     await tx
@@ -256,6 +251,8 @@ const adminRepack = wmsOperatorProcedure
       const movementNumberIn = await generateMovementNumber();
 
       return await db.transaction(async (tx) => {
+        await refuseRepeatedAction(tx, input.idempotencyKey);
+
         // Decrease source stock
 
         await tx
@@ -365,6 +362,9 @@ const adminRepack = wmsOperatorProcedure
             : `Repacked to ${targetCaseConfig}-pack (${repackNumber})`,
           performedBy: ctx.user.id,
           performedAt: new Date(),
+          fromOwnerId: sourceStock.ownerId,
+          stockId: sourceStock.id,
+          idempotencyKey: input.idempotencyKey ? `${input.idempotencyKey}:0` : null,
         });
 
         await tx.insert(wmsStockMovements).values({
@@ -483,6 +483,8 @@ const adminRepack = wmsOperatorProcedure
     }
 
     return await db.transaction(async (tx) => {
+      await refuseRepeatedAction(tx, input.idempotencyKey);
+
       // Decrease source stock by 1
 
       await tx
@@ -608,6 +610,9 @@ const adminRepack = wmsOperatorProcedure
         notes: `Custom split to ${removedConfig}-pack + ${remainingConfig}-pack (${repackNumber})`,
         performedBy: ctx.user.id,
         performedAt: new Date(),
+        fromOwnerId: sourceStock.ownerId,
+        stockId: sourceStock.id,
+        idempotencyKey: input.idempotencyKey ? `${input.idempotencyKey}:0` : null,
       });
 
       await tx.insert(wmsStockMovements).values({

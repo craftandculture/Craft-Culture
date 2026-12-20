@@ -15,10 +15,12 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 import AdminPageHeader from '@/app/_admin/components/AdminPageHeader';
+import { OVERDUE_WARNING_PREFIX } from '@/app/_payments/utils/overdueForCustomer';
 import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
 import Card from '@/app/_ui/components/Card/Card';
 import CardContent from '@/app/_ui/components/Card/CardContent';
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import DraftHoldsPanel from '@/app/_zohoSalesOrders/components/DraftHoldsPanel';
@@ -70,10 +72,14 @@ const ZohoSalesOrdersPage = () => {
         void refetchOutstanding();
       },
       onError: (error) => {
+        // an overdue-invoice warning is answered in a dialog, not a toast
+        if (error.message.startsWith(OVERDUE_WARNING_PREFIX)) return;
         toast.error(error.message || 'Failed to release to pick');
       },
     }),
   );
+
+  const { confirm, confirmDialog } = useConfirmDialog();
 
   const { mutate: syncOrders, isPending: isSyncing } = useMutation(
     api.zohoSalesOrders.sync.mutationOptions({
@@ -197,8 +203,26 @@ const ZohoSalesOrdersPage = () => {
     });
   };
 
+  /*
+    The server warns when the customer has overdue invoices; releasing anyway
+    is a deliberate second step, sent back so the server knows it was seen.
+  */
   const handleReleaseToPick = (salesOrderId: string) => {
-    releaseToPick({ salesOrderId });
+    releaseToPick(
+      { salesOrderId },
+      {
+        onError: async (error) => {
+          if (!error.message.startsWith(OVERDUE_WARNING_PREFIX)) return;
+          const go = await confirm({
+            title: 'This customer has overdue invoices',
+            description: error.message.slice(OVERDUE_WARNING_PREFIX.length).trim(),
+            confirmLabel: 'Release anyway',
+            tone: 'danger',
+          });
+          if (go) releaseToPick({ salesOrderId, releaseDespiteOverdue: true });
+        },
+      },
+    );
   };
 
   return (
@@ -531,6 +555,7 @@ const ZohoSalesOrdersPage = () => {
           </div>
         )}
       </div>
+      {confirmDialog}
     </div>
   );
 };

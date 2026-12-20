@@ -1,11 +1,12 @@
 import { TRPCError } from '@trpc/server';
-import { and, eq, gt, inArray, like, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, like, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import getOwnerDeliveryOwners from '@/app/_cellar/data/getOwnerDeliveryOwners';
 import advancePcoStockFromWarehouse from '@/app/_privateClientOrders/data/advancePcoStockFromWarehouse';
 import noteBatchReady from '@/app/_warehouseUpdates/data/noteBatchReady';
 import announceDispatch from '@/app/_wms/data/announceDispatch';
+import getOrderStockOwner from '@/app/_wms/data/getOrderStockOwner';
 import db from '@/database/client';
 import {
   partners,
@@ -31,6 +32,7 @@ import generateBatchNumber from '../utils/generateBatchNumber';
 import generateDeliveryNoteNumber from '../utils/generateDeliveryNoteNumber';
 import generateMovementNumber from '../utils/generateMovementNumber';
 import lwinPackAgnosticPattern from '../utils/lwinPackAgnosticPattern';
+import refuseOtherDistributorsOrders from '../utils/refuseOtherDistributorsOrders';
 import releaseStockReservations from '../utils/releaseStockReservations';
 import renderDeliveryNotePDF from '../utils/renderDeliveryNotePDF';
 
@@ -99,6 +101,9 @@ const adminQuickDispatch = wmsOperatorProcedure
       ...new Set(orderIds.filter((o) => o.type === 'pco').map((o) => o.id)),
     ];
 
+    // The distributor chosen on screen must be the orders' own (a mis-tap named their clients to another)
+    await refuseOtherDistributorsOrders({ distributorId, zohoOrderIds, pcoIds: pcoOrderIds });
+
     const now = new Date();
 
     /*
@@ -131,11 +136,25 @@ const adminQuickDispatch = wmsOperatorProcedure
                   id: privateClientOrders.id,
                   orderNumber: privateClientOrders.orderNumber,
                   partnerId: privateClientOrders.partnerId,
+                  zohoSalesOrderId: privateClientOrders.zohoSalesOrderId,
+                  status: privateClientOrders.status,
                 })
                 .from(privateClientOrders)
                 .where(inArray(privateClientOrders.id, pcoOrderIds))
                 .for('update')
             : [];
+
+        // A cancelled order never ships, whatever the list showed when it loaded
+        const cancelled = [
+          ...zohoRows.filter((row) => row.status === 'cancelled').map((row) => row.salesOrderNumber),
+          ...pcoRows.filter((row) => row.status === 'cancelled').map((row) => row.orderNumber),
+        ];
+        if (cancelled.length > 0) {
+          throw new TRPCError({
+            code: 'CONFLICT',
+            message: `Cancelled, so not dispatched: ${cancelled.join(', ')}. Refresh the list.`,
+          });
+        }
 
         // Already on a dispatch batch: a retry or a second tap. Never twice.
         const alreadyDispatched = [
@@ -168,6 +187,56 @@ const adminQuickDispatch = wmsOperatorProcedure
             code: 'CONFLICT',
             message: `Already dispatched: ${alreadyDispatched.join(', ')}. Refresh the list.`,
           });
+        }
+
+        /*
+          A PCO with a Zoho order ships through that order: its pick list and
+          batch are the order's. Dispatching the PCO as well took its wine off
+          the shelf a second time, so a PCO that has one is never dispatched on
+          its own. Linked by the order's PCO id, the PCO's Zoho id, or the PCO
+          number in the order's reference.
+        */
+        if (pcoRows.length > 0) {
+          const linked = await tx
+            .select({
+              salesOrderNumber: zohoSalesOrders.salesOrderNumber,
+              privateClientOrderId: zohoSalesOrders.privateClientOrderId,
+              zohoSalesOrderId: zohoSalesOrders.zohoSalesOrderId,
+              referenceNumber: zohoSalesOrders.referenceNumber,
+            })
+            .from(zohoSalesOrders)
+            .where(
+              and(
+                ne(zohoSalesOrders.status, 'cancelled'),
+                or(
+                  inArray(
+                    zohoSalesOrders.privateClientOrderId,
+                    pcoRows.map((row) => row.id),
+                  ),
+                  ...pcoRows
+                    .filter((row) => !!row.zohoSalesOrderId)
+                    .map((row) => eq(zohoSalesOrders.zohoSalesOrderId, row.zohoSalesOrderId!)),
+                  ...pcoRows.map((row) => sql`${zohoSalesOrders.referenceNumber} ILIKE ${`%${row.orderNumber}%`}`),
+                ),
+              ),
+            );
+          const shipsThroughOrder = pcoRows
+            .map((pco) => {
+              const order = linked.find(
+                (so) =>
+                  so.privateClientOrderId === pco.id ||
+                  (!!pco.zohoSalesOrderId && so.zohoSalesOrderId === pco.zohoSalesOrderId) ||
+                  (so.referenceNumber ?? '').toUpperCase().includes(pco.orderNumber.toUpperCase()),
+              );
+              return order ? `${pco.orderNumber} (ships as ${order.salesOrderNumber})` : null;
+            })
+            .filter((label): label is string => !!label);
+          if (shipsThroughOrder.length > 0) {
+            throw new TRPCError({
+              code: 'CONFLICT',
+              message: `These go out through their Zoho order, not on their own: ${shipsThroughOrder.join(', ')}. Dispatch the Zoho order instead.`,
+            });
+          }
         }
 
         // Where each order is in picking. Lines scanned on a pick list have
@@ -277,6 +346,23 @@ const adminQuickDispatch = wmsOperatorProcedure
           pick list, which relabels what is left — here it would take a whole
           case for every bottle.
         */
+        const saleOwners = new Map<string, string | null>();
+        const saleOwnerOf = async (orderId: string) => {
+          if (!orderId) return null;
+          if (!saleOwners.has(orderId)) {
+            const [order] = await tx
+              .select({ referenceNumber: zohoSalesOrders.referenceNumber })
+              .from(zohoSalesOrders)
+              .where(eq(zohoSalesOrders.id, orderId))
+              .limit(1);
+            const owner = order
+              ? await getOrderStockOwner({ db: tx, referenceNumber: order.referenceNumber })
+              : null;
+            saleOwners.set(orderId, owner?.ownerId ?? null);
+          }
+          return saleOwners.get(orderId) ?? null;
+        };
+
         const drawLine = async ({
           orderId,
           orderNumber,
@@ -346,12 +432,15 @@ const adminQuickDispatch = wmsOperatorProcedure
             another partner's for-sale row of the same wine.
           */
           const ownDeliveryOwnerId = ownDeliveries.get(orderId)?.ownerId;
+          // A consignment order (CONSIGNMENT_<TAG>) sells its owner's wine and nobody else's
+          const saleOwnerId = ownDeliveryOwnerId ? null : await saleOwnerOf(orderId);
 
           const usable = rows
             .filter((row) =>
               ownDeliveryOwnerId
                 ? row.ownerId === ownDeliveryOwnerId
-                : reservedHere.has(row.id) || !row.notForSale,
+                : (reservedHere.has(row.id) || !row.notForSale) &&
+                  (!saleOwnerId || row.ownerId === saleOwnerId),
             )
             .filter((row) =>
               isBottleLine
@@ -550,18 +639,7 @@ const adminQuickDispatch = wmsOperatorProcedure
 
         // PCO orders
         if (pcoRows.length > 0) {
-          await tx
-            .update(privateClientOrders)
-            .set({
-              status: 'stock_in_transit',
-              updatedAt: now,
-            })
-            .where(
-              inArray(
-                privateClientOrders.id,
-                pcoRows.map((o) => o.id),
-              ),
-            );
+          // Their status moves after the batch commits, forward only (advancePcoStockFromWarehouse)
 
           const [casesResult] = await tx
             .select({
@@ -669,6 +747,14 @@ const adminQuickDispatch = wmsOperatorProcedure
     let deliveryNote: { pdfUrl: string; deliveryNoteNumber: string } | null =
       null;
 
+    /*
+      The batch has committed and the stock has left. A failure making the
+      delivery note (a blob outage) used to end the request here, so the PCOs
+      never moved on, nobody was told, and a retry was refused as "already
+      dispatched". The note is now best effort; everything after it always runs.
+    */
+    let deliveryNoteError: string | null = null;
+    try {
     if (generateDeliveryNote && batchOrderInserts.length > 0) {
       // Get Zoho order details for the PDF
       const ordersWithItems = await Promise.all(
@@ -774,6 +860,10 @@ const adminQuickDispatch = wmsOperatorProcedure
         };
       }
     }
+    } catch (error) {
+      deliveryNoteError = error instanceof Error ? error.message : String(error);
+      console.error('Quick dispatch: delivery note failed after the batch was dispatched', { batchNumber, error });
+    }
 
     await advancePcoStockFromWarehouse({
       orderIds: orderIds.map((order) => order.id),
@@ -789,7 +879,9 @@ const adminQuickDispatch = wmsOperatorProcedure
       success: true,
       batch: updatedBatch ?? batch,
       deliveryNote,
-      message: `Dispatched ${batchOrderInserts.length} orders (${totalCases} cases) as ${batchNumber}`,
+      message: deliveryNoteError
+        ? `Dispatched ${batchOrderInserts.length} orders (${totalCases} cases) as ${batchNumber}. The delivery note could not be made: generate it from the batch page.`
+        : `Dispatched ${batchOrderInserts.length} orders (${totalCases} cases) as ${batchNumber}`,
     };
   });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import inboundPricingInput from './inboundPricingInput';
-import priceListPrice from './priceListPrice';
+import priceListPrice, { mandateFloorPerBottle } from './priceListPrice';
 import pricePricingManagerRow from './pricePricingManagerRow';
 import stockPricingInput from './stockPricingInput';
 import type { StockPricingRaw } from './stockPricingInput';
@@ -95,7 +95,7 @@ describe('priceListPrice', () => {
     expect(round2(ibPerBottle)).toBe(round2(pmShows(raw).inBond ?? 0));
   });
 
-  it('prices each owner on their own figures and lists the higher price', () => {
+  it('prices each owner on their own figures and lists the lower price', () => {
     const ihab = group([lot(80, 95, '2026-06-01')], {
       costOverridePerBottle: 10,
       ownerInbondPct: 15,
@@ -104,46 +104,55 @@ describe('priceListPrice', () => {
       isZeroTransferOwner: 1,
       b2bMarginPct: 5,
     });
-    const ihabIb = (80 + 15 + 2.5 + 10) / 0.85; // 126.47
-    const cruratedIb = (90 + 10 + 0) / 0.95; // 105.26
+    const ihabIb = round2((80 + 15 + 2.5 + 10) / 0.85); // 126.47
+    const cruratedIb = round2((90 + 10 + 0) / 0.95); // 105.26
 
     const { ibPerBottle } = priceListPrice([
       stockPricingInput(ihab),
       stockPricingInput(crurated),
     ]);
 
-    expect(round2(ibPerBottle)).toBe(round2(Math.max(ihabIb, cruratedIb)));
-    expect(round2(ibPerBottle)).toBe(
-      round2(Math.max(pmShows(ihab).inBond ?? 0, pmShows(crurated).inBond ?? 0)),
-    );
+    // The lower price, but never below the dearer holder's landed cost (Ihab: 107.50)
+    expect(ibPerBottle).toBe(Math.max(Math.min(ihabIb, cruratedIb), 80 + 15 + 2.5 + 10));
 
     // The old mix: Crurated's import and freight with Ihab's override and margin
     const mixed = (90 + 15 + 2.5 + 10) / 0.85;
     expect(round2(ibPerBottle)).not.toBe(round2(mixed));
   });
 
-  it('averages several holders by the bottles each lists, never under a landed cost', () => {
+  it('lists several holders at the lowest price any of them set, never an average', () => {
+    /*
+      In Bond 122.22 and 100, landed 110 and 90: the line takes the lower
+      price, raised to the dearer holder's landed cost so neither sells at a loss
+    */
     const dear = group([lot(100, 110, '2026-06-01')], { isZeroTransferOwner: 1 });
     const cheap = group([lot(80, 90, '2026-06-01')], { isZeroTransferOwner: 1 });
+    const unpriced = group([], {});
     const holders = [stockPricingInput(dear), stockPricingInput(cheap)];
-    const dearIb = 110 / 0.9; // 122.22
-    const cheapIb = 90 / 0.9; // 100.00
 
-    // One bottle each: the average, not the dearer price
-    expect(round2(priceListPrice(holders, 0, [1, 1]).ibPerBottle)).toBe(
-      round2((dearIb + cheapIb) / 2),
-    );
+    expect(priceListPrice(holders).ibPerBottle).toBe(110);
+    // An unpriced holder has no price to offer, so it cannot pull the line to 0
+    expect(
+      priceListPrice([...holders, stockPricingInput(unpriced)]).ibPerBottle,
+    ).toBe(110);
+    // A single holder is never floored at anyone else's cost
+    expect(priceListPrice([stockPricingInput(cheap)]).ibPerBottle).toBe(100);
 
-    // Weighted towards the cheaper lot, but never under the dearer landed cost
-    expect(round2(priceListPrice(holders, 0, [1, 3]).ibPerBottle)).toBe(110);
-
-    // Nor under the highest live ask, grossed up
-    expect(round2(priceListPrice(holders, 110, [1, 1]).ibPerBottle)).toBe(
+    // Never under the highest live ask, grossed up
+    expect(round2(priceListPrice(holders, 110).ibPerBottle)).toBe(
       round2(110 / 0.95),
     );
 
-    // Without bottle counts the line keeps the highest holder's price
-    expect(round2(priceListPrice(holders).ibPerBottle)).toBe(round2(dearIb));
+    // A mandate agreed at 10% floors at ask ÷ 0.9, not ask ÷ 0.95
+    expect(
+      round2(priceListPrice(holders, 110, undefined, mandateFloorPerBottle(110, 10)).ibPerBottle),
+    ).toBe(round2(110 / 0.9));
+  });
+
+  it('grosses a mandate floor up at its agreed commission, else the higher house rate', () => {
+    expect(mandateFloorPerBottle(95)).toBeCloseTo(100, 10);
+    expect(mandateFloorPerBottle(90, 10)).toBeCloseTo(100, 10);
+    expect(mandateFloorPerBottle(0, 10)).toBe(0);
   });
 
   it('applies the transfer and logistics rule of the owner, not of another', () => {
@@ -165,12 +174,13 @@ describe('priceListPrice', () => {
     // Any other partner: no logistics fallback, $2.50 transfer
     expect(round2(partner.ibPerBottle)).toBe(round2(102.5 / 0.9));
 
-    // Two holders: each keeps their own rule; the list takes the higher
+    // Two holders: each keeps their own rule; the list takes the lower, but
+    // never below C&C's landed 125, or C&C's bottles would sell at a loss
     const both = priceListPrice([
       stockPricingInput(noFreight({ isCraftCulture: 1 })),
       stockPricingInput(noFreight({ isZeroTransferOwner: 1 })),
     ]);
-    expect(both.ibPerBottle).toBe(cc.ibPerBottle);
+    expect(both.ibPerBottle).toBe(125);
   });
 
   it('derives PC from the rounded In Bond price, as the Pricing Manager does', () => {
@@ -183,7 +193,7 @@ describe('priceListPrice', () => {
       stockPricingInput(raw),
     ]);
 
-    expect(pcPerBottle).toBe(round2(ibPerBottle) / 0.8);
+    expect(pcPerBottle).toBe(round2(round2(ibPerBottle) / 0.8));
     expect(pcPerBottle).toBe(pmShows(raw).sellPrice);
   });
 
@@ -288,19 +298,46 @@ describe('priceListPrice', () => {
 });
 
 describe('inboundPricingInput', () => {
-  it('prices in-transit wine on the air-freight estimate until freight lands', () => {
-    const line = inboundPricingInput({
+  it("prices unfreighted in-transit wine on the landed rule, not a flat estimate", () => {
+    const partner = inboundPricingInput({
       importPricePerBottle: 100,
       allocatedFreight: 0,
       category: 'Wine',
     });
-    const { ibPerBottle } = priceListPrice([line]);
+    const cc = inboundPricingInput({
+      importPricePerBottle: 100,
+      allocatedFreight: 0,
+      category: 'Wine',
+      isCraftCulture: 1,
+    });
+    const spirit = inboundPricingInput({
+      importPricePerBottle: 100,
+      allocatedFreight: 14,
+      category: 'Spirits',
+      isCraftCulture: 1,
+    });
 
-    // $20 estimate + $2.50 transfer at the 10% default — not 0%
-    expect(round2(ibPerBottle)).toBe(round2(122.5 / 0.9));
+    // A partner's wine: no freight until it is allocated, $2.50 transfer, 10%
+    expect(priceListPrice([partner]).ibPerBottle).toBe(round2(102.5 / 0.9));
+    // C&C's wine: the $22.50 fallback, as once it lands
+    expect(priceListPrice([cc]).ibPerBottle).toBe(round2(125 / 0.9));
+    // A spirit never takes freight
+    expect(priceListPrice([spirit]).ibPerBottle).toBe(round2(102.5 / 0.9));
   });
 
-  it('prices each shipment separately and keeps the higher', () => {
+  it('uses the live shipment freight once it is allocated', () => {
+    const line = inboundPricingInput({
+      importPricePerBottle: 100,
+      allocatedFreight: 14.2,
+      category: 'Wine',
+      isCraftCulture: 1,
+    });
+
+    expect(line.systemLogistics).toBe(14.2);
+    expect(priceListPrice([line]).ibPerBottle).toBe(round2(116.7 / 0.9));
+  });
+
+  it('prices each shipment separately and keeps the lower', () => {
     const early = inboundPricingInput({
       importPricePerBottle: 100,
       allocatedFreight: 12,
@@ -313,7 +350,7 @@ describe('inboundPricingInput', () => {
     });
 
     expect(priceListPrice([early, late]).ibPerBottle).toBe(
-      Math.max(112 / 0.9, 122.5 / 0.8),
+      Math.min(round2(112 / 0.9), round2(122.5 / 0.8)),
     );
   });
 });

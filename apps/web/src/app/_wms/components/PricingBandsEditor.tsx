@@ -199,7 +199,8 @@ const PricingBandsEditor = ({
                         </span>{' '}
                         /{' '}
                         <span className="font-semibold text-violet-600">
-                          ${priceAt(row.minLandedPerBottle, row.pcMarginPct).toFixed(2)}
+                          {/* PC is stacked on the In Bond price, as every price is */}
+                          ${priceAt(priceAt(row.minLandedPerBottle, row.b2bMarginPct), row.pcMarginPct).toFixed(2)}
                         </span>
                       </td>
                       <td className="py-2 text-right">

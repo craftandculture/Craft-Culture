@@ -39,8 +39,16 @@ export interface PreparedLine {
   bottleUsd: number;
   caseAed: number;
   caseUsd: number;
+  /**
+   * The price of one ordering unit before rounding, which a derived column
+   * (TBS × 1.18, a GP scenario) multiplies so it rounds once, not twice
+   */
+  unitAedExact: number;
+  unitUsdExact: number;
   baseKey: string;
   vintageYear: number;
+  /** The line's position in the quote as stored, for the accept form */
+  index?: number;
 }
 
 /** A quote line as held in the builder's local editing state. */

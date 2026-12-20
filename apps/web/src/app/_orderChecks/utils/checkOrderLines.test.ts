@@ -8,7 +8,7 @@ const KEY = '1012781-2016-00750';
 const ctx = (over: Partial<CheckContext> = {}): CheckContext => ({
   currency: 'USD',
   toUsd: 1,
-  listPerBottle: new Map([[KEY, 50]]),
+  listPerBottle: new Map([[KEY, 53]]),
   stockBottles: new Map([[KEY, 36]]),
   comparePrices: true,
   ...over,
@@ -92,6 +92,46 @@ describe('checkOrderLines', () => {
       ctx({ stockBottles: new Map() }),
     );
     expect(codes(r)).toEqual(expect.arrayContaining(['NOT_HELD', 'TOTAL_MISMATCH']));
+  });
+
+  it('flags a price more than 5% above list, not one within it', () => {
+    const above = checkOrderLines([{ name: 'Talbot 2016 (6x75cl)', sku: TALBOT, rate: 360, quantity: 1 }], ctx());
+    expect(codes(above)).toContain('ABOVE_LIST');
+    const within = checkOrderLines([{ name: 'Talbot 2016 (6x75cl)', sku: TALBOT, rate: 330, quantity: 1 }], ctx());
+    expect(codes(within)).not.toContain('ABOVE_LIST');
+    const below = checkOrderLines([{ name: 'Talbot 2016 (6x75cl)', sku: TALBOT, rate: 313, quantity: 1 }], ctx());
+    expect(codes(below)).toEqual([]);
+  });
+
+  it('checks ordered bottles against free stock, across lines of one wine', () => {
+    const r = checkOrderLines(
+      [
+        { name: 'Talbot 2016 (6x75cl)', sku: TALBOT, rate: 330, quantity: 2 },
+        { name: 'Talbot 2016 (6x75cl)', sku: TALBOT, rate: 330, quantity: 2 },
+      ],
+      ctx({ freeBottles: new Map([[KEY, 18]]), inboundBottles: new Map([[KEY, 12]]) }),
+    );
+    const short = r.lines[0]!.issues.find((issue) => issue.code === 'SHORT');
+    expect(short?.message).toBe('24 bottles ordered, 18 free in the warehouse (12 more arriving, not counted until landed)');
+    expect(codes(r, 1)).not.toContain('SHORT');
+  });
+
+  it('passes a line the free stock covers, and never counts wine on the water', () => {
+    const enough = checkOrderLines(
+      [{ name: 'Talbot 2016 (6x75cl)', sku: TALBOT, rate: 330, quantity: 3 }],
+      ctx({ freeBottles: new Map([[KEY, 18]]) }),
+    );
+    expect(codes(enough)).toEqual([]);
+    const onTheWater = checkOrderLines(
+      [{ name: 'Talbot 2016 (6x75cl)', sku: TALBOT, rate: 330, quantity: 1 }],
+      ctx({ freeBottles: new Map(), inboundBottles: new Map([[KEY, 60]]) }),
+    );
+    expect(codes(onTheWater)).toEqual(['SHORT']);
+    const none = checkOrderLines(
+      [{ name: 'Talbot 2016 (6x75cl)', sku: TALBOT, rate: 330, quantity: 1 }],
+      ctx({ freeBottles: new Map(), inboundBottles: new Map() }),
+    );
+    expect(codes(none)).toEqual(['NOT_HELD']);
   });
 
   it('skips heading rows', () => {

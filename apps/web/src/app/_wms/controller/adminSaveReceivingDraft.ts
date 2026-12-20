@@ -1,8 +1,9 @@
+import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import db from '@/database/client';
-import { wmsReceivingDrafts } from '@/database/schema';
+import { logisticsShipments, wmsReceivingDrafts } from '@/database/schema';
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
 /**
@@ -26,6 +27,8 @@ const draftItemSchema = z.object({
   isAddedItem: z.boolean(),
   isChecked: z.boolean(),
   isCommitted: z.boolean().optional(),
+  /** Not found on the dock: kept so a reload does not bring the line back */
+  isSkipped: z.boolean().optional(),
   committedAt: z.string().optional(),
   locationAssignments: z.array(z.object({
     locationId: z.string().uuid(),
@@ -60,18 +63,47 @@ const adminSaveReceivingDraft = wmsOperatorProcedure
       shipmentId: z.string().uuid(),
       items: z.array(draftItemSchema),
       notes: z.string().optional(),
+      /** The draft's last save this screen knows of; a newer one was made elsewhere */
+      baseModifiedAt: z.string().datetime().optional(),
     }),
   )
   .mutation(async ({ input, ctx }) => {
-    const { shipmentId, items, notes } = input;
+    const { shipmentId, items, notes, baseModifiedAt } = input;
+    const now = new Date();
+
+    // A finished shipment's draft is gone; a tablet still open on it must not bring it back
+    const [shipment] = await db
+      .select({ status: logisticsShipments.status })
+      .from(logisticsShipments)
+      .where(eq(logisticsShipments.id, shipmentId));
+    if (shipment?.status === 'delivered') {
+      throw new TRPCError({ code: 'CONFLICT', message: 'This shipment has been finished. Go back to the receiving list.' });
+    }
 
     // Check if draft already exists
     const [existing] = await db
-      .select({ id: wmsReceivingDrafts.id })
+      .select({ id: wmsReceivingDrafts.id, lastModifiedAt: wmsReceivingDrafts.lastModifiedAt })
       .from(wmsReceivingDrafts)
       .where(eq(wmsReceivingDrafts.shipmentId, shipmentId));
 
     if (existing) {
+      /*
+        Two tablets on one shipment each saved the whole draft over the other,
+        so one tablet's confirmed lines, bays and added wines vanished and came
+        back unconfirmed. A save from a screen that has not seen the latest
+        draft is refused; that screen reloads and carries on from it.
+      */
+      if (
+        baseModifiedAt &&
+        existing.lastModifiedAt &&
+        existing.lastModifiedAt.getTime() > new Date(baseModifiedAt).getTime()
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'This shipment was changed on another device. Reload to carry on from there.',
+        });
+      }
+
       // Update existing draft
       await db
         .update(wmsReceivingDrafts)
@@ -79,12 +111,12 @@ const adminSaveReceivingDraft = wmsOperatorProcedure
           items,
           notes,
           lastModifiedBy: ctx.user.id,
-          lastModifiedAt: new Date(),
-          updatedAt: new Date(),
+          lastModifiedAt: now,
+          updatedAt: now,
         })
         .where(eq(wmsReceivingDrafts.id, existing.id));
 
-      return { success: true, draftId: existing.id, action: 'updated' as const };
+      return { success: true, draftId: existing.id, action: 'updated' as const, lastModifiedAt: now.toISOString() };
     }
 
     // Create new draft
@@ -95,11 +127,11 @@ const adminSaveReceivingDraft = wmsOperatorProcedure
         items,
         notes,
         lastModifiedBy: ctx.user.id,
-        lastModifiedAt: new Date(),
+        lastModifiedAt: now,
       })
       .returning({ id: wmsReceivingDrafts.id });
 
-    return { success: true, draftId: draft.id, action: 'created' as const };
+    return { success: true, draftId: draft!.id, action: 'created' as const, lastModifiedAt: now.toISOString() };
   });
 
 export default adminSaveReceivingDraft;

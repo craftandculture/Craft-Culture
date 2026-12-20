@@ -1,12 +1,17 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import db from '@/database/client';
 import {
+  logisticsShipmentItems,
+  logisticsShipments,
   wmsOwnerProductPricing,
   wmsProductPricing,
   wmsStock,
 } from '@/database/schema';
 
+import inboundLineKey from './inboundLineKey';
+import inboundLineOwner from './inboundLineOwner';
+import INBOUND_SHIPMENT_STATUSES from './inboundShipmentStatuses';
 import lwinPakKey from './lwinPakKey';
 import ownerPricingReady from './ownerPricingReady';
 import pakKeyOf from './pakKeyOf';
@@ -63,10 +68,31 @@ const applyProductPricingWrite = async ({
   const pakKey = pakKeyOf(lwin18);
 
   if (ownerId && (await ownerPricingReady())) {
-    const holders = await db
+    const stockHolders = await db
       .selectDistinct({ ownerId: wmsStock.ownerId })
       .from(wmsStock)
       .where(sql`${lwinPakKey(wmsStock.lwin18)} = ${pakKey}`);
+    /*
+      Owners with the wine in transit hold it too. Counting only the shelf,
+      a price typed for one partner's in-transit line of a wine another
+      partner also had in transit landed on the shared row, which neither
+      line may read while both hold it (see inboundSharedRowIsOwn).
+    */
+    const inTransitHolders = await db
+      .selectDistinct({ ownerId: sql<string | null>`${inboundLineOwner()}` })
+      .from(logisticsShipmentItems)
+      .innerJoin(
+        logisticsShipments,
+        eq(logisticsShipments.id, logisticsShipmentItems.shipmentId),
+      )
+      .where(
+        and(
+          eq(logisticsShipments.type, 'inbound'),
+          inArray(logisticsShipments.status, [...INBOUND_SHIPMENT_STATUSES]),
+          sql`${inboundLineKey()} = ${pakKey}`,
+        ),
+      );
+    const holders = [...stockHolders, ...inTransitHolders];
     const forked = await db
       .select({ ownerId: wmsOwnerProductPricing.ownerId })
       .from(wmsOwnerProductPricing)

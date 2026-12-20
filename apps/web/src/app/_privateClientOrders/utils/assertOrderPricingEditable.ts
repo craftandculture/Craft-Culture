@@ -53,7 +53,7 @@ const assertOrderPricingEditable = (
   if (order.zohoSalesOrderId) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
-      message: `A Zoho sales order has been raised for this order, so you cannot ${action}. Unlink the Zoho sales order first, then raise a new one after the change.`,
+      message: `A Zoho sales order has been raised for this order, so you cannot ${action}. Unlink the Zoho sales order and void it in Zoho first, then raise a new one after the change.`,
     });
   }
 

@@ -134,6 +134,7 @@ const useWmsApi = () => {
           quantityCases: number;
           toLocationId: string;
           notes?: string;
+          idempotencyKey?: string;
         }) => {
           return localFetch<{
             success: true;

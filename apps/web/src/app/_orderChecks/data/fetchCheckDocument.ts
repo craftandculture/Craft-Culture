@@ -16,6 +16,14 @@ export interface CheckDocument {
   date: string | null;
   currency: string;
   total: number | null;
+  /** Zoho's reference (a PCO number, CONSIGNMENT_<OWNER>), which names whose wine it is */
+  reference: string | null;
+  /** For a PCO, the member whose own wine it delivers */
+  ownDeliveryOwnerId?: string | null;
+  /** Zoho's id for a sales order, to find the stock already held for it */
+  zohoId?: string | null;
+  /** Our id for a PCO, to find the stock already held for it */
+  pcoId?: string | null;
   lines: CheckLine[];
 }
 
@@ -52,6 +60,8 @@ export const salesOrderDocument = async (id: string): Promise<CheckDocument> => 
     date: so.date ?? null,
     currency: so.currency_code,
     total: so.total,
+    reference: so.reference_number?.trim() || null,
+    zohoId: so.salesorder_id,
     lines: fromZohoLines(so.line_items),
   };
 };
@@ -66,6 +76,7 @@ export const invoiceDocument = async (id: string): Promise<CheckDocument> => {
     date: inv.date ?? null,
     currency: inv.currency_code,
     total: inv.total,
+    reference: inv.reference_number?.trim() || null,
     lines: fromZohoLines(inv.line_items),
   };
 };
@@ -104,6 +115,9 @@ const fetchCheckDocument = async (number: string): Promise<CheckDocument> => {
       date: order.createdAt.toISOString().slice(0, 10),
       currency: 'USD',
       total: null,
+      reference: order.orderNumber,
+      ownDeliveryOwnerId: order.orderKind === 'owner_delivery' ? order.partnerId : null,
+      pcoId: order.id,
       lines: items.map((i) => ({
         name: `${i.productName}${i.vintage ? ` ${i.vintage}` : ''} (${i.caseConfig ?? 12}x${i.bottleSize ?? '75cl'})`,
         sku: i.lwin,

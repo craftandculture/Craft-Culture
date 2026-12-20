@@ -62,6 +62,12 @@ export interface PhotoCaptureProps {
   onPhotosChange: (photos: string[]) => void;
   /** Called to upload a new photo, should return the URL */
   onUpload: (file: string, filename: string, fileType: string) => Promise<string>;
+  /**
+   * The parent adds the uploaded photo itself, from its latest state. Without
+   * it, onPhotosChange gets the photo list as it was when the upload started,
+   * which writes back whatever the parent held then.
+   */
+  addsUploadedPhoto?: boolean;
   /** Maximum number of photos allowed */
   maxPhotos?: number;
   /** Whether the component is disabled */
@@ -88,6 +94,7 @@ const PhotoCapture = ({
   photos,
   onPhotosChange,
   onUpload,
+  addsUploadedPhoto = false,
   maxPhotos = 5,
   disabled = false,
 }: PhotoCaptureProps) => {
@@ -118,7 +125,7 @@ const PhotoCapture = ({
       // Compress image client-side (max 2048px, JPEG 0.8 quality)
       const base64 = await compressImage(file);
       const url = await onUpload(base64, file.name, 'image/jpeg');
-      onPhotosChange([...photos, url]);
+      if (!addsUploadedPhoto) onPhotosChange([...photos, url]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to upload photo');
     } finally {

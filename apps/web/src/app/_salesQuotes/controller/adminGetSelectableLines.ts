@@ -28,9 +28,17 @@ const adminGetSelectableLines = adminProcedure
             includeUnpriced: true,
           });
 
+    /*
+      Unpriced wines stay in the list so staff can see they exist, but are
+      flagged: added to a quote they went out at $0.
+    */
     return rows
       .filter((row) => row.availableBottles > 0)
-      .map((row) => ({ ...row, inbound: stock === 'inbound' }));
+      .map((row) => ({
+        ...row,
+        inbound: stock === 'inbound',
+        priced: row.ibPerBottle > 0,
+      }));
   });
 
 export default adminGetSelectableLines;

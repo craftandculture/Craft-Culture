@@ -7,9 +7,11 @@ import { wmsLocations, wmsStock, wmsStockMovements, wmsStockOutflows } from '@/d
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
 import STOCK_OUT_REASONS from '../constants/stockOutReasons';
+import getCollectorStockHolds from '../data/getCollectorStockHolds';
 import generateMovementNumber from '../utils/generateMovementNumber';
 import moveBottlesToSingles from '../utils/moveBottlesToSingles';
 import planStockOut from '../utils/planStockOut';
+import refuseRepeatedAction from '../utils/refuseRepeatedAction';
 
 const reasonKeys = Object.keys(STOCK_OUT_REASONS) as [keyof typeof STOCK_OUT_REASONS, ...(keyof typeof STOCK_OUT_REASONS)[]];
 
@@ -45,6 +47,8 @@ const adminTakeOutOfStock = wmsOperatorProcedure
         .string()
         .regex(/^\d{4}-\d{2}-\d{2}$/)
         .optional(),
+      /** One per attempt and bay, kept until it succeeds, so a retry is never booked twice */
+      idempotencyKey: z.string().min(8).max(100).optional(),
     }),
   )
   .mutation(async ({ input, ctx }) => {
@@ -71,9 +75,27 @@ const adminTakeOutOfStock = wmsOperatorProcedure
     }
 
     return await db.transaction(async (tx) => {
+      await refuseRepeatedAction(tx, input.idempotencyKey);
+
       const [stock] = await tx.select().from(wmsStock).where(eq(wmsStock.id, input.stockId)).for('update');
       if (!stock) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Stock row not found' });
+      }
+
+      /*
+        A sale-type take-out (sold outside Zoho, samples, marketing) books the
+        bottles as sold on the owner's statement. Wine held for its owner may
+        not be sold that way; breakage, losses and the owner's own collection
+        still go through.
+      */
+      if (reason.settlement === 'price' || reason.settlement === 'cc_landed') {
+        const holds = await getCollectorStockHolds([stock]);
+        if (holds.isHeld(stock)) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: `${stock.productName} belongs to ${holds.ownerNameOf(stock.ownerId)} and is not for sale. It cannot be taken out as ${reason.label.toLowerCase()}. Ask the office.`,
+          });
+        }
       }
 
       const pack = stock.caseConfig ?? 12;
@@ -122,6 +144,7 @@ const adminTakeOutOfStock = wmsOperatorProcedure
           notes: [reason.label, input.recipient, input.note].filter(Boolean).join(' · '),
           performedBy: ctx.user.id,
           performedAt,
+          idempotencyKey: input.idempotencyKey ? `${input.idempotencyKey}:0` : null,
         })
         .returning({ id: wmsStockMovements.id });
 

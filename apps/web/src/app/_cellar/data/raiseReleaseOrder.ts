@@ -2,7 +2,6 @@ import { TRPCError } from '@trpc/server';
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import generateOrderNumber from '@/app/_privateClientOrders/utils/generateOrderNumber';
-import recalculateOrderTotals from '@/app/_privateClientOrders/utils/recalculateOrderTotals';
 import { lwinPakKeyOf } from '@/app/_wms/utils/lwinPakKey';
 import db from '@/database/client';
 import {
@@ -17,6 +16,7 @@ import {
 import getLotValuePerBottle from './getLotValuePerBottle';
 import getMemberValuePerBottle from './getMemberValuePerBottle';
 import getReleaseDeliveryDetails from './getReleaseDeliveryDetails';
+import settleReleaseOrderPricing from './settleReleaseOrderPricing';
 import buildReleaseDeliveryNotes from '../utils/buildReleaseDeliveryNotes';
 import releaseLineQuantity from '../utils/releaseLineQuantity';
 
@@ -103,6 +103,9 @@ const raiseReleaseOrder = async ({
   const isGift = details?.isGift === true && Boolean(details.recipientName);
 
   const bottles = lines.reduce((sum, line) => sum + line.bottles, 0);
+
+  /* Wines no value was found for, raised at zero and named on the order */
+  const unvaluedLines: string[] = [];
 
   /*
     One transaction, and the request is claimed before anything is raised.
@@ -245,6 +248,17 @@ const raiseReleaseOrder = async ({
         const pricePerCaseUsd =
           Math.round(perBottle * pack.caseConfig * 100) / 100;
 
+        /*
+          No value means no duty basis. Raised at zero rather than refusing the
+          member's Accept, but named: on the order's timeline, and on the
+          sales order, which asks for a price before it goes to Zoho.
+        */
+        if (!(perBottle > 0)) {
+          unvaluedLines.push(
+            `${line.productName}${line.vintage ? ` ${line.vintage}` : ''}`,
+          );
+        }
+
         return {
         orderId: created.id,
         productName: line.productName,
@@ -283,20 +297,17 @@ const raiseReleaseOrder = async ({
   });
 
   /*
-    Priced off the member's rate card once the lines exist. Only for an order
-    raised here: one the team raised by hand is left as it was.
+    Priced off the member's rate card once the lines exist, frozen as it was
+    at accept, and held to the total the member accepted (see
+    settleReleaseOrderPricing). Only for an order raised here: one the team
+    raised by hand is left as it was. Never throws: the Accept has happened.
   */
   if (!salesOrder?.linkedOrderId) {
-    /*
-      The order is already raised and the request confirmed, so a pricing
-      failure must not fail the member's Accept. The order keeps the quote's
-      figures until someone reprices it.
-    */
-    await recalculateOrderTotals(order.id).catch((error: unknown) => {
-      console.error('Release order raised but not repriced', {
-        orderId: order.id,
-        error,
-      });
+    await settleReleaseOrderPricing({
+      orderId: order.id,
+      request,
+      confirmedBy,
+      unvaluedLines,
     });
   }
 

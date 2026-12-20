@@ -8,6 +8,7 @@ import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
+import getOwnerDeliveryOwners from '@/app/_cellar/data/getOwnerDeliveryOwners';
 import resolveLineRepack from '@/app/_wms/utils/resolveLineRepack';
 import db from '@/database/client';
 import {
@@ -40,6 +41,8 @@ const adminGetSalesOrder = wmsOperatorProcedure
     // Every line is `quantity` cases of its ordered pack format. Resolve each
     // against live stock to see if it must be repacked (ordered pack not on the
     // shelf) — e.g. order a 3×75cl, only a 6×75cl in stock → break the 6-pack.
+    // A member's own delivery may come from their held bottles; no other order may
+    const ownDelivery = (await getOwnerDeliveryOwners([order.id])).get(order.id);
     const items = await Promise.all(
       rawItems.map(async (item) => {
         const repack = await resolveLineRepack({
@@ -48,6 +51,7 @@ const adminGetSalesOrder = wmsOperatorProcedure
           description: item.description,
           quantity: item.quantity,
           unit: item.unit,
+          ownerId: ownDelivery?.ownerId,
           db,
         });
         return { ...item, repack };

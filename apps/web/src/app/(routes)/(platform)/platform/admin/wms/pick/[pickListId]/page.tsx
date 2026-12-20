@@ -38,7 +38,7 @@ import RelabelRemainderPrompt from '@/app/_wms/components/RelabelRemainderPrompt
 import type { RemainderToRelabel } from '@/app/_wms/components/RelabelRemainderPrompt';
 import ScanInput from '@/app/_wms/components/ScanInput';
 import type { ScanInputHandle } from '@/app/_wms/components/ScanInput';
-import usePrintPcoLabels from '@/app/_wms/hooks/usePrintPcoLabels';
+import usePrintPcoLabels, { pcoLabelsPrinted } from '@/app/_wms/hooks/usePrintPcoLabels';
 import useWmsApi from '@/app/_wms/hooks/useWmsApi';
 import caseScanMatchesLwin from '@/app/_wms/utils/caseScanMatchesLwin';
 import lwinPackAgnosticPattern from '@/app/_wms/utils/lwinPackAgnosticPattern';
@@ -68,6 +68,13 @@ const WMSPickListDetailPage = () => {
   } | null>(null);
   const [pickedLocationId, setPickedLocationId] = useState<string | null>(null);
   const [pickedLocationCode, setPickedLocationCode] = useState('');
+  /*
+    The stock codes held in the scanned bay. A case whose label matches one of
+    them is labelled correctly, whatever pack the line was written against: the
+    opened Soutard-Cadet at C-03-00 wore its new single-bottle label, and the
+    line still named the sealed 12-pack, so every scan said "relabel it".
+  */
+  const [bayStockCodes, setBayStockCodes] = useState<string[]>([]);
   const [pickedQuantity, setPickedQuantity] = useState(0);
   const [caseVerified, setCaseVerified] = useState(false);
   const [scanStep, setScanStep] = useState<'location' | 'case'>('location');
@@ -114,6 +121,27 @@ const WMSPickListDetailPage = () => {
   } = usePrintPcoLabels();
   /** The per-case list, opened to reprint a single missed label */
   const [showCaseLabels, setShowCaseLabels] = useState(false);
+  /*
+    Every PCO pick needs its client labels, and the button at the top was easy
+    to miss. So they print on their own when the last line is picked (below),
+    and Complete prints them first if that did not happen. If the printer can't
+    be reached the pick is not completed; the picker retries or completes
+    without labels.
+  */
+  const [labelsPrinted, setLabelsPrinted] = useState(false);
+  const [labelPrintFailed, setLabelPrintFailed] = useState(false);
+  useEffect(() => {
+    setLabelsPrinted(pcoLabelsPrinted(pcoOrder?.orderNumber));
+  }, [pcoOrder?.orderNumber]);
+  const printAllLabels = useCallback(async () => {
+    if (!pcoOrder) return false;
+    const ok = await printLabels(pcoOrder);
+    if (ok) {
+      setLabelsPrinted(true);
+      setLabelPrintFailed(false);
+    }
+    return ok;
+  }, [pcoOrder, printLabels]);
   /*
     Set when a pick cracked a case. The bottles left over are physically still
     in the box they came out of, wearing its label, so the picker is asked to
@@ -208,6 +236,8 @@ const WMSPickListDetailPage = () => {
       invalidatePickQueries();
       router.push('/platform/admin/wms/pick');
     },
+    // A refused completion used to just stop spinning: say why
+    onError: (error) => toast.error(error.message),
   });
 
   // Delete pick list mutation
@@ -301,6 +331,16 @@ const WMSPickListDetailPage = () => {
       return;
     }
 
+    /*
+      A case label scanned at the bay step: it is the wine's code, not a bay,
+      and "Location not found: 1848333-2020-01-00750" left the picker unsure
+      what went wrong. Say what to scan instead.
+    */
+    if (/^\d{7}-?\d{4}-?\d{2}-?\d{5}$/.test(barcode.trim())) {
+      setLocationError('That is a case label. Scan the bay label on the shelf, or tap Skip Scan.');
+      return;
+    }
+
     setIsLookingUpLocation(true);
     setLocationError(null);
     try {
@@ -334,6 +374,9 @@ const WMSPickListDetailPage = () => {
 
       setPickedLocationId(result.location.id);
       setPickedLocationCode(result.location.locationCode);
+      setBayStockCodes(
+        result.stock.map((row) => row.lwin18.replace(/-/g, '').toLowerCase()),
+      );
       setScanStep('case');
       setScannedBarcodes((prev) => new Set(prev).add(barcode.toUpperCase()));
     } catch (err) {
@@ -370,20 +413,26 @@ const WMSPickListDetailPage = () => {
     // One way only: the scan may carry the code (`CASE-{lwin18}-001`), but a
     // scan that is merely part of the code — `2015`, `750`, a bare wine ID —
     // says nothing about which case this is.
-    const exactMatch = normalizedScan.includes(normalizedLwin);
+    const exactMatch =
+      normalizedScan.includes(normalizedLwin) ||
+      // A label for stock actually in this bay is a correct label
+      (caseScanMatchesLwin(barcode, pickingItem.lwin18) &&
+        bayStockCodes.some((code) => normalizedScan.includes(code)));
 
     if (exactMatch || caseScanMatchesLwin(barcode, pickingItem.lwin18)) {
       setCaseVerified(true);
       setScannedBarcodes((prev) => new Set(prev).add(barcode.toUpperCase()));
 
-      // Say so, because the box is wrong and only the picker can put that right.
-      if (!exactMatch) {
-        toast.info('Right wine — case label shows the old pack, relabel it');
-      }
+      /*
+        No "relabel it" note here. A verified scan that also raised a doubt
+        left pickers unsure the right case was in their hands (Kevin, 19 Dec).
+        A box that really needs a new label is handled by the relabel prompt
+        after Confirm Pick, when a case is actually broken.
+      */
     } else {
       toast.error('Wrong case — barcode does not match this product');
     }
-  }, [scannedBarcodes, pickingItem]);
+  }, [scannedBarcodes, pickingItem, bayStockCodes]);
 
   // Get current unpicked item - sorted by location for optimal pick path
   const unpickedItems = useMemo(
@@ -396,6 +445,15 @@ const WMSPickListDetailPage = () => {
     [data?.items],
   );
   const currentItem = unpickedItems[currentItemIndex];
+
+  // A tapped line in All Items becomes the current item, scrolled into view
+  const currentCardRef = useRef<HTMLDivElement>(null);
+  const jumpToItem = (itemId: string) => {
+    const index = unpickedItems.findIndex((item) => item.id === itemId);
+    if (index < 0) return;
+    setCurrentItemIndex(index);
+    requestAnimationFrame(() => currentCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
   const currentLookalikes = currentItem
     ? lookalikeData?.byLwin18[currentItem.lwin18] ?? []
     : [];
@@ -419,6 +477,13 @@ const WMSPickListDetailPage = () => {
   // Start picking current item
   const startPicking = () => {
     if (!currentItem) return;
+    /*
+      A new line starts clean. A refusal on an earlier line stayed on screen:
+      picking Charles Lachaux at B-04-01 showed "The Philipponnat ... belongs
+      to Ihab Toma" from the line before it (Kevin, 19 Dec 2026).
+    */
+    pickItemMutation.reset();
+    pickBottlesMutation.reset();
     const isBottle = currentItem.quantityBottles != null;
     const needed = currentItem.quantityBottles ?? currentItem.quantityCases;
     setPickingItem({
@@ -432,6 +497,7 @@ const WMSPickListDetailPage = () => {
     setPickedQuantity(needed);
     setPickedLocationId(null);
     setPickedLocationCode('');
+    setBayStockCodes([]);
     setCaseVerified(false);
     setScanStep('location');
     setLocationError(null);
@@ -470,10 +536,34 @@ const WMSPickListDetailPage = () => {
   };
 
   // Handle complete
-  const handleComplete = () => {
+  const handleComplete = async ({ skipLabels = false } = {}) => {
     if (!data) return;
+    if (pcoRef?.orderId && !labelsPrinted && !skipLabels) {
+      const ok = await printAllLabels();
+      if (!ok) {
+        setLabelPrintFailed(true);
+        return;
+      }
+    }
     completeMutation.mutate({ pickListId: data.id });
   };
+  /** A PCO pick still waiting on its labels */
+  const labelsDue = !!pcoRef?.orderId && !labelsPrinted;
+  /*
+    Automatic: the moment the last line is picked the cases are in hand, so the
+    labels print without a press. Once per order on this device; if the printer
+    can't be reached, Complete offers the print again.
+  */
+  const autoPrintTried = useRef(false);
+  const lastLinePicked =
+    !!data && data.status !== 'completed' && data.items.length > 0 && unpickedItems.length === 0;
+  useEffect(() => {
+    if (!lastLinePicked || !labelsDue || !pcoOrder || autoPrintTried.current) return;
+    autoPrintTried.current = true;
+    void printAllLabels().then((ok) => {
+      if (!ok) setLabelPrintFailed(true);
+    });
+  }, [lastLinePicked, labelsDue, pcoOrder, printAllLabels]);
 
   if (isLoading) {
     return (
@@ -531,10 +621,41 @@ const WMSPickListDetailPage = () => {
     return Math.floor(item.quantityBottles / pack);
   };
 
+  /**
+   * Loose bottles this line can take from a case already opened in the bay,
+   * instead of breaking a new one. All or nothing: a part-cover still needs a
+   * break, and the pick itself takes the loose bottles first either way.
+   */
+  const fromOpened = (item: {
+    quantityBottles?: number | null;
+    caseConfig: number | null;
+    looseOnHand?: number;
+  }) => {
+    const need = looseBottles(item);
+    return need > 0 && (item.looseOnHand ?? 0) >= need ? need : 0;
+  };
+
   const isCrackPick = (item: {
     quantityBottles?: number | null;
     caseConfig: number | null;
-  }) => looseBottles(item) > 0;
+    looseOnHand?: number;
+  }) => looseBottles(item) > 0 && fromOpened(item) === 0;
+
+  /** Said instead of "Break open a case" when an opened one is on the shelf */
+  const openedCaseNote = (item: {
+    quantityBottles?: number | null;
+    caseConfig: number | null;
+    bottleSize: string | null;
+    looseOnHand?: number;
+  }) => {
+    const n = fromOpened(item);
+    const whole = wholeCases(item);
+    return `${
+      whole > 0
+        ? `Take ${whole} sealed ${formatCaseConfig(item)} case${whole === 1 ? '' : 's'}, plus `
+        : 'Take '
+    }${n} loose bottle${n === 1 ? '' : 's'} from the case already opened on the shelf. Do not break a new case.`;
+  };
 
   return (
     <div className="mx-auto max-w-lg px-3 py-4 sm:px-4 md:max-w-2xl">
@@ -716,7 +837,7 @@ const WMSPickListDetailPage = () => {
           <div className="flex items-stretch gap-2">
             <button
               type="button"
-              onClick={() => pcoOrder && void printLabels(pcoOrder)}
+              onClick={() => void printAllLabels()}
               disabled={!pcoOrder || isPrintingLabels}
               title="Print every case label for this order"
               className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-border-primary bg-fill-secondary px-4 py-2.5 text-left transition-colors hover:bg-fill-muted disabled:opacity-60"
@@ -730,10 +851,15 @@ const WMSPickListDetailPage = () => {
               </span>
               <span className="min-w-0 flex-1">
                 <Typography variant="bodySm" className="font-semibold text-text-primary">
-                  {isPrintingLabels ? 'Printing…' : 'Print PCO Labels'}
+                  {isPrintingLabels
+                    ? 'Printing…'
+                    : labelsPrinted
+                      ? 'PCO Labels printed · reprint'
+                      : 'Print PCO Labels'}
                 </Typography>
                 <Typography variant="bodyXs" colorRole="muted" className="truncate">
                   {pcoRef.orderNumber}
+                  {labelsPrinted ? '' : ' · prints when the last line is picked'}
                 </Typography>
               </span>
               {pcoRef.labelCount ? (
@@ -823,25 +949,66 @@ const WMSPickListDetailPage = () => {
               All Items Picked
             </Typography>
             <Typography variant="bodyXs" colorRole="muted" className="mb-4">
-              Ready to complete the pick list
+              {labelsDue
+                ? 'Client labels print first, then the pick list completes'
+                : pcoRef?.orderId
+                  ? 'PCO labels printed. Ready to complete the pick list'
+                  : 'Ready to complete the pick list'}
             </Typography>
+            {labelPrintFailed && labelsDue && (
+              <div className="mb-3 flex items-start gap-2 rounded-lg border-2 border-amber-400 bg-amber-50 px-3 py-2 text-left dark:bg-amber-900/20">
+                <Icon icon={IconAlertTriangle} size="sm" className="mt-0.5 shrink-0 text-amber-600" />
+                <Typography variant="bodySm" className="font-semibold text-amber-800 dark:text-amber-300">
+                  Labels did not print. Check the printer and try again.
+                </Typography>
+              </div>
+            )}
             <Button
               variant="default"
               className="h-14 w-full text-base font-semibold shadow-sm"
-              onClick={handleComplete}
-              disabled={completeMutation.isPending}
+              onClick={() => void handleComplete()}
+              disabled={
+                completeMutation.isPending ||
+                isPrintingLabels ||
+                // Wait for the order so the labels can actually be built
+                (labelsDue && !pcoOrder)
+              }
             >
-              <ButtonContent iconLeft={completeMutation.isPending ? IconLoader2 : IconCheck}>
-                {completeMutation.isPending ? 'Completing...' : 'Complete Pick List'}
+              <ButtonContent
+                iconLeft={
+                  completeMutation.isPending || isPrintingLabels
+                    ? IconLoader2
+                    : labelsDue
+                      ? IconTag
+                      : IconCheck
+                }
+              >
+                {isPrintingLabels
+                  ? 'Printing labels…'
+                  : completeMutation.isPending
+                    ? 'Completing...'
+                    : labelsDue
+                      ? 'Print Labels & Complete'
+                      : 'Complete Pick List'}
               </ButtonContent>
             </Button>
+            {labelPrintFailed && labelsDue && (
+              <Button
+                variant="outline"
+                className="mt-2 h-12 w-full"
+                onClick={() => void handleComplete({ skipLabels: true })}
+                disabled={completeMutation.isPending || isPrintingLabels}
+              >
+                <ButtonContent iconLeft={IconCheck}>Complete without labels</ButtonContent>
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}
 
       {/* ── Pre-Pick: Current Item Card ── */}
       {!isComplete && !allPicked && !pickingItem && currentItem && (
-        <div className="space-y-3">
+        <div ref={currentCardRef} className="scroll-mt-20 space-y-3">
           <Card className="border-2 border-text-primary">
             <CardContent className="p-0">
               {/* Item counter + location row */}
@@ -894,6 +1061,15 @@ const WMSPickListDetailPage = () => {
                     . Confirm the LWIN on the case is{' '}
                     <span className="font-mono font-semibold">{currentItem.lwin18}</span>.
                   </p>
+                </div>
+              )}
+
+              {fromOpened(currentItem) > 0 && (
+                <div className="mx-4 mb-2 flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 dark:border-emerald-800 dark:bg-emerald-900/20">
+                  <Icon icon={IconPackage} size="sm" className="shrink-0 text-emerald-600" />
+                  <Typography variant="bodyXs" className="font-semibold text-emerald-800 dark:text-emerald-300">
+                    {openedCaseNote(currentItem)}
+                  </Typography>
                 </div>
               )}
 
@@ -955,6 +1131,17 @@ const WMSPickListDetailPage = () => {
                   </span>
                 </div>
               </div>
+
+              {/*
+                The line's note, where the picker is looking. Held, unresolved,
+                verify-the-wine and owner's-parcel notes were written to the
+                line but never shown: the picker saw only Bay "—".
+              */}
+              {currentItem.notes && !currentItem.notes.startsWith('Split:') && (
+                <div className="border-t border-border-muted bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">
+                  {currentItem.notes}
+                </div>
+              )}
 
               {/* Start picking — embedded in card */}
               <div className="p-3">
@@ -1034,6 +1221,14 @@ const WMSPickListDetailPage = () => {
             badge and nothing saying a case had to be opened, and the relabel
             prompt for the two left over only arrives after Confirm Pick.
           */}
+          {pickingLine && fromOpened(pickingLine) > 0 && (
+            <div className="flex items-center gap-2 rounded-lg border-2 border-emerald-400 bg-emerald-50 px-3 py-2 dark:border-emerald-800 dark:bg-emerald-900/20">
+              <Icon icon={IconPackage} size="sm" className="shrink-0 text-emerald-600" />
+              <Typography variant="bodySm" className="font-semibold text-emerald-800 dark:text-emerald-300">
+                {openedCaseNote(pickingLine)}
+              </Typography>
+            </div>
+          )}
           {pickingLine && isCrackPick(pickingLine) && (
             <div className="flex items-center gap-2 rounded-lg border-2 border-amber-400 bg-amber-50 px-3 py-2 dark:border-amber-800 dark:bg-amber-900/20">
               <Icon icon={IconPackage} size="sm" className="shrink-0 text-amber-600" />
@@ -1215,6 +1410,8 @@ const WMSPickListDetailPage = () => {
               variant="outline"
               className="h-14 flex-1"
               onClick={() => {
+                pickItemMutation.reset();
+                pickBottlesMutation.reset();
                 setPickingItem(null);
                 setPickedLocationId(null);
                 setPickedLocationCode('');
@@ -1325,9 +1522,34 @@ const WMSPickListDetailPage = () => {
               {data.items.map((item, idx) => (
                 <div
                   key={item.id}
+                  /*
+                    Tap a line still to pick to make it the current item. The
+                    floor picks in whatever order the bays suit, and stepping
+                    through Skip one line at a time on a 44-line list was the
+                    only way to reach it (Kevin, 19 Dec 2026).
+                  */
+                  role={item.isPicked ? undefined : 'button'}
+                  tabIndex={item.isPicked ? undefined : 0}
+                  onClick={item.isPicked ? undefined : () => jumpToItem(item.id)}
+                  onKeyDown={
+                    item.isPicked
+                      ? undefined
+                      : (event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            jumpToItem(item.id);
+                          }
+                        }
+                  }
                   className={`flex items-center gap-3 px-3 py-2.5 ${
                     idx > 0 ? 'border-t border-border-primary' : ''
-                  } ${item.isPicked ? 'bg-emerald-50/50 dark:bg-emerald-900/5' : ''}`}
+                  } ${
+                    item.isPicked
+                      ? 'bg-emerald-50/50 dark:bg-emerald-900/5'
+                      : `cursor-pointer active:bg-fill-secondary ${
+                          currentItem?.id === item.id ? 'bg-fill-secondary ring-2 ring-inset ring-text-primary' : ''
+                        }`
+                  }`}
                 >
                   {/* Status indicator */}
                   <div
@@ -1376,21 +1598,23 @@ const WMSPickListDetailPage = () => {
                         </span>
                       )}
                     </div>
-                    {!item.isPicked && item.notes?.startsWith('Remainder of a short pick') && (
+                    {/* Every note the office or the system left on the line: held, unresolved, verify, owner's parcel */}
+                    {!item.isPicked && item.notes && (
                       <Typography variant="bodyXs" colorRole="muted" className="text-xs">
                         {item.notes}
                       </Typography>
                     )}
                   </div>
-                  {!item.isPicked && item.notes?.startsWith('Remainder of a short pick') && (
+                  {!item.isPicked && !(item.pickedQuantity ?? 0) && (
                     <button
                       type="button"
                       disabled={shipShortMutation.isPending}
-                      onClick={() =>
-                        confirmShortId === item.id
-                          ? shipShortMutation.mutate({ pickListItemId: item.id })
-                          : setConfirmShortId(item.id)
-                      }
+                      onClick={(event) => {
+                        // Not a tap on the row: that would jump to the line instead
+                        event.stopPropagation();
+                        if (confirmShortId === item.id) shipShortMutation.mutate({ pickListItemId: item.id });
+                        else setConfirmShortId(item.id);
+                      }}
                       className="shrink-0 rounded-lg border border-border-primary px-2 py-1 text-xs font-medium text-text-muted transition-colors hover:bg-fill-secondary"
                     >
                       {confirmShortId === item.id ? 'Tap again: none left' : 'Not here — ship short'}

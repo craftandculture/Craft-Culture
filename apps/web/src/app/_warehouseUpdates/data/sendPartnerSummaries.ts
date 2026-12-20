@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 
 import hasOptedOut from '@/app/_notifications/utils/hasOptedOut';
 import getPartnerUsers from '@/app/_privateClientOrders/data/getPartnerUsers';
@@ -60,14 +60,31 @@ const boxLabel = (tier: string | null) => (tier ? `${tier.charAt(0).toUpperCase(
  * Warehouse Summary or order Status Updates in Settings > Notifications.
  *
  * @param now - The moment
+ * @param options.resend - Send one partner's summary live now, as it stood at
+ *   `now` (a summary that went to Kevin's shadow inbox instead): see
+ *   adminSendPartnerSummaryNow. With `copy`, rebuild it for Kevin only: see
+ *   adminSendPartnerSummaryCopy
  * @returns What happened this run
  */
-const sendPartnerSummaries = async (now: Date = new Date()) => {
+const sendPartnerSummaries = async (
+  now: Date = new Date(),
+  options: {
+    resend?: {
+      partnerId: string;
+      dedupeKey: string;
+      /** Kevin's inbox only, logged as info so it never counts as a partner's summary */
+      copy?: boolean;
+      /** Leave out moves after this, to rebuild a summary as it was sent */
+      until?: Date;
+    };
+  } = {},
+) => {
+  const { resend } = options;
   const result = { due: false, sent: 0, failed: 0, skipped: 0 };
-  if (!isSummaryTime(now)) return result;
+  if (!resend && !isSummaryTime(now)) return result;
   result.due = true;
 
-  const mode = await getPartnerSummaryMode();
+  const mode = resend ? (resend.copy ? 'shadow' : 'live') : await getPartnerSummaryMode();
   const today = gulfTime(now);
   const dayStart = new Date(Date.UTC(today.year, today.month, today.date, -4));
   const day = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Dubai' }).format(now);
@@ -91,6 +108,8 @@ const sendPartnerSummaries = async (now: Date = new Date()) => {
         eq(distributorWarehouseUpdates.kind, 'partner_summary'),
         inArray(distributorWarehouseUpdates.status, ['sent', 'shadowed']),
         gte(distributorWarehouseUpdates.createdAt, lookback),
+        // A resend covers what the summary it replaces covered
+        resend ? lt(distributorWarehouseUpdates.createdAt, now) : undefined,
       ),
     )
     .groupBy(distributorWarehouseUpdates.partnerId);
@@ -128,6 +147,8 @@ const sendPartnerSummaries = async (now: Date = new Date()) => {
   for (const move of moves) {
     const stage = RANK[move.newStatus];
     if (!move.partnerId || !stage) continue;
+    if (resend && move.partnerId !== resend.partnerId) continue;
+    if (resend?.until && move.at > resend.until) continue;
     if (move.at <= (coveredUntil.get(move.partnerId) ?? dayStart)) continue;
     const orders = byPartner.get(move.partnerId) ?? new Map();
     const seen = orders.get(move.orderId);
@@ -142,7 +163,7 @@ const sendPartnerSummaries = async (now: Date = new Date()) => {
     const [claimed] = await db
       .insert(distributorWarehouseUpdates)
       .values({
-        dedupeKey: `partner-summary:${partnerId}:${today.day}`,
+        dedupeKey: resend?.dedupeKey ?? `partner-summary:${partnerId}:${today.day}`,
         partnerId,
         kind: 'partner_summary',
         data: { orders: [] },
@@ -214,7 +235,7 @@ const sendPartnerSummaries = async (now: Date = new Date()) => {
       mode,
     );
     await finish({
-      status: outcome.status,
+      status: resend?.copy && outcome.status !== 'failed' ? 'info' : outcome.status,
       sentMode: mode,
       sentTo: outcome.sentTo,
       sentAt: outcome.status === 'failed' ? null : new Date(),

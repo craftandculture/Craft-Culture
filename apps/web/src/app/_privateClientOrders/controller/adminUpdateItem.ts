@@ -9,6 +9,11 @@ import { privateClientOrderItems } from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
 import assertOrderPricingEditable from '../utils/assertOrderPricingEditable';
+import logOrderItemChanges, {
+  ITEM_ACTIVITY_ACTIONS,
+  MONEY_FIELDS,
+  itemFieldChanges,
+} from '../utils/logOrderItemChanges';
 import { CLAIM } from '../utils/planZohoSalesOrder';
 import recalculateOrderTotals from '../utils/recalculateOrderTotals';
 import repairZohoItemCode from '../utils/repairZohoItemCode';
@@ -48,7 +53,7 @@ const NON_EDITABLE_STATUSES = ['delivered', 'cancelled'];
  */
 const adminUpdateItem = adminProcedure
   .input(adminUpdateItemSchema)
-  .mutation(async ({ input }) => {
+  .mutation(async ({ ctx, input }) => {
     const { itemId, quantity, pricePerCaseUsd, productName, producer, vintage, notes, lwin } =
       input;
 
@@ -148,6 +153,17 @@ const adminUpdateItem = adminProcedure
 
     // Recalculate order totals
     await recalculateOrderTotals(item.order.id);
+
+    if (updatedItem) {
+      await logOrderItemChanges({
+        orderId: item.order.id,
+        userId: ctx.user.id,
+        itemId,
+        action: ITEM_ACTIVITY_ACTIONS.updated,
+        label: updatedItem.productName,
+        changes: itemFieldChanges(item, updatedItem, MONEY_FIELDS),
+      });
+    }
 
     /*
       A line coded AFTER its sales order was raised: the Zoho item was created

@@ -54,6 +54,19 @@ const adminAdjustStockQuantity = wmsOperatorProcedure
         return { noChange: true as const };
       }
 
+      /*
+        Never below what orders hold. Quantity 1 with 2 cases reserved left an
+        order promised a case that does not exist, and its pick failed later.
+        Release the hold (or move it) first, so whoever owns that order knows.
+      */
+      const reserved = stockRecord.reservedCases ?? 0;
+      if (newQuantity < reserved) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: `${reserved} case(s) here are reserved for orders. Release those holds before counting this row below ${reserved}.`,
+        });
+      }
+
       // Create count movement for audit trail
       const movementNumber = await generateMovementNumber(tx);
       await tx.insert(wmsStockMovements).values({
@@ -66,6 +79,8 @@ const adminAdjustStockQuantity = wmsOperatorProcedure
         toLocationId: adjustment > 0 ? stockRecord.locationId : null,
         // Whose stock the count changed, so a shortfall shows on their statement (Index 3.0)
         fromOwnerId: adjustment < 0 ? stockRecord.ownerId : null,
+        // Stock found is the owner's too, or it never reaches their statement
+        toOwnerId: adjustment > 0 ? stockRecord.ownerId : null,
         stockId: stockRecord.id,
         notes: `CYCLE COUNT: ${reason} (was ${oldQuantity}, now ${newQuantity})`,
         reasonCode: 'cycle_count',

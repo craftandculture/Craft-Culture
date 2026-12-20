@@ -8,6 +8,8 @@ export const transferStockSchema = z.object({
   quantityCases: z.number().int().positive('Quantity must be at least 1'),
   toLocationId: z.string().uuid('Invalid destination location ID'),
   notes: z.string().optional(),
+  /** One per attempt, kept until it succeeds, so a retry is never booked twice */
+  idempotencyKey: z.string().min(8).max(100).optional(),
 });
 
 /**

@@ -20,8 +20,10 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
+import { OVERDUE_WARNING_PREFIX } from '@/app/_payments/utils/overdueForCustomer';
 import Card from '@/app/_ui/components/Card/Card';
 import CardContent from '@/app/_ui/components/Card/CardContent';
+import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import ClientMark from '@/app/_wms/components/ClientMark';
@@ -91,6 +93,8 @@ const NewPickListPage = () => {
     () => new Map((releaseTypes ?? []).map((row) => [row.salesOrderId, row])),
     [releaseTypes],
   );
+
+  const { confirm, confirmDialog } = useConfirmDialog();
 
   const releaseToPickMutation = useMutation({
     ...api.zohoSalesOrders.releaseToPick.mutationOptions(),
@@ -248,6 +252,30 @@ const NewPickListPage = () => {
         await releaseToPickMutation.mutateAsync({ salesOrderId: id });
         succeeded++;
       } catch (error) {
+        /*
+          The customer has overdue invoices: ask, and release only on a clear
+          yes. The server checks again unless told this was seen.
+        */
+        if (error instanceof Error && error.message.startsWith(OVERDUE_WARNING_PREFIX)) {
+          const go = await confirm({
+            title: 'This customer has overdue invoices',
+            description: error.message.slice(OVERDUE_WARNING_PREFIX.length).trim(),
+            confirmLabel: 'Release anyway',
+            tone: 'danger',
+            size: 'scanner',
+          });
+          if (go) {
+            try {
+              await releaseToPickMutation.mutateAsync({ salesOrderId: id, releaseDespiteOverdue: true });
+              succeeded++;
+              continue;
+            } catch (retryError) {
+              if (retryError instanceof Error) toast.error(retryError.message);
+            }
+          }
+          failed++;
+          continue;
+        }
         failed++;
         /* Say why: a City Drinks order with no type chosen is refused by name */
         if (error instanceof Error) toast.error(error.message);
@@ -706,6 +734,7 @@ const NewPickListPage = () => {
           )}
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 };

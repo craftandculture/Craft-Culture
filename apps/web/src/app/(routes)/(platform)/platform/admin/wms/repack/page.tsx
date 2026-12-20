@@ -18,7 +18,7 @@ import {
 } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
@@ -158,10 +158,19 @@ const WMSRepackPage = () => {
   const [isSourceScanning, setIsSourceScanning] = useState(false);
   const [repackResult, setRepackResult] = useState<RepackResult | null>(null);
 
+  /*
+    One key per attempt, kept until the repack succeeds or is reset: a reply
+    lost on Wi-Fi and a rescan send the same key, and the server refuses to
+    repack the case again (refuseRepeatedAction).
+  */
+  const attemptKeyRef = useRef<string | null>(null);
+  const attemptKey = () => (attemptKeyRef.current ??= crypto.randomUUID());
+
   // Repack mutation
   const { mutate: executeRepack, isPending: isRepacking } = useMutation({
     ...api.wms.admin.operations.repack.mutationOptions(),
     onSuccess: (data) => {
+      attemptKeyRef.current = null;
       void queryClient.invalidateQueries({ queryKey: [['wms', 'admin', 'stock']] });
       void queryClient.invalidateQueries({ queryKey: [['wms', 'admin', 'operations']] });
       setRepackResult({
@@ -254,6 +263,7 @@ const WMSRepackPage = () => {
         if (repackMode === 'even') {
           // Even split: single destination, execute immediately
           executeRepack({
+            idempotencyKey: attemptKey(),
             mode: 'even',
             stockId: selectedStock.id,
             sourceQuantityCases: 1,
@@ -265,6 +275,7 @@ const WMSRepackPage = () => {
           const sourceCases =
             (combineTargetCases * targetCaseConfig) / selectedStock.caseConfig;
           executeRepack({
+            idempotencyKey: attemptKey(),
             mode: 'combine',
             stockId: selectedStock.id,
             sourceQuantityCases: sourceCases,
@@ -293,6 +304,7 @@ const WMSRepackPage = () => {
 
       if (selectedStock && destinationLocation) {
         executeRepack({
+          idempotencyKey: attemptKey(),
           mode: 'uneven',
           stockId: selectedStock.id,
           sourceQuantityCases: 1,
@@ -344,6 +356,7 @@ const WMSRepackPage = () => {
   }, [stockAtLocation, handleSelectStock]);
 
   const handleReset = () => {
+    attemptKeyRef.current = null;
     setStep('scan-source-bay');
     setSourceLocation(null);
     setDestinationLocation(null);

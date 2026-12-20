@@ -11,7 +11,8 @@ import {
   sql,
 } from 'drizzle-orm';
 
-import db from '@/database/client';
+import getEarmarkedShipmentItemIds from '@/app/_buying/data/getEarmarkedShipmentItemIds';
+import db, { client } from '@/database/client';
 import {
   logisticsShipmentItems,
   logisticsShipments,
@@ -19,24 +20,34 @@ import {
   privateClientOrderItems,
   privateClientOrders,
   wmsOwnerPricingSettings,
+  wmsPricingChanges,
   wmsProductPricing,
   wmsStock,
   zohoSalesOrderItems,
   zohoSalesOrders,
 } from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
+import logger from '@/utils/logger';
 
+import PRICE_LIST_RATES from '../constants/priceListRates';
+import getStockValuationRows from '../data/getStockValuationRows';
+import liveMandateAsks from '../data/liveMandateAsks';
 import { getPricingProductsSchema } from '../schemas/pricingManagerSchema';
 import inboundLineKey from '../utils/inboundLineKey';
+import inboundLineOwner from '../utils/inboundLineOwner';
+import inboundPricingGate from '../utils/inboundPricingGate';
 import inboundPricingInput from '../utils/inboundPricingInput';
 import inboundPricingSelect from '../utils/inboundPricingSelect';
 import INBOUND_SHIPMENT_STATUSES from '../utils/inboundShipmentStatuses';
 import invoicedImportMessage from '../utils/invoicedImportMessage';
-import lotShipmentCost from '../utils/lotShipmentCost';
+import { pricingLotShipmentCost } from '../utils/lotShipmentCost';
 import lwinPakKey from '../utils/lwinPakKey';
-import ownerPricingJoin, { ownerPriced } from '../utils/ownerPricingJoin';
+import onPriceListConditions from '../utils/onPriceListConditions';
+import ownerPricingJoin, { ownerPriced, ownerReleasedAt } from '../utils/ownerPricingJoin';
 import ownerPricingReady from '../utils/ownerPricingReady';
+import pricePricingManagerRow from '../utils/pricePricingManagerRow';
 import pricingManagerCostParts from '../utils/pricingManagerCostParts';
+import pricingRowFlags, { isListedHolding } from '../utils/pricingRowFlags';
 import stockPricingSelect from '../utils/stockPricingSelect';
 import sumAcrossPricingRows from '../utils/sumAcrossPricingRows';
 
@@ -92,31 +103,6 @@ const adminGetPricingProducts = adminProcedure
     */
     const active = new Set(priceFilters ?? (priceFilter ? [priceFilter] : []));
 
-    if (active.has('unpriced')) {
-      conditions.push(
-        sql`MAX(${ownerPriced('importPricePerBottle')}) > 0 AND COALESCE(MAX(${ownerPriced('sellingPricePerBottle')}), 0) = 0`,
-      );
-    }
-
-    if (active.has('lossMaking')) {
-      // Below cost = EFFECTIVE PC (computed when owner has a PC%, else stored)
-      // at/below landed cost. An SQL approximation of the row model: the
-      // Below Cost tile itself is counted from the priced rows.
-      const landedH = sql`(MAX(${ownerPriced('importPricePerBottle')}) + COALESCE(MAX(${ownerPriced('costOverridePerBottle')}), 0) + COALESCE(MAX(${ownerPriced('transferPricePerBottle')}), 2.5))`;
-      const effH = sql`(CASE
-        WHEN MAX(${wmsOwnerPricingSettings.pcMarginPct}) IS NOT NULL AND MAX(${wmsOwnerPricingSettings.pcMarginPct}) < 100
-        THEN ${landedH} / (1 - COALESCE(MAX(${wmsOwnerPricingSettings.inbondMarginPct}), 0) / 100.0) / (1 - MAX(${wmsOwnerPricingSettings.pcMarginPct}) / 100.0)
-        ELSE MAX(${ownerPriced('sellingPricePerBottle')})
-      END)`;
-      conditions.push(sql`${effH} > 0 AND ${effH} <= ${landedH}`);
-    }
-
-    if (active.has('noImport')) {
-      conditions.push(
-        sql`COALESCE(MAX(${ownerPriced('importPricePerBottle')}), 0) = 0`,
-      );
-    }
-
     if (active.has('notReleased')) {
       // Still to do. Releasing is the last step of pricing a line, so its
       // absence is the most useful definition of "not finished".
@@ -129,25 +115,29 @@ const adminGetPricingProducts = adminProcedure
       );
     }
 
-    if (active.has('onPriceList') || active.has('notOnPriceList')) {
-      /*
-        One definition of "listed", used both ways.
+    /*
+      Filters that ask what a row's PRICE is (no cost, unpriced, below cost,
+      on the price list) are answered over the priced rows, by the same
+      function that prices them (pricePricingManagerRow, at the price list's
+      rates) and the same tests (pricingRowFlags, isListedHolding). They were
+      SQL with a model of their own — a typed import only, no logistics, a 0%
+      In Bond default, and "listed" meaning released with a typed import — so
+      the Pricing Manager counted 194 wines on the price list against the
+      list's 409.
+    */
+    const PRICE_FILTERS = ['unpriced', 'lossMaking', 'noImport', 'onPriceList', 'notOnPriceList'] as const;
+    const priceFiltered = PRICE_FILTERS.some((filter) => active.has(filter));
 
-        Released is not the same question: a line held for its owner, or with no
-        cost to price from, never reaches a customer. And the queue of work —
-        everything NOT on the list — has to be the exact inverse of that, not a
-        second attempt at the same rules, or the two will disagree and a wine
-        will belong to neither.
-      */
-      const listed = sql`(
-        MAX(${wmsProductPricing.pricingReleasedAt}) IS NOT NULL
-        AND BOOL_AND(${wmsStock.notForSale} = false)
-        AND COALESCE(MAX(${ownerPriced('importPricePerBottle')}), 0) > 0
-      )`;
-
-      if (active.has('onPriceList')) conditions.push(listed);
-      if (active.has('notOnPriceList')) conditions.push(sql`NOT ${listed}`);
-    }
+    /** Whether a row passes the price filters, from its flags and listed state */
+    const passesPriceFilters = (
+      flags: ReturnType<typeof pricingRowFlags>,
+      listed: boolean,
+    ) =>
+      (!active.has('unpriced') || flags.unpriced) &&
+      (!active.has('lossMaking') || flags.belowCost) &&
+      (!active.has('noImport') || flags.noCost) &&
+      (!active.has('onPriceList') || listed) &&
+      (!active.has('notOnPriceList') || !listed);
 
     if (search) {
       whereConditions.push(
@@ -193,7 +183,9 @@ const adminGetPricingProducts = adminProcedure
       table.
     */
 
-    const products = await db
+    const liveMandates = liveMandateAsks();
+
+    const productQuery = db
       .select({
         lwin18: wmsStock.lwin18,
         /*
@@ -203,11 +195,19 @@ const adminGetPricingProducts = adminProcedure
         */
         ownerId: wmsStock.ownerId,
         ...stockPricingSelect,
-        /** The shipment the newest lot's invoice line is on, for the locked Import cell */
+        /** The shipment the pricing lot's invoice line is on, for the locked Import cell */
         lotShipmentNumber: sql<string | null>`(
           SELECT ls.shipment_number FROM logistics_shipments ls
           WHERE ls.id = (array_agg(ship.shipment_id ORDER BY ${wmsStock.receivedAt} DESC NULLS LAST))[1]
         )`,
+        /** Some of it can be bought: a row passes onPriceListConditions */
+        sellable: sql<boolean>`BOOL_OR(${and(...onPriceListConditions())})`,
+        /** The highest live offer ask on its rows, which lists it without a cost */
+        mandateAsk: sql<number | null>`MAX(${liveMandates.ask})`,
+        /** When the wine was released, for "cost changed since released" */
+        pricingReleasedAt: sql<Date | null>`MAX(${wmsProductPricing.pricingReleasedAt})`.mapWith(
+          wmsProductPricing.pricingReleasedAt,
+        ),
         productName: sql<string>`MAX(${wmsStock.productName})`,
         producer: sql<string | null>`MAX(${wmsStock.producer})`,
         vintage: sql<number | null>`MAX(${wmsStock.vintage})`,
@@ -244,13 +244,44 @@ const adminGetPricingProducts = adminProcedure
         wmsOwnerPricingSettings,
         eq(wmsOwnerPricingSettings.ownerId, wmsStock.ownerId),
       )
-      .leftJoin(lotShipmentCost, sql`true`)
+      .leftJoin(pricingLotShipmentCost, sql`true`)
+      .leftJoin(liveMandates, eq(liveMandates.stockId, wmsStock.id))
       .where(and(...whereConditions))
       .groupBy(wmsStock.lwin18, wmsStock.ownerId)
       .having(and(...conditions))
-      .orderBy(orderFn(sortExpr))
-      .limit(limit)
-      .offset(offset);
+      .orderBy(orderFn(sortExpr));
+
+    /** A row as the price list prices it, and the price filters' view of it */
+    const priceForFilters = (p: Awaited<typeof productQuery>[number]) => {
+      const cost = pricingManagerCostParts(p);
+      const priced = pricePricingManagerRow(
+        {
+          ...p,
+          importPricePerBottle: cost.importPricePerBottle,
+          systemLogistics: cost.systemLogistics,
+        },
+        PRICE_LIST_RATES,
+      );
+
+      return {
+        flags: pricingRowFlags(priced),
+        listed: isListedHolding(priced, p.sellable === true, p.mandateAsk),
+      };
+    };
+
+    /*
+      With a price filter on, every matching row is fetched and filtered here,
+      then paged; without one the database pages as before.
+    */
+    const filteredProducts = priceFiltered
+      ? (await productQuery).filter((p) => {
+          const { flags, listed } = priceForFilters(p);
+          return passesPriceFilters(flags, listed);
+        })
+      : null;
+    const products = filteredProducts
+      ? filteredProducts.slice(offset, offset + limit)
+      : await productQuery.limit(limit).offset(offset);
 
     // Break landed cost into its parts: import (paid goods, ex-freight) + system
     // logistics (live group freight) + transfer + override. A stored manual
@@ -327,8 +358,14 @@ const adminGetPricingProducts = adminProcedure
       if (!r.sku) continue;
       const key = pak(r.sku);
       if (!wantedKeys.has(key)) continue;
+      /*
+        The pack is "6x75cl" (or "6 x 75cl") in the description, else the
+        LWIN18's pack digits. A bare leading number is not a pack: it read
+        "2019 Barolo …" as a 2019-bottle case and showed a last sale of
+        cents a bottle.
+      */
       const pack =
-        Number(/^(\d+)/.exec(r.description ?? '')?.[1]) ||
+        Number(/\b(\d{1,2})\s*x\s*\d/i.exec(r.description ?? '')?.[1]) ||
         Number(r.sku.split('-')[2]) ||
         1;
       record(key, r.ownerOfSale, {
@@ -380,11 +417,75 @@ const adminGetPricingProducts = adminProcedure
       });
     }
 
+    /*
+      Wines whose cost moved after they were released. Re-costing used to
+      clear the release, but the price list never asks landed stock for one,
+      so it took nothing off the list and only hid that the price had moved.
+      The release now stays and the row says the cost changed, from the price
+      history; without that table the flag is simply never raised.
+    */
+    const costChangedAt = new Map<string, Date>();
+    const releasedKeys = products
+      .filter((p) => p.pricingReleasedAt != null)
+      .map((p) => pak(p.lwin18));
+
+    if (releasedKeys.length > 0) {
+      try {
+        const [present] = await client<{ present: boolean }[]>`
+          SELECT to_regclass('public.wms_pricing_changes') IS NOT NULL AS present
+        `;
+
+        if (present?.present) {
+          const changed = await db
+            .select({
+              pakKey: wmsPricingChanges.pakKey,
+              ownerId: wmsPricingChanges.ownerId,
+              at: sql<Date>`MAX(${wmsPricingChanges.createdAt})`.mapWith(
+                wmsPricingChanges.createdAt,
+              ),
+            })
+            .from(wmsPricingChanges)
+            .where(
+              and(
+                inArray(wmsPricingChanges.pakKey, [...new Set(releasedKeys)]),
+                inArray(wmsPricingChanges.field, [
+                  'importPricePerBottle',
+                  'costOverridePerBottle',
+                  'logisticsPerBottle',
+                  'transferPricePerBottle',
+                ]),
+              ),
+            )
+            .groupBy(wmsPricingChanges.pakKey, wmsPricingChanges.ownerId);
+
+          for (const row of changed) {
+            const key = `${row.pakKey}|${row.ownerId ?? ''}`;
+            costChangedAt.set(key, row.at);
+          }
+        }
+      } catch (error) {
+        logger.error('Pricing Manager: could not read cost changes', { error });
+      }
+    }
+
     const enrichedProducts = products.map((p) => {
       const cost = pricingManagerCostParts(p);
+      const { flags, listed } = priceForFilters(p);
+      const releasedAt = p.pricingReleasedAt ? new Date(p.pricingReleasedAt) : null;
+      const changedAt = [
+        costChangedAt.get(`${pak(p.lwin18)}|`),
+        costChangedAt.get(`${pak(p.lwin18)}|${p.ownerId ?? ''}`),
+      ].filter((at): at is Date => at != null);
 
       return {
         ...p,
+        /** On the price list, by the catalogue's own rule (isListedHolding) */
+        listed,
+        /** A stored PC price now under its In Bond price, at the price list's rates */
+        pcBelowInBond: flags.pcBelowInBond,
+        /** Import, override, logistics or transfer changed after the release */
+        costChangedSinceRelease:
+          releasedAt != null && changedAt.some((at) => new Date(at) > releasedAt),
         // importPricePerBottle now carries the PAID goods cost (ex-freight)
         importPricePerBottle: cost.importPricePerBottle,
         /*
@@ -429,11 +530,13 @@ const adminGetPricingProducts = adminProcedure
       .having(and(...conditions))
       .as('counted');
 
-    const [countResult] = await db
-      .select({ count: sql<number>`COUNT(*)::int` })
-      .from(countSubquery);
-
-    const totalCount = countResult?.count ?? 0;
+    const totalCount = filteredProducts
+      ? filteredProducts.length
+      : ((
+          await db
+            .select({ count: sql<number>`COUNT(*)::int` })
+            .from(countSubquery)
+        )[0]?.count ?? 0);
 
     /*
       The rows the KPI tiles are summed from: every wine on hand for the
@@ -443,68 +546,28 @@ const adminGetPricingProducts = adminProcedure
       is the sum of what the rows show. They used to be priced here in SQL
       with margin tiers and PC on landed cost, a model the rows never used.
     */
-    const summaryConditions = [gt(wmsStock.quantityCases, 0)];
-    if (ownerId) {
-      summaryConditions.push(eq(wmsStock.ownerId, ownerId));
-    }
-    if (category === 'Wine') {
-      summaryConditions.push(
-        or(eq(wmsStock.category, 'Wine'), sql`${wmsStock.category} IS NULL`)!,
-      );
-    } else if (category) {
-      summaryConditions.push(eq(wmsStock.category, category));
-    }
-
     const summaryRows = input.includeSummary
-      ? (
-          await db
-            .select({
-              lwin18: wmsStock.lwin18,
-              ownerId: wmsStock.ownerId,
-              ...stockPricingSelect,
-              bottles: sql<number>`${sumAcrossPricingRows(sql`${wmsStock.quantityCases} * ${wmsStock.caseConfig}`)}::float`,
-              // The owner's stored PC price, as getOwnerPricing returns it to the table
-              ownerPcPrice: sql<number | null>`(
-                SELECT MAX(op.pc_selling_price_per_bottle) FROM wms_owner_pricing op
-                WHERE op.lwin18 = ${wmsStock.lwin18} AND op.owner_id = ${wmsStock.ownerId}
-              )`,
-            })
-            .from(wmsStock)
-            .leftJoin(
-              wmsProductPricing,
-              sql`${lwinPakKey(wmsProductPricing.lwin18)} = ${lwinPakKey(wmsStock.lwin18)}`,
-            )
-            .leftJoin(ownerPricingJoin(ownerReady), sql`true`)
-            .leftJoin(
-              wmsOwnerPricingSettings,
-              eq(wmsOwnerPricingSettings.ownerId, wmsStock.ownerId),
-            )
-            .leftJoin(lotShipmentCost, sql`true`)
-            .where(and(...summaryConditions))
-            .groupBy(wmsStock.lwin18, wmsStock.ownerId)
-        ).map((r) => {
-          const cost = pricingManagerCostParts(r);
-
-          return {
-            lwin18: r.lwin18,
-            category: r.category,
-            importPricePerBottle: cost.importPricePerBottle,
-            costOverridePerBottle: r.costOverridePerBottle,
-            systemLogistics: cost.systemLogistics,
-            lineLogistics: r.lineLogistics,
-            isCraftCulture: r.isCraftCulture,
-            transferPricePerBottle: r.transferPricePerBottle,
-            isZeroTransferOwner: r.isZeroTransferOwner,
-            ownerInbondPct: r.ownerInbondPct,
-            ownerPcPct: r.ownerPcPct,
-            b2bMarginPct: r.b2bMarginPct,
-            pcMarginPct: r.pcMarginPct,
-            sellMarginPct: r.sellMarginPct,
-            sellingPricePerBottle: r.sellingPricePerBottle,
-            ownerPcPrice: r.ownerPcPrice,
-            bottles: Number(r.bottles) || 0,
-          };
-        })
+      ? (await getStockValuationRows({ ownerId, category })).map((r) => ({
+          lwin18: r.lwin18,
+          category: r.category,
+          importPricePerBottle: r.importPricePerBottle,
+          costOverridePerBottle: r.costOverridePerBottle,
+          systemLogistics: r.systemLogistics,
+          lineLogistics: r.lineLogistics,
+          isCraftCulture: r.isCraftCulture,
+          transferPricePerBottle: r.transferPricePerBottle,
+          isZeroTransferOwner: r.isZeroTransferOwner,
+          ownerInbondPct: r.ownerInbondPct,
+          ownerPcPct: r.ownerPcPct,
+          b2bMarginPct: r.b2bMarginPct,
+          pcMarginPct: r.pcMarginPct,
+          sellMarginPct: r.sellMarginPct,
+          sellingPricePerBottle: r.sellingPricePerBottle,
+          ownerPcPrice: r.ownerPcPrice,
+          bottles: r.lots.reduce((sum, lot) => sum + lot.bottles, 0),
+          /* Each stock row at its own lot's cost, for Stock at Cost */
+          lots: r.lots,
+        }))
       : [];
 
     // In-transit (inbound shipment) products — returned separately so the
@@ -529,6 +592,21 @@ const adminGetPricingProducts = adminProcedure
       importPricePerBottle: number | null;
       /** 1 for Cru Wine / Crurated, whose transfer defaults to $0 */
       isZeroTransferOwner: number;
+      /** 1 for Craft & Culture's own line: the $22.50 wine logistics fallback */
+      isCraftCulture: number;
+      /** A PC price typed for this owner in the old per-owner table */
+      ownerPcPrice: number | null;
+      /** Bought for a client or distributor: the price list never offers it */
+      earmarked: boolean;
+      /** Passes the release gate for this line's owner (inboundPricingGate) */
+      gatePasses: boolean;
+      /**
+       * The wine is released, but on a row another owner also prices from:
+       * release is per wine, so this owner's line cannot be released apart
+       */
+      releaseSharedElsewhere: boolean;
+      /** On the in-transit price list, by the list's own rules */
+      listed: boolean;
       sellingPricePerBottle: number | null;
       costOverridePerBottle: number | null;
       lineLogistics: number | null;
@@ -542,9 +620,9 @@ const adminGetPricingProducts = adminProcedure
       /** No HS code means the wine feed never sees it */
       hsCode: string | null;
       shipmentStatus: string;
-      /** Per-line override, else allocated freight, else the air estimate. */
+      /** The freight allocated to the line; pricing applies the logistics rule */
       systemLogistics: number;
-      /** True while that figure is the estimate rather than a real invoice. */
+      /** True while no freight is allocated, so the rule's fallback applies. */
       logisticsIsEstimate: boolean;
       earliestEta: Date | null;
       /** Which consignment this line arrived on — two can hold the same wine. */
@@ -558,12 +636,12 @@ const adminGetPricingProducts = adminProcedure
       // two consignments has two different costs, and merging them showed one
       // line at MAX(cost) — so half the bottles were priced off the wrong cost
       // and the cheaper consignment's margin was invisible.
-      const groupKey = sql`${logisticsShipmentItems.shipmentId}::text || '|' || COALESCE(${logisticsShipmentItems.lwin}, ${logisticsShipmentItems.productName}) || '-' || COALESCE(${logisticsShipmentItems.bottlesPerCase}::text, '12') || 'x' || COALESCE(${logisticsShipmentItems.bottleSizeMl}::text, '750')`;
+      const groupKey = sql`${logisticsShipmentItems.shipmentId}::text || '|' || COALESCE(${inboundLineOwner()}::text, '') || '|' || COALESCE(${logisticsShipmentItems.lwin}, ${logisticsShipmentItems.productName}) || '-' || COALESCE(${logisticsShipmentItems.bottlesPerCase}::text, '12') || 'x' || COALESCE(${logisticsShipmentItems.bottleSizeMl}::text, '750')`;
       const inboundConditions = [
         eq(logisticsShipments.type, 'inbound'),
         // Filtering by owner used to drop in-transit wine entirely, because it
         // had no owner to match on.
-        ...(ownerId ? [eq(logisticsShipments.partnerId, ownerId)] : []),
+        ...(ownerId ? [sql`${inboundLineOwner()} = ${ownerId}`] : []),
         inArray(logisticsShipments.status, [...INBOUND_SHIPMENT_STATUSES]),
         /*
           In-transit lines are where pricing is actually done, so the
@@ -579,60 +657,21 @@ const adminGetPricingProducts = adminProcedure
           wearing an ON PRICE LIST badge on its 4-pack line. The filter and the
           badge have to answer the same question or the queue lies.
         */
-        ...(active.has('notReleased') || active.has('released')
-          ? [
-              sql`${active.has('notReleased') ? sql`NOT EXISTS` : sql`EXISTS`} (
-                SELECT 1 FROM wms_product_pricing rel
-                 WHERE ${lwinPakKey(sql`rel.lwin18`)} = ${inboundLineKey()}
-                   AND rel.pricing_released_at IS NOT NULL
-              )`,
-            ]
-          : []),
         /*
-          The same definition of "listed" as the landed side, used both ways —
-          so "on the price list" and "not on the price list" are one rule read
-          in two directions rather than two rules that can drift apart.
-
-          Held for its owner, unclassified, or with no cost: any one of those
-          keeps a wine off the list however thoroughly it has been released.
-
-          "Has a cost" means what the row means by it — a manually entered
-          import price, the shipment's own figure, or an override. Asking only
-          for the shipment's figure put a wine priced by hand into the queue of
-          unlisted work while its badge read "On price list", which is two
-          definitions of one thing disagreeing in the same row.
+          Released for THIS line's owner (ownerReleasedAt), as the price list's
+          gate asks it. Matched on inboundLineKey, so an unmapped line finds
+          its release.
         */
-        ...(active.has('onPriceList') || active.has('notOnPriceList')
-          ? [
-              (() => {
-                const listed = sql`(
-                  EXISTS (
-                    SELECT 1 FROM wms_product_pricing rel
-                     WHERE ${lwinPakKey(sql`rel.lwin18`)} = ${inboundLineKey()}
-                       AND rel.pricing_released_at IS NOT NULL
-                  )
-                  AND COALESCE(${logisticsShipmentItems.notForSale}, ${logisticsShipments.notForSale}) = false
-                  AND ${logisticsShipmentItems.hsCode} IS NOT NULL
-                  AND (
-                    COALESCE(
-                      ${ownerPriced('importPricePerBottle')},
-                      ${logisticsShipmentItems.productCostPerBottle},
-                      0
-                    ) > 0
-                    OR ${ownerPriced('costOverridePerBottle')} IS NOT NULL
-                  )
-                )`;
-
-                return active.has('onPriceList') ? listed : sql`NOT ${listed}`;
-              })(),
-            ]
-          : []),
+        ...(active.has('notReleased')
+          ? [sql`${ownerReleasedAt()} IS NULL`]
+          : active.has('released')
+            ? [sql`${ownerReleasedAt()} IS NOT NULL`]
+            : []),
+        /*
+          "On / Not on price list", "No import", "Unpriced" and "Below cost"
+          are answered over the priced rows below, by the price list's rules.
+        */
       ];
-      if (active.has('noImport')) {
-        inboundConditions.push(
-          sql`COALESCE(${logisticsShipmentItems.productCostPerBottle}, 0) = 0`,
-        );
-      }
 
       if (search) {
         inboundConditions.push(
@@ -660,6 +699,8 @@ const adminGetPricingProducts = adminProcedure
               : ['22030000', '22060000'];
         inboundConditions.push(inArray(logisticsShipmentItems.hsCode, hsCodes));
       }
+
+      const earmarked = await getEarmarkedShipmentItemIds();
 
       const inboundRows = await db
         .select({
@@ -693,7 +734,14 @@ const adminGetPricingProducts = adminProcedure
             in-transit. A wine could carry the badge and be absent from the
             list with nothing to explain the gap.
           */
-          pricingReleasedAt: sql<Date | null>`MAX(${wmsProductPricing.pricingReleasedAt})`,
+          pricingReleasedAt: sql<Date | null>`MAX(${ownerReleasedAt()})`,
+          gatePasses: sql<boolean>`BOOL_AND(${inboundPricingGate()})`,
+          /* Bought for a client or distributor on a purchase: never offered */
+          earmarked:
+            earmarked.length > 0
+              ? sql<boolean>`BOOL_AND(${inArray(logisticsShipmentItems.id, earmarked)})`
+              : sql<boolean>`false`,
+          releaseSharedElsewhere: sql<boolean>`BOOL_OR(opp.opp_shared_ok IS FALSE AND ${wmsProductPricing.pricingReleasedAt} IS NOT NULL)`,
           notForSale: sql<boolean>`BOOL_OR(COALESCE(${logisticsShipmentItems.notForSale}, ${logisticsShipments.notForSale}))`,
           hsCode: sql<string | null>`MAX(${logisticsShipmentItems.hsCode})`,
           shipmentStatus: sql<string>`MAX(${logisticsShipments.status}::text)`,
@@ -705,9 +753,7 @@ const adminGetPricingProducts = adminProcedure
           // In-transit wine has an owner — the shipment's partner — it was just
           // never joined, so the row showed no owner and quietly took the house
           // rates instead of that partner's.
-          ownerId: sql<
-            string | null
-          >`MAX(${logisticsShipments.partnerId}::text)`,
+          ownerId: sql<string | null>`MAX(${inboundLineOwner()}::text)`,
           ownerName: sql<string | null>`MAX(${partners.businessName})`,
         })
         .from(logisticsShipmentItems)
@@ -715,14 +761,15 @@ const adminGetPricingProducts = adminProcedure
           logisticsShipments,
           eq(logisticsShipmentItems.shipmentId, logisticsShipments.id),
         )
-        .leftJoin(partners, eq(partners.id, logisticsShipments.partnerId))
+        .leftJoin(partners, sql`${partners.id} = ${inboundLineOwner()}`)
         .leftJoin(
           wmsOwnerPricingSettings,
-          eq(wmsOwnerPricingSettings.ownerId, logisticsShipments.partnerId),
+          sql`${wmsOwnerPricingSettings.ownerId} = ${inboundLineOwner()}`,
         )
+        // On the key in-transit edits are written under (see inboundLineKey)
         .leftJoin(
           wmsProductPricing,
-          sql`${lwinPakKey(wmsProductPricing.lwin18)} = ${lwinPakKey(logisticsShipmentItems.lwin)}`,
+          sql`${lwinPakKey(wmsProductPricing.lwin18)} = ${inboundLineKey()}`,
         )
         .leftJoin(ownerPricingJoin(ownerReady, 'inbound'), sql`true`)
         .where(and(...inboundConditions))
@@ -751,6 +798,11 @@ const adminGetPricingProducts = adminProcedure
         ownerPcPct: r.ownerPcPct,
         importPricePerBottle: r.importPricePerBottle,
         isZeroTransferOwner: r.isZeroTransferOwner,
+        isCraftCulture: r.isCraftCulture,
+        ownerPcPrice: r.ownerPcPrice,
+        gatePasses: r.gatePasses === true,
+        earmarked: r.earmarked === true,
+        releaseSharedElsewhere: r.releaseSharedElsewhere === true,
         sellingPricePerBottle: r.sellingPricePerBottle,
         costOverridePerBottle: r.costOverridePerBottle,
         lineLogistics: r.lineLogistics,
@@ -763,12 +815,11 @@ const adminGetPricingProducts = adminProcedure
         hsCode: r.hsCode,
         shipmentStatus: r.shipmentStatus,
         /*
-          Logistics for in-transit wine: a per-line override, else the freight
-          actually allocated to the shipment, else the standing air-freight
-          estimate. Most stock flies, and until the freight invoice is loaded
-          the alternative is showing $0.00 — which understates landed cost and
-          is how a price barely above the buy price reached a price list.
-          The estimate gives way to the actuals the moment they arrive.
+          The freight actually allocated to the line. Until the freight
+          invoice is loaded, pricing falls back exactly as for landed stock
+          ($22.50 for C&C wine, nothing for others or for spirits); it was a
+          flat $20 on everything, so a partner's consignment or a spirit
+          listed dearer in transit than the day it landed.
         */
         systemLogistics: inboundPricingInput(r).systemLogistics,
         logisticsIsEstimate:
@@ -777,7 +828,24 @@ const adminGetPricingProducts = adminProcedure
         earliestEta: r.earliestEta,
         shipmentNumber: r.shipmentNumber,
         isInbound: true as const,
-      }));
+      }))
+        .map((row) => {
+          const priced = pricePricingManagerRow(row, PRICE_LIST_RATES);
+
+          return {
+            ...row,
+            /* The in-transit price list's own rules, priced as it prices */
+            listed:
+              row.gatePasses &&
+              !row.earmarked &&
+              !row.notForSale &&
+              row.hsCode != null &&
+              (priced.inBond ?? 0) > 0,
+            flags: pricingRowFlags(priced),
+          };
+        })
+        .filter((row) => passesPriceFilters(row.flags, row.listed))
+        .map(({ flags: _flags, ...row }) => row);
     }
 
     return {

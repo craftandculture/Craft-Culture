@@ -7,6 +7,11 @@ import { privateClientOrderItems } from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
 import assertOrderPricingEditable from '../utils/assertOrderPricingEditable';
+import logOrderItemChanges, {
+  ITEM_ACTIVITY_ACTIONS,
+  MONEY_FIELDS,
+  itemFieldChanges,
+} from '../utils/logOrderItemChanges';
 import recalculateOrderTotals from '../utils/recalculateOrderTotals';
 
 const adminRemoveItemSchema = z.object({
@@ -23,7 +28,7 @@ const NON_EDITABLE_STATUSES = ['delivered', 'cancelled'];
  */
 const adminRemoveItem = adminProcedure
   .input(adminRemoveItemSchema)
-  .mutation(async ({ input }) => {
+  .mutation(async ({ ctx, input }) => {
     const { itemId } = input;
 
     // Fetch the item with its order
@@ -58,6 +63,15 @@ const adminRemoveItem = adminProcedure
 
     // Recalculate order totals
     await recalculateOrderTotals(item.order.id);
+
+    await logOrderItemChanges({
+      orderId: item.order.id,
+      userId: ctx.user.id,
+      itemId,
+      action: ITEM_ACTIVITY_ACTIONS.removed,
+      label: item.productName,
+      changes: itemFieldChanges(item, null, MONEY_FIELDS),
+    });
 
     return { success: true, deletedItemId: itemId };
   });

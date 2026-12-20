@@ -5,17 +5,28 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
+import dubaiToday from '@/app/_teamTasks/utils/dubaiToday';
 import Button from '@/app/_ui/components/Button/Button';
 import Card from '@/app/_ui/components/Card/Card';
 import CardContent from '@/app/_ui/components/Card/CardContent';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import useTRPC from '@/lib/trpc/browser';
 
+
+import { BELOW_COST_PREFIX, DEFAULT_VALID_DAYS } from '../constants';
 import type { QuoteFormState, QuoteLineDraft } from '../types';
+import QuoteDraftDialog from './QuoteDraftDialog';
 import QuoteLinePicker from './QuoteLinePicker';
 import QuoteLinesTable from './QuoteLinesTable';
+import QuotePipelineSummary from './QuotePipelineSummary';
 import QuoteSettingsPanel from './QuoteSettingsPanel';
+import ReasonDialog from './ReasonDialog';
 import SalesQuotesList from './SalesQuotesList';
+import quoteTotals from '../utils/quoteTotals';
+
+/** Today plus `days` in the UAE, as the date input wants it */
+const uaeDatePlus = (days: number) =>
+  dubaiToday(new Date(Date.now() + days * 24 * 60 * 60 * 1000));
 
 /** Matches how the recent hand-built quotes were configured. */
 const emptyForm = (): QuoteFormState => ({
@@ -28,7 +39,8 @@ const emptyForm = (): QuoteFormState => ({
   eyebrow: 'Indicative Quotation',
   h1: 'Fine Wine Quotation',
   subtitle: '',
-  validUntil: '',
+  // a quote cannot be published without one, so start with the standard term
+  validUntil: uaeDatePlus(DEFAULT_VALID_DAYS),
   promoUntil: '',
   orderUnit: 'bottle',
   bottlesOnly: false,
@@ -111,6 +123,13 @@ const QuoteBuilderClient = () => {
     staleTime: 5 * 60_000,
   });
 
+  // Landed cost and today's In Bond beside each line (staff only)
+  const pricesQuery = useQuery({
+    ...api.salesQuotes.admin.linePrices.queryOptions({ lwin18s: lineLwins }),
+    enabled: lineLwins.length > 0,
+    staleTime: 5 * 60_000,
+  });
+
   // One wine asked for now, before it goes out on a quote (15 to 30 credits)
   const askLondon = useMutation({
     ...api.wms.admin.stock.pricing.refreshLondonInBond.mutationOptions(),
@@ -141,15 +160,41 @@ const QuoteBuilderClient = () => {
     onError: (error) => toast.error(describeSaveError(error.message, lines)),
   });
 
+  // the open quote being marked lost, waiting on its reason
+  const [lostFor, setLostFor] = useState<string | null>(null);
+  const markLost = useMutation({
+    ...api.salesQuotes.admin.markLost.mutationOptions(),
+    onSuccess: () => {
+      setLostFor(null);
+      toast.success('Quote marked lost and taken down');
+      void invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  // the accepted quote whose Zoho draft is being created
+  const [draftFor, setDraftFor] = useState<string | null>(null);
+  const draftQuote = quotesQuery.data?.find((quote) => quote.id === draftFor);
+
+  // a quote refused for a below-cost line, waiting on a typed reason
+  const [belowCost, setBelowCost] = useState<{ id: string; message: string } | null>(null);
+
   const setStatus = useMutation({
     ...api.salesQuotes.admin.setStatus.mutationOptions(),
     onSuccess: (updated) => {
+      setBelowCost(null);
       toast.success(
         updated.status === 'published' ? 'Quote published' : 'Quote unpublished',
       );
       void invalidate();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, variables) => {
+      if (error.message.startsWith(BELOW_COST_PREFIX)) {
+        setBelowCost({ id: variables.id, message: error.message });
+        return;
+      }
+      toast.error(error.message);
+    },
   });
 
   const remove = useMutation({
@@ -270,14 +315,11 @@ const QuoteBuilderClient = () => {
     [lines],
   );
 
-  const totals = useMemo(() => {
-    const bottles = lines.reduce((sum, line) => sum + (line.avail || 0), 0);
-    const usd = lines.reduce(
-      (sum, line) => sum + (line.qty || 0) * (line.busd || 0),
-      0,
-    );
-    return { bottles, usd };
-  }, [lines]);
+  // the same sum the dashboard stores, so the two can never disagree
+  const totals = useMemo(
+    () => quoteTotals(lines, form.orderUnit),
+    [lines, form.orderUnit],
+  );
 
   if (!isEditing) {
     return (
@@ -302,14 +344,72 @@ const QuoteBuilderClient = () => {
           </Button>
         </div>
 
+        <QuotePipelineSummary
+          quotes={quotesQuery.data ?? []}
+          awaitingDraft={
+            (quotesQuery.data ?? []).filter(
+              (quote) => quote.options?.acceptance && !quote.options?.zohoDraft,
+            ).length
+          }
+        />
+
         <SalesQuotesList
           quotes={quotesQuery.data ?? []}
+          today={dubaiToday()}
           isBusy={setStatus.isPending || remove.isPending}
           onEdit={(id) => void openQuote(id)}
           onSetStatus={(id, status) => setStatus.mutate({ id, status })}
           onDelete={(id) => remove.mutate({ id })}
           onCopyLink={copyLink}
+          onCreateDraft={(id) => setDraftFor(id)}
+          onMarkLost={(id) => setLostFor(id)}
         />
+
+        {lostFor ? (
+          <ReasonDialog
+            title="Mark this quote lost?"
+            detail="The link is taken down. Publishing it again reopens it."
+            label="Why was it lost?"
+            placeholder="e.g. Bought elsewhere on price; vintage not wanted"
+            confirmLabel="Mark lost"
+            isBusy={markLost.isPending}
+            onConfirm={(reason) => markLost.mutate({ id: lostFor, reason })}
+            onClose={() => setLostFor(null)}
+          />
+        ) : null}
+
+        {draftQuote?.options?.acceptance ? (
+          <QuoteDraftDialog
+            quoteId={draftQuote.id}
+            quoteRef={draftQuote.quoteRef}
+            customerName={draftQuote.clientCompany || draftQuote.client}
+            acceptance={draftQuote.options.acceptance}
+            onDone={() => {
+              setDraftFor(null);
+              void invalidate();
+            }}
+            onClose={() => setDraftFor(null)}
+          />
+        ) : null}
+
+        {belowCost ? (
+          <ReasonDialog
+            title="Publish below cost?"
+            detail={belowCost.message}
+            label="Reason (kept on the quote, staff only)"
+            placeholder="e.g. Clearance of the last cases, agreed with Kevin"
+            confirmLabel="Publish anyway"
+            isBusy={setStatus.isPending}
+            onConfirm={(reason) =>
+              setStatus.mutate({
+                id: belowCost.id,
+                status: 'published',
+                belowCostReason: reason,
+              })
+            }
+            onClose={() => setBelowCost(null)}
+          />
+        ) : null}
       </div>
     );
   }
@@ -392,7 +492,9 @@ const QuoteBuilderClient = () => {
           </Typography>
           <QuoteLinesTable
             lines={lines}
+            orderUnit={form.orderUnit}
             london={londonQuery.data?.prices ?? {}}
+            prices={pricesQuery.data ?? {}}
             askingLondon={askLondon.isPending ? askLondon.variables?.lwin18 : undefined}
             onAskLondon={(lwin18) => askLondon.mutate({ lwin18 })}
             onChange={(index, patch) =>

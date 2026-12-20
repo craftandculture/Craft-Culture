@@ -185,7 +185,7 @@ const runConciergeAnalysis = async () => {
         lwin18: wmsStock.lwin18,
       })
       .from(wmsStock)
-      .where(sql`${wmsStock.availableCases} > 0`)
+      .where(sql`${wmsStock.availableCases} > 0 AND ${wmsStock.notForSale} = false`)
       .limit(50);
 
     const contactsContext = contacts

@@ -13,6 +13,8 @@ import {
 
 import type { CatalogueRow } from './getCatalogueRows';
 import inboundLineKey from '../utils/inboundLineKey';
+import inboundLineOwner from '../utils/inboundLineOwner';
+import inboundPricingGate from '../utils/inboundPricingGate';
 import inboundPricingInput from '../utils/inboundPricingInput';
 import inboundPricingSelect from '../utils/inboundPricingSelect';
 import INBOUND_SHIPMENT_STATUSES from '../utils/inboundShipmentStatuses';
@@ -20,6 +22,7 @@ import lwinPakKey from '../utils/lwinPakKey';
 import ownerPricingJoin from '../utils/ownerPricingJoin';
 import ownerPricingReady from '../utils/ownerPricingReady';
 import priceListPrice from '../utils/priceListPrice';
+import { casePrice, roundPrice } from '../utils/pricePricingManagerRow';
 import sumAcrossPricingRows from '../utils/sumAcrossPricingRows';
 
 export interface CatalogueInboundRow extends CatalogueRow {
@@ -31,8 +34,6 @@ export interface CatalogueInboundFilters {
   category?: string; // 'Wine' | 'Spirits' | 'RTD'
   search?: string;
 }
-
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** The larger of two values, ignoring nulls, as SQL MAX() does */
 const maxOf = <T extends string | number>(a: T | null, b: T | null) =>
@@ -62,18 +63,13 @@ const HS_CODES: Record<string, readonly string[] | undefined> = {
  * Each shipment's line is priced exactly as the Pricing Manager prices its
  * in-transit row — the same inputs (inboundPricingSelect) and the same function
  * (pricePricingManagerRow via priceListPrice) — and the wine lists once at the
- * highest shipment's price. Margin rates come from the shipment's own partner,
- * falling back to the house defaults when a shipment has no partner.
+ * lowest shipment's price, as landed wine does. Margin rates come from the
+ * line's owner (its override owner, else the shipment's partner), falling back
+ * to the house defaults when there is none.
  *
  * @param filters - Optional category / search narrowing
  * @returns One row per wine in transit, with its earliest ETA
  */
-/**
- * The first shipment the release gate applies to. Everything numbered below
- * this was already on the price lists and is deliberately left alone.
- */
-const FIRST_GATED_SHIPMENT = 'SHP-2026-0012';
-
 const getCatalogueInboundRows = async (
   filters: CatalogueInboundFilters = {},
 ): Promise<CatalogueInboundRow[]> => {
@@ -136,19 +132,14 @@ const getCatalogueInboundRows = async (
       wine, not one pack of it. On the exact code, a 4-pack line of something
       released as a 2-pack stayed off the list with no way to tell why.
 
-      And matched against THIS shipment's owner. The flag used to sit on the
-      pricing row, keyed on the wine alone, so releasing C&C's own stock of a
-      wine published every other holding of it — a client's consignment reached
-      the price list because we had listed ours.
+      And matched against THIS line's owner. The flag sits on the pricing row,
+      keyed on the wine alone, so releasing C&C's own stock of a wine published
+      every other holding of it — a client's consignment reached the price list
+      because we had listed ours. The release counts for this line only when
+      nobody else holds the wine, so the shared row can only be this owner's
+      (ownerReleasedAt, through the owner pricing join).
     */
-    sql`(
-      ${logisticsShipments.shipmentNumber} < ${FIRST_GATED_SHIPMENT}
-      OR EXISTS (
-        SELECT 1 FROM wms_product_pricing rel
-         WHERE ${lwinPakKey(sql`rel.lwin18`)} = ${inboundLineKey()}
-           AND rel.pricing_released_at IS NOT NULL
-      )
-    )`,
+    inboundPricingGate(),
   ];
   if (filters.search) {
     const q = `%${filters.search}%`;
@@ -164,7 +155,7 @@ const getCatalogueInboundRows = async (
 
   /*
     Priced per SHIPMENT, as the Pricing Manager prices it, then one line per
-    wine+pack+size at the highest shipment's price.
+    wine+pack+size at the lowest shipment's price (see priceListPrice).
 
     This grouped across shipments and took the highest cost, the highest
     landed cost and the highest of every margin and override separately, so a
@@ -173,7 +164,8 @@ const getCatalogueInboundRows = async (
     Pricing Manager uses 10%, listing unmargined wine at landed cost.
   */
   const lineKey = sql`COALESCE(${logisticsShipmentItems.lwin}, ${logisticsShipmentItems.productName}) || '-' || COALESCE(${logisticsShipmentItems.bottlesPerCase}::text, '12') || 'x' || COALESCE(${logisticsShipmentItems.bottleSizeMl}::text, '750')`;
-  const shipmentLineKey = sql`${logisticsShipmentItems.shipmentId}::text || '|' || ${lineKey}`;
+  // And per owner: a consolidated shipment can carry two owners' cases of one wine
+  const shipmentLineKey = sql`${logisticsShipmentItems.shipmentId}::text || '|' || COALESCE(${inboundLineOwner()}::text, '') || '|' || ${lineKey}`;
 
   const shipmentRows = await db
     .select({
@@ -229,15 +221,19 @@ const getCatalogueInboundRows = async (
       logisticsShipments,
       eq(logisticsShipmentItems.shipmentId, logisticsShipments.id),
     )
-    .leftJoin(partners, eq(partners.id, logisticsShipments.partnerId))
+    .leftJoin(partners, sql`${partners.id} = ${inboundLineOwner()}`)
+    /*
+      On the key in-transit edits are written under, so a line with no LWIN
+      finds the price typed for it (it is known by its product name).
+    */
     .leftJoin(
       wmsProductPricing,
-      sql`${lwinPakKey(wmsProductPricing.lwin18)} = ${lwinPakKey(logisticsShipmentItems.lwin)}`,
+      sql`${lwinPakKey(wmsProductPricing.lwin18)} = ${inboundLineKey()}`,
     )
     .leftJoin(ownerPricingJoin(await ownerPricingReady(), 'inbound'), sql`true`)
     .leftJoin(
       wmsOwnerPricingSettings,
-      eq(wmsOwnerPricingSettings.ownerId, logisticsShipments.partnerId),
+      sql`${wmsOwnerPricingSettings.ownerId} = ${inboundLineOwner()}`,
     )
     .where(and(...where))
     .groupBy(shipmentLineKey);
@@ -321,7 +317,7 @@ const getCatalogueInboundRows = async (
   }
 
   return rows.map((r) => {
-    // The Pricing Manager's own price for each shipment, highest kept
+    // The Pricing Manager's own price for each shipment, the lowest listed
     const { ibPerBottle, pcPerBottle } = priceListPrice(r.holders);
     const cc = r.caseConfig || 1;
     const lwin = r.lwin ?? r.key;
@@ -347,10 +343,10 @@ const getCatalogueInboundRows = async (
       stage: r.atWarehouse
         ? ('at_warehouse' as const)
         : ('in_transit' as const),
-      ibPerBottle: round2(ibPerBottle),
-      ibPerCase: round2(ibPerBottle * cc),
-      pcPerBottle: round2(pcPerBottle),
-      pcPerCase: round2(pcPerBottle * cc),
+      ibPerBottle: roundPrice(ibPerBottle),
+      ibPerCase: casePrice(ibPerBottle, cc),
+      pcPerBottle: roundPrice(pcPerBottle),
+      pcPerCase: casePrice(pcPerBottle, cc),
       /* Not received yet */
       firstReceivedAt: null,
       eta: r.eta,

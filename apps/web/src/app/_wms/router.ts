@@ -97,7 +97,6 @@ import adminPickItem from './controller/adminPickItem';
 import adminPrintStockLabel from './controller/adminPrintStockLabel';
 import adminQuickDispatch from './controller/adminQuickDispatch';
 import adminRebuildStockFromMovements from './controller/adminRebuildStockFromMovements';
-import adminReceiveShipment from './controller/adminReceiveShipment';
 import adminReceiveShipmentItem from './controller/adminReceiveShipmentItem';
 import adminReconcileCycleCount from './controller/adminReconcileCycleCount';
 import adminReconcileStock from './controller/adminReconcileStock';
@@ -177,7 +176,6 @@ const locationsRouter = createTRPCRouter({
 const receivingRouter = createTRPCRouter({
   getPendingShipments: adminGetPendingShipments,
   getShipmentForReceiving: adminGetShipmentForReceiving,
-  receiveShipment: adminReceiveShipment,
   receiveShipmentItem: adminReceiveShipmentItem,
   finalizeReceiving: adminFinalizeReceiving,
   resendPost: adminResendShipmentPost,

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import RelabelRemainderPrompt from '@/app/_wms/components/RelabelRemainderPrompt';
@@ -114,8 +114,16 @@ const TakeOutOfStockPanel = ({ productName, caseConfig, locations, onClose }: Ta
     }),
   );
 
+  /*
+    One key per attempt, kept until every bay is done: a reply lost on Wi-Fi
+    and a second tap send the same keys, the server refuses a bay it already
+    recorded (refuseRepeatedAction), and the rest carry on.
+  */
+  const attemptKeyRef = useRef<string | null>(null);
+
   const submit = async () => {
     if (!steps) return;
+    attemptKeyRef.current ??= crypto.randomUUID();
     let lastResult: Awaited<ReturnType<typeof takeOut.mutateAsync>> | null = null;
     let bottlesOut = 0;
     for (const step of steps) {
@@ -123,6 +131,7 @@ const TakeOutOfStockPanel = ({ productName, caseConfig, locations, onClose }: Ta
       const result = await takeOut
         .mutateAsync({
         stockId: step.stockId,
+        idempotencyKey: `${attemptKeyRef.current}:${step.stockId}`,
         unit,
         quantity: step.quantity,
         reason,
@@ -133,11 +142,16 @@ const TakeOutOfStockPanel = ({ productName, caseConfig, locations, onClose }: Ta
         backdated,
         leftOn: backdated && leftOn ? leftOn : undefined,
       })
-        .catch(() => null);
+        .catch((error: unknown) =>
+          error instanceof Error && error.message.startsWith('Already done') ? ('done' as const) : null,
+        );
       if (!result) return;
+      // Recorded by an earlier tap whose reply was lost: nothing more to do for this bay
+      if (result === 'done') continue;
       lastResult = result;
       bottlesOut += result.bottles;
     }
+    attemptKeyRef.current = null;
     if (!lastResult) return;
     toast.success(`${bottlesOut} bottle(s) taken out of ${lastResult.ownerName}'s stock. They see: ${lastResult.ownerSees}.`);
     await queryClient.invalidateQueries();

@@ -14,6 +14,7 @@ import {
 import { staffAdminProcedure } from '@/lib/trpc/procedures';
 
 import describeLineSellers from '../data/describeLineSellers';
+import getAgreedPerBottle from '../data/getAgreedPerBottle';
 import notifyPurchaseUpdate from '../utils/notifyPurchaseUpdate';
 import recordPoolSale from '../utils/recordPoolSale';
 import writePartnerSettlement from '../utils/writePartnerSettlement';
@@ -110,6 +111,24 @@ const adminConfirmPurchasePayment = staffAdminProcedure
       ),
     );
 
+    /* The price agreed with each partner for the stock sold, which beats landed */
+    const agreedByOwner = new Map(
+      await Promise.all(
+        [...partnerKeysByOwner.keys()].map(
+          async (ownerId) =>
+            [
+              ownerId,
+              await getAgreedPerBottle(
+                ownerId,
+                items
+                  .filter((item) => sellers.get(item.id)?.ownerId === ownerId)
+                  .map((item) => ({ stockId: item.stockId, lwin18: item.lwin18 })),
+              ),
+            ] as const,
+        ),
+      ),
+    );
+
     const now = new Date();
 
     await db.transaction(async (tx) => {
@@ -189,6 +208,7 @@ const adminConfirmPurchasePayment = staffAdminProcedure
             landedPerBottle:
               landedByOwner.get(seller.ownerId)?.get(wineKey(item.lwin18)) ??
               null,
+            agreed: agreedByOwner.get(seller.ownerId)?.get(item.stockId) ?? null,
           });
         }
 

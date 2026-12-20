@@ -1,5 +1,6 @@
 'use client';
 
+import * as Sentry from '@sentry/nextjs';
 import {
   IconAlertCircle,
   IconAlertTriangle,
@@ -195,15 +196,41 @@ const WMSReceiveShipmentPage = () => {
     ...api.wms.admin.receiving.uploadPhoto.mutationOptions(),
   });
 
+  /*
+    Saving, one at a time. Each save carries the time of the last draft this
+    screen saw (draftBaseRef); a save from a screen behind another device is
+    refused, so two tablets no longer overwrite each other's progress. Saves
+    are queued so this screen never trips over its own save still in flight.
+  */
+  const draftBaseRef = useRef<string | null>(null);
+  const saveInFlightRef = useRef(false);
+  const saveQueuedRef = useRef(false);
+  const [draftConflict, setDraftConflict] = useState<string | null>(null);
+  const sendDraftRef = useRef<() => void>(() => undefined);
+
   // Save draft mutation
   const { mutate: saveDraftMutate } = useMutation({
     ...api.wms.admin.receiving.saveDraft.mutationOptions(),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      draftBaseRef.current = result.lastModifiedAt;
       setLastSaved(new Date());
-      setIsSaving(false);
     },
-    onError: () => {
-      setIsSaving(false);
+    onError: (error) => {
+      // A failed save used to clear the spinner and say nothing, so progress was lost unseen
+      if (error.data?.code === 'CONFLICT') {
+        setDraftConflict(error.message);
+      } else {
+        toast.error(`Not saved: ${error.message}`);
+      }
+    },
+    onSettled: () => {
+      saveInFlightRef.current = false;
+      if (saveQueuedRef.current) {
+        saveQueuedRef.current = false;
+        sendDraftRef.current();
+      } else {
+        setIsSaving(false);
+      }
     },
   });
 
@@ -214,6 +241,8 @@ const WMSReceiveShipmentPage = () => {
       setReceivedItems(new Map());
       setInitialized(false);
       setLastSaved(null);
+      // A fresh draft starts with nothing to compare against
+      draftBaseRef.current = null;
       setCurrentProductIndex(0);
       setProductPhase('verifying');
       void queryClient.invalidateQueries();
@@ -262,8 +291,32 @@ const WMSReceiveShipmentPage = () => {
     closure saved the map from before the change, so an added wine or a
     commit could be missing from the draft and come back wrong on reload.
   */
+  /*
+    The day and the shipment, e.g. 2026-12-20-SHP-2026-0080. It was the day
+    and "001", so every shipment received that day shared one lot.
+  */
+  const shipmentLot = () => `${generateLotNumber(1).slice(0, 10)}-${shipment?.shipmentNumber ?? '001'}`;
+
   const latestDraftRef = useRef({ receivedItems, notes, lotNumber });
   latestDraftRef.current = { receivedItems, notes, lotNumber };
+
+  /*
+    Change one line from the latest state, never from a copy taken before an
+    await. A photo upload, a label print and Confirm each wait on the network;
+    each then wrote back the line as it stood when it started. Receiving fast
+    (Kevin, SHP-2026-0080, 19 Dec 2026), a photo that finished uploading after
+    the bay was scanned wrote the line back without its bay, and the screen
+    went blank, or back to bay selection once c00c6ea39 caught it.
+  */
+  const patchItem = useCallback((itemId: string, patch: (item: ReceivedItem) => ReceivedItem) => {
+    setReceivedItems((prev) => {
+      const item = prev.get(itemId);
+      if (!item) return prev;
+      const next = new Map(prev);
+      next.set(itemId, patch(item));
+      return next;
+    });
+  }, []);
 
   // Save draft (debounced)
   const saveDraft = useCallback(() => {
@@ -275,7 +328,18 @@ const WMSReceiveShipmentPage = () => {
 
     setIsSaving(true);
 
-    saveTimeoutRef.current = setTimeout(() => {
+    saveTimeoutRef.current = setTimeout(() => sendDraftRef.current(), 1000);
+  }, [receivedItems]);
+
+  // Send the latest draft now, or after the save in flight
+  sendDraftRef.current = () => {
+    if (draftConflict) return;
+    if (saveInFlightRef.current) {
+      saveQueuedRef.current = true;
+      return;
+    }
+    saveInFlightRef.current = true;
+    {
       const { receivedItems: latestItems, notes: latestNotes, lotNumber: latestLot } =
         latestDraftRef.current;
       const items = Array.from(latestItems.values()).map((item) => ({
@@ -298,6 +362,7 @@ const WMSReceiveShipmentPage = () => {
         isChecked: item.isVerified,
         isCommitted: item.isCommitted,
         committedAt: item.committedAt,
+        isSkipped: item.isSkipped,
         locationAssignments: item.locationAssignments,
         lotNumber: latestLot || undefined,
         locationId: item.locationAssignments[0]?.locationId,
@@ -309,9 +374,10 @@ const WMSReceiveShipmentPage = () => {
         shipmentId,
         items,
         notes: latestNotes || undefined,
+        baseModifiedAt: draftBaseRef.current ?? undefined,
       });
-    }, 1000);
-  }, [receivedItems, shipmentId, saveDraftMutate]);
+    }
+  };
 
   // Get current item - defined early so it can be used in effects
   const getCurrentItem = useCallback((): ReceivedItem | undefined => {
@@ -370,7 +436,9 @@ const WMSReceiveShipmentPage = () => {
                 // the old expected) and it isn't committed, keep it in step with
                 // the edited expected so the line shows the correct count.
                 ...(item.receivedCases === item.expectedCases &&
-                !(item.isCommitted ?? false)
+                !(item.isCommitted ?? false) &&
+                // Once bays are labelled the count is what they hold
+                !item.locationAssignments?.length
                   ? { receivedCases: live.cases }
                   : {}),
               }
@@ -378,6 +446,7 @@ const WMSReceiveShipmentPage = () => {
           isVerified: item.isChecked,
           isCommitted: item.isCommitted ?? false,
           committedAt: item.committedAt,
+          isSkipped: item.isSkipped ?? false,
           locationAssignments: item.locationAssignments?.length
             ? item.locationAssignments
             : item.locationId
@@ -417,6 +486,7 @@ const WMSReceiveShipmentPage = () => {
       setNotes(savedDraft.notes || '');
       if (savedDraft.lastModifiedAt) {
         setLastSaved(new Date(savedDraft.lastModifiedAt));
+        draftBaseRef.current = new Date(savedDraft.lastModifiedAt).toISOString();
       }
       // Restore lot number from draft
       const savedLotNumber = savedDraft.items.find((i) => i.lotNumber)?.lotNumber;
@@ -478,6 +548,50 @@ const WMSReceiveShipmentPage = () => {
     setReprintQty({});
   }, [currentItemKey, getCurrentItem]);
 
+  /*
+    Never leave the receiver on a product with nothing to do. On SHP-2026-0080
+    (19 Dec 2026) Confirm sometimes landed on Château Canon 2014 showing only
+    the notes box: labels printed, no bay on record, no Confirm button, and
+    the line still "Verified" in the list. Whatever led there, a line that is
+    not booked in must always show its next step: recount what is left to
+    shelve from its own bays and put it back on the step that fits.
+  */
+  useEffect(() => {
+    if (viewMode !== 'detail') return;
+    const currentItem = getCurrentItem();
+    if (!currentItem || currentItem.isCommitted || currentItem.isSkipped) return;
+
+    const assigned = currentItem.locationAssignments.reduce((sum, a) => sum + a.cases, 0);
+    const shouldPend = Math.max(0, currentItem.receivedCases - assigned);
+    const shelving = productPhase === 'printing' || productPhase === 'shelving';
+    const blank =
+      productPhase === 'complete' ||
+      (shelving && pendingCases <= 0 && currentItem.locationAssignments.length === 0);
+    const miscounted = shelving && pendingCases !== shouldPend;
+    if (!blank && !miscounted) return;
+
+    Sentry.captureMessage('Receiving: product screen with no next step, recovered', {
+      level: 'warning',
+      extra: {
+        shipmentId,
+        itemId: currentItem.id,
+        productName: currentItem.productName,
+        productPhase,
+        pendingCases,
+        shouldPend,
+        receivedCases: currentItem.receivedCases,
+        assignments: currentItem.locationAssignments.length,
+        isVerified: currentItem.isVerified,
+      },
+    });
+    setPendingCases(shouldPend);
+    if (productPhase === 'complete') {
+      setProductPhase(currentItem.isVerified ? 'printing' : 'verifying');
+    } else if (blank) {
+      setProductPhase('printing');
+    }
+  }, [viewMode, getCurrentItem, productPhase, pendingCases, shipmentId]);
+
   // Cleanup
   useEffect(() => {
     return () => {
@@ -504,6 +618,11 @@ const WMSReceiveShipmentPage = () => {
   const updateReceivedCases = (cases: number) => {
     const currentItem = getCurrentItem();
     if (!currentItem) return;
+    // Once bays are labelled, the count is what they hold: change the bays, not the number
+    if (currentItem.locationAssignments.length > 0) {
+      toast.error('Bays are already labelled for this wine. Remove a bay to change the count.');
+      return;
+    }
 
     const newCases = Math.max(0, cases);
     const newMap = new Map(receivedItems.set(currentItem.id, { ...currentItem, receivedCases: newCases }));
@@ -550,13 +669,17 @@ const WMSReceiveShipmentPage = () => {
     const currentItem = getCurrentItem();
     if (!currentItem) throw new Error('No item selected');
 
+    const itemId = currentItem.id;
     const result = await uploadPhotoMutation.mutateAsync({
       shipmentId,
-      itemId: currentItem.id,
+      itemId,
       file,
       filename,
       fileType: fileType as 'image/png' | 'image/jpeg' | 'image/jpg' | 'image/webp',
     });
+    // Added to the line as it is now (see patchItem); PhotoCapture does not write it back
+    patchItem(itemId, (item) => ({ ...item, photos: [...(item.photos ?? []), result.url] }));
+    saveDraft();
     return result.url;
   };
 
@@ -604,7 +727,7 @@ const WMSReceiveShipmentPage = () => {
       // Generate lot number on first print (shared across entire session)
       let currentLotNumber = lotNumber;
       if (!currentLotNumber) {
-        currentLotNumber = generateLotNumber(1);
+        currentLotNumber = shipmentLot();
         setLotNumber(currentLotNumber);
       }
 
@@ -642,6 +765,11 @@ const WMSReceiveShipmentPage = () => {
           shipmentId,
           productName: currentItem.productName,
           lwin18,
+          // So the server prints the code the receipt will book (receivingLwin18)
+          lwin: currentItem.lwin ?? null,
+          producer: currentItem.producer ?? null,
+          bottlesPerCase: currentItem.receivedBottlesPerCase,
+          bottleSizeMl: currentItem.receivedBottleSizeMl,
           packSize,
           vintage: currentItem.vintage ?? undefined,
           lotNumber: currentLotNumber,
@@ -671,14 +799,11 @@ const WMSReceiveShipmentPage = () => {
         isPalletized: isPalletMode,
       };
 
-      const updatedItem = {
-        ...currentItem,
-        locationAssignments: [...currentItem.locationAssignments, newAssignment],
-        totalLabelsPrinted: currentItem.totalLabelsPrinted + labelCount,
-      };
-
-      const newMap = new Map(receivedItems.set(currentItem.id, updatedItem));
-      setReceivedItems(newMap);
+      patchItem(currentItem.id, (item) => ({
+        ...item,
+        locationAssignments: [...item.locationAssignments, newAssignment],
+        totalLabelsPrinted: item.totalLabelsPrinted + labelCount,
+      }));
 
       // Update pending cases
       const remaining = pendingCases - casesForThisBay;
@@ -801,7 +926,7 @@ const WMSReceiveShipmentPage = () => {
       // Lot number is normally set during first label print; fallback if not set
       let currentLotNumber = lotNumber;
       if (!currentLotNumber) {
-        currentLotNumber = generateLotNumber(1);
+        currentLotNumber = shipmentLot();
         setLotNumber(currentLotNumber);
       }
 
@@ -840,13 +965,8 @@ const WMSReceiveShipmentPage = () => {
       });
 
       // Mark item as committed
-      const updatedItem = {
-        ...currentItem,
-        isCommitted: true,
-        committedAt: new Date().toISOString(),
-      };
-      const newMap = new Map(receivedItems.set(currentItem.id, updatedItem));
-      setReceivedItems(newMap);
+      const committedAt = new Date().toISOString();
+      patchItem(currentItem.id, (item) => ({ ...item, isCommitted: true, committedAt }));
       saveDraft();
 
       // Auto-advance to next product
@@ -864,7 +984,7 @@ const WMSReceiveShipmentPage = () => {
     setPrintError(null);
 
     try {
-      const currentLotNumber = lotNumber || generateLotNumber(1);
+      const currentLotNumber = lotNumber || shipmentLot();
       const lwin18 = item.lwin || `${item.productName.replace(/\s+/g, '-').slice(0, 20)}`;
       const bottleSizeCl = Math.round(item.receivedBottleSizeMl / 10);
       const packSize = `${item.receivedBottlesPerCase}x${bottleSizeCl}cl`;
@@ -1162,6 +1282,18 @@ const WMSReceiveShipmentPage = () => {
 
   return (
     <div className="min-h-screen bg-fill-secondary pb-32 sm:bg-fill-primary sm:pb-32">
+      {draftConflict && (
+        <div className="sticky top-0 z-20 flex items-center justify-between gap-3 bg-amber-100 px-4 py-3 text-sm font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+          <span>{draftConflict}</span>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="shrink-0 rounded-lg bg-amber-900 px-3 py-2 text-sm font-semibold text-white"
+          >
+            Reload
+          </button>
+        </div>
+      )}
       {/* Header */}
       <div className="sticky top-0 z-10 bg-fill-primary p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3">
@@ -1672,6 +1804,7 @@ const WMSReceiveShipmentPage = () => {
                       photos={currentItem.photos ?? []}
                       onPhotosChange={updatePhotos}
                       onUpload={handleUploadPhoto}
+                      addsUploadedPhoto
                       maxPhotos={5}
                     />
                   </div>

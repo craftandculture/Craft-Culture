@@ -135,6 +135,8 @@ const getOpenDemand = async () => {
     WHERE sh.type = 'inbound'
       AND sh.status IN ('draft', 'booked', 'picked_up', 'in_transit', 'arrived_port', 'customs_clearance', 'cleared', 'at_warehouse')
       AND si.lwin IS NOT NULL
+      -- Held for its owner on arrival is not supply for anyone else's order
+      AND COALESCE(si.not_for_sale, sh.not_for_sale, false) = false
     GROUP BY si.lwin
   `;
   const free = new Map<string, number>();

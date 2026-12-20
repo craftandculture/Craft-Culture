@@ -91,12 +91,11 @@ const adminRemoveOrderFromBatch = wmsOperatorProcedure
         ),
       );
 
-    // Update Zoho order to remove batch link and reset status
+    // Unlink only: its status was never changed by joining the batch, so it stays where its pick left it
     await db
       .update(zohoSalesOrders)
       .set({
         dispatchBatchId: null,
-        status: 'picked', // Reset to picked so it can be added to another batch
         updatedAt: new Date(),
       })
       .where(eq(zohoSalesOrders.id, orderId));

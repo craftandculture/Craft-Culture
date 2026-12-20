@@ -4,7 +4,9 @@ import Checkbox from '@/app/_ui/components/Checkbox/Checkbox';
 import Input from '@/app/_ui/components/Input/Input';
 import Typography from '@/app/_ui/components/Typography/Typography';
 
+import { TBS_EXTRA_COL } from '../constants';
 import type { QuoteFormState } from '../types';
+import isBottleStore from '../utils/isBottleStore';
 
 export interface QuoteSettingsPanelProps {
   form: QuoteFormState;
@@ -78,7 +80,23 @@ const QuoteSettingsPanel = ({ form, onChange }: QuoteSettingsPanelProps) => (
       <Field label="Client" hint="Shown as “Prepared for …”">
         <Input
           value={form.client}
-          onChange={(event) => onChange({ client: event.target.value })}
+          onChange={(event) => {
+            const client = event.target.value;
+            /*
+              Every Bottle Store quote carries their onward UAE price as a
+              trailing column. Preset it the moment the client is named, unless
+              a column has already been set up by hand.
+            */
+            const presetTbs =
+              isBottleStore(client) && !form.extraColLabel.trim();
+            onChange({
+              client,
+              ...(presetTbs && {
+                extraColLabel: TBS_EXTRA_COL.label,
+                extraColMultiplier: TBS_EXTRA_COL.multiplier,
+              }),
+            });
+          }}
         />
       </Field>
 
@@ -125,7 +143,7 @@ const QuoteSettingsPanel = ({ form, onChange }: QuoteSettingsPanelProps) => (
         />
       </Field>
 
-      <Field label="Valid until">
+      <Field label="Valid until" hint="Required to publish">
         <Input
           type="date"
           value={form.validUntil}
@@ -234,7 +252,7 @@ const QuoteSettingsPanel = ({ form, onChange }: QuoteSettingsPanelProps) => (
       <div className="grid gap-3 md:grid-cols-2">
         <Field
           label="Extra price column"
-          hint="Leave blank for none. TBS quotes use “TBS UAE × 1.18”."
+          hint="Leave blank for none. Set automatically for The Bottle Store."
         >
           <Input
             placeholder="e.g. TBS UAE"

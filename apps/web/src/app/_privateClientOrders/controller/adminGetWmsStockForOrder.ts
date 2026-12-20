@@ -81,7 +81,15 @@ const adminGetWmsStockForOrder = wmsOperatorProcedure
       .from(wmsStock)
       .where(
         and(
-          ownerId ? eq(wmsStock.ownerId, ownerId) : undefined,
+          /*
+            Across every owner, only wine that may be sold: a client's held
+            cases are theirs, and counting them told staff "4 cs available" of
+            Jon de Jager's Tignanello (sweep, 19 Dec 2026). Rows bought for an
+            order stay visible so their order line can show who holds them.
+          */
+          ownerId
+            ? eq(wmsStock.ownerId, ownerId)
+            : or(eq(wmsStock.notForSale, false), eq(wmsStock.pickOnly, true)),
           searchConditions,
         ),
       )
@@ -137,7 +145,9 @@ const adminGetWmsStockForOrder = wmsOperatorProcedure
         and(
           eq(logisticsShipments.type, 'inbound'),
           inArray(logisticsShipments.status, [...INBOUND_SHIPMENT_STATUSES]),
-          ownerId ? eq(logisticsShipments.partnerId, ownerId) : undefined,
+          ownerId
+            ? eq(logisticsShipments.partnerId, ownerId)
+            : sql`COALESCE(${logisticsShipmentItems.notForSale}, ${logisticsShipments.notForSale}, false) = false`,
           sql`COALESCE(${logisticsShipmentItems.lwin}, '') <> ''`,
           ...words.map((w) =>
             or(

@@ -1,5 +1,6 @@
 import adminRouter from '@/app/_admin/router';
 import agentsRouter from '@/app/_agents/router';
+import agentTeamRouter from '@/app/_agentTeam/router';
 import usersRouter from '@/app/_auth/router';
 import buyingRouter from '@/app/_buying/router';
 import cellarRouter from '@/app/_cellar/router';
@@ -11,6 +12,7 @@ import exportInvoicesRouter from '@/app/_exportInvoices/router';
 import logisticsRouter from '@/app/_logistics/router';
 import lpoRouter from '@/app/_lpo/router';
 import lwinRouter from '@/app/_lwin/router';
+import marginsRouter from '@/app/_margins/router';
 import morningViewRouter from '@/app/_morningView/router';
 import notificationsRouter from '@/app/_notifications/router';
 import onboardingRouter from '@/app/_onboarding/router';
@@ -41,6 +43,7 @@ import { createTRPCRouter } from './lib/trpc/trpc';
 export const appRouter = createTRPCRouter({
   admin: adminRouter,
   agents: agentsRouter,
+  agentTeam: agentTeamRouter,
   buying: buyingRouter,
   commissions: commissionsRouter,
   logistics: logisticsRouter,
@@ -64,6 +67,7 @@ export const appRouter = createTRPCRouter({
   salesQuotes: salesQuotesRouter,
   teamTasks: teamTasksRouter,
   payments: paymentsRouter,
+  margins: marginsRouter,
   productUpdates: productUpdatesRouter,
   source: sourceRouter,
   triangulation: triangulationRouter,

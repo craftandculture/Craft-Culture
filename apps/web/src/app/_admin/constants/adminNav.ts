@@ -165,6 +165,7 @@ const adminNav: AdminNavSection[] = [
       // Also under Cellar; a page in two sections lights the first (Cellar)
       { label: 'Payouts', href: '/platform/admin/payouts' },
       { label: 'Daily Sales', href: '/platform/admin/daily-sales', staffOnly: true },
+      { label: 'Margins & Ageing', href: '/platform/admin/margins', staffOnly: true },
       { label: 'Distribution', href: '/platform/admin/distribution' },
       // Triangulation stays until Crurated's figures agree in both
       { label: 'Triangulation', href: '/platform/admin/triangulation' },
