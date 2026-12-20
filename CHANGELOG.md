@@ -1,3 +1,9 @@
+## [2.1.300](https://github.com/craftandculture/Craft-Culture/compare/v2.1.299...v2.1.300) (2026-12-20)
+
+### Bug Fixes
+
+* **wms:** batch 1 of the warehouse review — stock and money safety ([4f75a6c](https://github.com/craftandculture/Craft-Culture/commit/4f75a6cd396b3d65308513a1ab4f6e9770bf7a40))
+
 ## [2.1.299](https://github.com/craftandculture/Craft-Culture/compare/v2.1.298...v2.1.299) (2026-12-20)
 
 ### Bug Fixes
