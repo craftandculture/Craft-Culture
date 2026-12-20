@@ -1,10 +1,10 @@
 import { TRPCError } from '@trpc/server';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { RETURN_REASON_CODE } from '@/app/_partnerApi/utils/classifyPartnerMovement';
 import db from '@/database/client';
-import { wmsStock, wmsStockMovements } from '@/database/schema';
+import { wmsDispatchBatchOrders, wmsDispatchBatches, wmsStock, wmsStockMovements } from '@/database/schema';
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
 import generateMovementNumber from '../utils/generateMovementNumber';
@@ -35,6 +35,11 @@ const returnNotePrefix = (pickMovementNumber: string) => `RETURN of ${pickMoveme
  * Stock is the only thing changed. The order's status and invoicing are left to
  * the order desk.
  *
+ * Only before dispatch. Leaving the bond is a free zone to mainland transfer
+ * with the duty paid, so wine that has gone out can never come back into stock
+ * (Kevin, 20 Dec 2026). A pick is returnable only while its order is still in
+ * the warehouse: no dispatch movement and no departed batch.
+ *
  * @example
  *   await trpcClient.wms.admin.stock.returnPickToStock.mutate({
  *     movementId: 'uuid', bottles: 6, reason: 'Client refused delivery',
@@ -58,6 +63,32 @@ const adminReturnPickToStock = wmsOperatorProcedure
 
       if (!pick || pick.movementType !== 'pick') {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Only a pick can be returned to stock' });
+      }
+
+      if (pick.orderId) {
+        const [dispatchMove] = await tx
+          .select({ id: wmsStockMovements.id })
+          .from(wmsStockMovements)
+          .where(and(eq(wmsStockMovements.orderId, pick.orderId), eq(wmsStockMovements.movementType, 'dispatch')))
+          .limit(1);
+        const [departed] = await tx
+          .select({ id: wmsDispatchBatches.id })
+          .from(wmsDispatchBatchOrders)
+          .innerJoin(wmsDispatchBatches, eq(wmsDispatchBatches.id, wmsDispatchBatchOrders.batchId))
+          .where(
+            and(
+              eq(wmsDispatchBatchOrders.orderId, pick.orderId),
+              inArray(wmsDispatchBatches.status, ['dispatched', 'delivered']),
+            ),
+          )
+          .limit(1);
+        if (dispatchMove || departed) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message:
+              'This order has left the warehouse. Duty was paid on the transfer to mainland, so it cannot come back into stock.',
+          });
+        }
       }
 
       const pickedBottles = Math.abs(pick.quantityBottles ?? pick.quantityCases * packOf(pick.lwin18));
