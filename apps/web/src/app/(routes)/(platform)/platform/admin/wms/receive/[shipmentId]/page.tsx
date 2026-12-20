@@ -266,6 +266,24 @@ const WMSReceiveShipmentPage = () => {
   const latestDraftRef = useRef({ receivedItems, notes, lotNumber });
   latestDraftRef.current = { receivedItems, notes, lotNumber };
 
+  /*
+    Change one line from the latest state, never from a copy taken before an
+    await. A photo upload, a label print and Confirm each wait on the network;
+    each then wrote back the line as it stood when it started. Receiving fast
+    (Kevin, SHP-2026-0080, 19 Dec 2026), a photo that finished uploading after
+    the bay was scanned wrote the line back without its bay, and the screen
+    went blank, or back to bay selection once c00c6ea39 caught it.
+  */
+  const patchItem = useCallback((itemId: string, patch: (item: ReceivedItem) => ReceivedItem) => {
+    setReceivedItems((prev) => {
+      const item = prev.get(itemId);
+      if (!item) return prev;
+      const next = new Map(prev);
+      next.set(itemId, patch(item));
+      return next;
+    });
+  }, []);
+
   // Save draft (debounced)
   const saveDraft = useCallback(() => {
     if (latestDraftRef.current.receivedItems.size === 0 && receivedItems.size === 0) return;
@@ -595,13 +613,17 @@ const WMSReceiveShipmentPage = () => {
     const currentItem = getCurrentItem();
     if (!currentItem) throw new Error('No item selected');
 
+    const itemId = currentItem.id;
     const result = await uploadPhotoMutation.mutateAsync({
       shipmentId,
-      itemId: currentItem.id,
+      itemId,
       file,
       filename,
       fileType: fileType as 'image/png' | 'image/jpeg' | 'image/jpg' | 'image/webp',
     });
+    // Added to the line as it is now (see patchItem); PhotoCapture does not write it back
+    patchItem(itemId, (item) => ({ ...item, photos: [...(item.photos ?? []), result.url] }));
+    saveDraft();
     return result.url;
   };
 
@@ -716,14 +738,11 @@ const WMSReceiveShipmentPage = () => {
         isPalletized: isPalletMode,
       };
 
-      const updatedItem = {
-        ...currentItem,
-        locationAssignments: [...currentItem.locationAssignments, newAssignment],
-        totalLabelsPrinted: currentItem.totalLabelsPrinted + labelCount,
-      };
-
-      const newMap = new Map(receivedItems.set(currentItem.id, updatedItem));
-      setReceivedItems(newMap);
+      patchItem(currentItem.id, (item) => ({
+        ...item,
+        locationAssignments: [...item.locationAssignments, newAssignment],
+        totalLabelsPrinted: item.totalLabelsPrinted + labelCount,
+      }));
 
       // Update pending cases
       const remaining = pendingCases - casesForThisBay;
@@ -885,13 +904,8 @@ const WMSReceiveShipmentPage = () => {
       });
 
       // Mark item as committed
-      const updatedItem = {
-        ...currentItem,
-        isCommitted: true,
-        committedAt: new Date().toISOString(),
-      };
-      const newMap = new Map(receivedItems.set(currentItem.id, updatedItem));
-      setReceivedItems(newMap);
+      const committedAt = new Date().toISOString();
+      patchItem(currentItem.id, (item) => ({ ...item, isCommitted: true, committedAt }));
       saveDraft();
 
       // Auto-advance to next product
@@ -1717,6 +1731,7 @@ const WMSReceiveShipmentPage = () => {
                       photos={currentItem.photos ?? []}
                       onPhotosChange={updatePhotos}
                       onUpload={handleUploadPhoto}
+                      addsUploadedPhoto
                       maxPhotos={5}
                     />
                   </div>
