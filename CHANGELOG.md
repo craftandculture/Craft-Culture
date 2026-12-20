@@ -1,3 +1,9 @@
+## [2.1.308](https://github.com/craftandculture/Craft-Culture/compare/v2.1.307...v2.1.308) (2026-12-20)
+
+### Features
+
+* private order page folds its long sections away ([29395ca](https://github.com/craftandculture/Craft-Culture/commit/29395ca2d4dac68aa8bc2b7b9d8af4e62e31e3f1))
+
 ## [2.1.307](https://github.com/craftandculture/Craft-Culture/compare/v2.1.306...v2.1.307) (2026-12-20)
 
 ### Bug Fixes
