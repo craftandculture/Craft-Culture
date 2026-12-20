@@ -254,7 +254,13 @@ export const GET = async (request: NextRequest) => {
         country: r.country || placeByKey.get(wineKey)?.country || null,
         category: r.category,
         colour: colour ? FEED_COLOUR[colour] : null,
-        owner: partnerFeed ? 'Craft & Culture' : r.owner,
+        /*
+          Always Craft & Culture. The feed reaches customers through the price
+          lists, and every row named its real owner in the payload, members
+          included (Ihab Toma, Alain Brahamcha…), for anyone with the price
+          list to read. Our own screens read the owner from the database.
+        */
+        owner: 'Craft & Culture',
         format: `${r.caseConfig}×${r.bottleSize ?? ''}`,
         caseConfig: r.caseConfig,
         /* Added beside the old fields: a pack of one is sold by the bottle */
@@ -266,11 +272,15 @@ export const GET = async (request: NextRequest) => {
         inTransitBottles: r.inTransitBottles,
         pricePerBottle: useRetail ? r.pcPerBottle : r.ibPerBottle,
         pricePerCase: useRetail ? r.pcPerCase : r.ibPerCase,
-        ib: { perBottle: r.ibPerBottle, perCase: r.ibPerCase },
-        // Withheld entirely rather than zeroed: a zero reads as a price.
-        ...(partnerFeed
-          ? {}
-          : { pc: { perBottle: r.pcPerBottle, perCase: r.pcPerCase } }),
+        /*
+          Each feed carries its own price only. The private-client feed used to
+          carry the trade price as well, so a private client could read our
+          in-bond price and margin off every wine. Withheld entirely rather
+          than zeroed: a zero reads as a price.
+        */
+        ...(useRetail
+          ? { pc: { perBottle: r.pcPerBottle, perCase: r.pcPerCase } }
+          : { ib: { perBottle: r.ibPerBottle, perCase: r.ibPerCase } }),
         // Only meaningful while something is still coming.
         eta: r.inTransitBottles > 0 && r.eta ? r.eta.toISOString() : null,
         firstReceivedAt: r.firstReceivedAt

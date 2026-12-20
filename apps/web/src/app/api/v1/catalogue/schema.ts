@@ -53,9 +53,9 @@ export interface CatalogueResponseItem {
   /** Price for the requested feed (IB for trade, PC for retail) */
   pricePerBottle: number;
   pricePerCase: number;
-  /** In-Bond B2B (trade) price */
-  ib: { perBottle: number; perCase: number };
-  /** Private-Client (retail) price. Absent on a partner feed. */
+  /** In-Bond B2B (trade) price. Trade feed only. */
+  ib?: { perBottle: number; perCase: number };
+  /** Private-Client (retail) price. Retail feed only, never to a partner. */
   pc?: { perBottle: number; perCase: number };
   /** Estimated arrival, ISO date — inbound stock only, null otherwise */
   eta?: string | null;
