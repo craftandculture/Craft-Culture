@@ -138,7 +138,7 @@ const CollapsibleSection = ({
 
   if (variant === 'group') {
     return (
-      <section id={id} className={`scroll-mt-20 ${className ?? ''}`}>
+      <section id={id} className={`scroll-mt-32 ${className ?? ''}`}>
         <div
           className={`rounded-xl border bg-surface-primary px-4 py-2 ${
             attention ? 'border-amber-400/60' : 'border-border-muted'
@@ -154,7 +154,7 @@ const CollapsibleSection = ({
   }
 
   return (
-    <Card id={id} className={`scroll-mt-20 ${attention ? 'ring-1 ring-amber-400/60' : ''} ${className ?? ''}`}>
+    <Card id={id} className={`scroll-mt-32 ${attention ? 'ring-1 ring-amber-400/60' : ''} ${className ?? ''}`}>
       <CardContent className="p-0">
         {header}
         <div id={bodyId} hidden={!open} className="border-t border-border-muted px-4 pt-4 pb-4">
