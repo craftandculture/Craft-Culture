@@ -6746,8 +6746,9 @@ export const wmsProductPricing = pgTable(
      * allocated or a margin set, which published a price barely above the buy
      * price — and then moved it once the real costs landed.
      *
-     * Cleared automatically whenever the import price changes, so a re-costed
-     * wine cannot keep selling at a price nobody has re-checked.
+     * Re-costing no longer clears it: the Pricing Manager flags a wine whose
+     * cost changed after release instead. Landed stock is listed without one;
+     * only in-transit lines are gated on it (see _wms/PRICING.md).
      */
     pricingReleasedAt: timestamp('pricing_released_at', { mode: 'date' }),
     pricingReleasedBy: uuid('pricing_released_by').references(() => users.id, {

@@ -24,7 +24,18 @@ wines in question were held for their owner and had never been listed.
 - the row badge answers **listed**, and names what is blocking when it is not
 - the `Released` / `Not released` chips answer **released**
 - the `On price list` / `Not on price list` chips answer **listed**, from
-  `listed` defined once in `adminGetPricingProducts` and negated for the inverse
+  `isListedHolding()` (`utils/pricingRowFlags.ts`), the rule the catalogue
+  itself lists by, and negated for the inverse
+
+**Landed stock does not need a release to be listed** (Dec 2026). It is listed
+when a row passes `onPriceListConditions` and the holding has a price (or a
+live member offer). The chips used to demand a release and a *typed* import,
+so the Pricing Manager said 194 wines were listed while the catalogue carried
+409. Requiring release for landed stock would delist hundreds at once, so the
+release gate stays on in-transit lines only (`inboundPricingGate`).
+
+Re-costing no longer clears the release. The row says **"cost changed since
+released: re-check"** instead, from the price history.
 
 Filters combine (AND). `Released + Not on price list` is the working queue:
 finished work a customer still cannot see.
@@ -68,7 +79,16 @@ Ihab's row). Every pricing write now takes the row's `ownerId`.
   consignment statement's cost). The whole owner row stands in, not field by
   field — an owner clearing an override means cleared.
 - In-transit lines read it too, with `ownerPricingJoin(ready, 'inbound')`: the
-  owner is the shipment's partner. Until Dec 2026 they read only the shared
+  owner is the LINE's owner, `inboundLineOwner()` = the line's
+  `override_owner_id`, else the shipment's partner, and the wine is
+  `inboundLineKey()` (so an unmapped line finds the price typed for it).
+- **An in-transit owner with no row of their own reads the shared row only
+  when nobody else holds the wine** (`inboundSharedRowIsOwn`, exposed as
+  `opp.opp_shared_ok`). Otherwise the shared row is someone else's: the line
+  prices from its own shipment figures and its owner's rates, and another
+  owner's release does not publish it (`ownerReleasedAt`). Writes count
+  in-transit holders too, so a price typed for one of two in-transit owners
+  forks the wine rather than landing on the shared row. Until Dec 2026 they read only the shared
   row, so Jon de Jager's SHP-0040 showed Cru Wine's Siepi override and C&C's
   freight, and Sophie's saves for Jon were accepted but never shown.
 - Rows say who else holds the wine ("also held by … · priced per owner"), and
@@ -81,7 +101,16 @@ Ihab's row). Every pricing write now takes the row's `ownerId`.
 Import cost is read per stock row through `lotShipmentCost()`: the line on the
 shipment that stock arrived on, then the same supplier SKU, then the exact
 LWIN18, and only then the latest line for the wine anywhere (repacks, and stock
-with no shipment recorded). It used to be that last rule alone, so two lots of
+with no shipment recorded) — preferring there a line with a cost, on an
+inbound shipment that has reached us.
+
+**A price comes from one lot; a valuation from every lot.** Prices read
+`pricingLotShipmentCost`: every row of a wine and owner resolves to the
+newest ON-HAND row's lot, chosen from all the owner's rows, not the rows a
+query keeps (the catalogue keeps only available rows, so it once priced from a
+different lot than the Pricing Manager). Stock at cost, in the tiles and in
+Stock Explorer, takes each row's own lot (`getStockValuationRows` →
+`valuePricingRow`). It used to be that last rule alone, so two lots of
 one wine shared whichever cost arrived last — Ihab's village Chambolle took the
 Clos des Danguerins price, his Montille took Crurated's.
 
@@ -94,6 +123,31 @@ import price would be ignored, so the Pricing Manager shows the Import cell
 read-only with the shipment number, and `setImportPrice` refuses a typed price
 for it. Use Override, or correct the invoice in Logistics. In-transit lines
 are not affected: a typed price wins there.
+
+### One price model, one set of flags
+
+`pricePricingManagerRow` is the only place a price is worked out:
+
+- **Landed** = import + logistics + transfer + override, rounded to the cent.
+  Logistics (`logisticsPerBottle`): a per-line figure, else the live freight,
+  else $22.50 for C&C's own wine, else $0. Spirits/RTD never take live freight
+  or the fallback. In-transit lines follow the same rule (no flat $20).
+- **In Bond** = landed / (1 − In Bond %), rounded to the cent. **PC** = In Bond
+  / (1 − PC %), rounded. Spirits/RTD: one price, PC = In Bond.
+- Case prices are `casePrice()`: the bottle price to the cent × pack.
+- A PC price is saved on the owner's own pricing row (`writeSellingPrice`);
+  old `wms_owner_pricing` values are still read as `ownerPcPrice`.
+- Apply Margin stores a PC **margin**, never a dollar price, so PC follows
+  cost. A stored price under today's In Bond is flagged (`pcBelowInBond`).
+
+The filter chips (no cost, unpriced, below cost, listed) are answered over the
+priced rows by `pricingRowFlags` / `isListedHolding`, at the price list's
+rates; the tiles count with the same flags.
+
+A wine several owners hold lists at the **lowest** owner's price (landed and
+in transit alike), so the list always carries a price an owner set
+(`priceListPrice`). An owner with no price is left off the line, bottles and
+all.
 
 ### The KPI tiles are the rows, added up
 
@@ -163,16 +217,17 @@ overwritten by the server's old value before the blur that would have saved it.
 ## Known gaps
 
 - **Release is per wine, not per owner** — see above.
-- **The same wine held by two owners** now has two costs in the Pricing
-  Manager (one row per owner), but manual import, override and sell prices are
-  still shared per wine, and the catalogue still collapses owners with `MAX()`.
-  Stock Explorer, the catalogue and the cellar read cost their own way — move
-  them onto `lotShipmentCost()` rather than adding a fifth rule.
+- **The same wine held by two owners** lists at the lower owner's price, so the
+  dearer owner's bottles can be sold at it. Listing each owner as its own line
+  would break the LPO matcher and the partner API, which key on lwin18.
+- **In-transit release is per wine.** For a wine another owner also holds, an
+  in-transit line cannot be released on its own (the row says so). A per-owner
+  release needs the `wms_pricing_releases` migration confirmed first.
 - **Landed-cost feeds pricing before freight is allocated**, so a part-costed
   shipment prices as if it were cheap.
-- The landed→in-bond→PC calculation exists in three places (row render, Excel
-  export, in-transit KPI totals). A fourth copy is how they start to disagree;
-  pull it into one function before adding another.
+- The landed→in-bond→PC calculation is `pricePricingManagerRow` everywhere
+  (rows, export, tiles, in-transit tile, Stock Explorer, catalogue). Do not
+  add a copy.
 
 ## Price history (Dec 2026)
 
