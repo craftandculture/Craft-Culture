@@ -1,3 +1,5 @@
+import { casePrice } from '@/app/_wms/utils/pricePricingManagerRow';
+
 export interface QuoteLineInput {
   lwin18: string;
   wine: string;
@@ -91,7 +93,8 @@ const planOrderLines = (lines: QuoteLineInput[]): PlannedOrderLine[] =>
       }
 
       const pricePerBottle = line.busd;
-      const ratePerCase = Math.round(pricePerBottle * soldPack * 100) / 100;
+      // The bottle price to the cent times the pack, as the price lists do
+      const ratePerCase = casePrice(pricePerBottle, soldPack);
 
       return {
         wine: line.wine,
@@ -102,7 +105,7 @@ const planOrderLines = (lines: QuoteLineInput[]): PlannedOrderLine[] =>
         bottles: line.qty,
         pricePerBottle,
         ratePerCase,
-        lineTotal: Math.round(pricePerBottle * line.qty * 100) / 100,
+        lineTotal: casePrice(pricePerBottle, line.qty),
         description: `${soldPack}x${line.size}cl`,
         isRepack: soldPack !== offeredPack,
         problem,

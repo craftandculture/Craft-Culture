@@ -1,3 +1,4 @@
+import { casePrice } from '@/app/_wms/utils/pricePricingManagerRow';
 import type { SalesQuoteLine } from '@/database/schema';
 
 import { AED_PER_USD } from '../constants';
@@ -31,7 +32,8 @@ const prepareQuoteLine = (
   const bottleUsd = Number(line.busd) || 0;
   const bottleAed =
     line.baed != null ? Number(line.baed) : bottleUsd * AED_PER_USD;
-  const caseUsd = line.cusd != null ? Number(line.cusd) : bottleUsd * pack;
+  // The bottle price to the cent times the pack, as the price lists do
+  const caseUsd = line.cusd != null ? Number(line.cusd) : casePrice(bottleUsd, pack);
   const caseAed = line.caed != null ? Number(line.caed) : bottleAed * pack;
 
   const bottleMode = orderUnit === 'bottle';
