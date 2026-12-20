@@ -37,6 +37,7 @@ const memberGetMandates = stockOwnerProcedure.query(async ({ ctx }) => {
       askPerBottleLocal: saleMandates.askPerBottleLocal,
       askFxRate: saleMandates.askFxRate,
       askFxAt: saleMandates.askFxAt,
+      commissionPctOverride: saleMandates.commissionPctOverride,
       status: saleMandates.status,
       expiresAt: saleMandates.expiresAt,
       ownerNotes: saleMandates.ownerNotes,
@@ -83,7 +84,8 @@ const memberGetMandates = stockOwnerProcedure.query(async ({ ctx }) => {
 
   return {
     mandates: mandates.map((mandate) => {
-      const commissionPct = commissionPctFor('collector');
+      // The rate agreed on this mandate, where there is one
+      const commissionPct = commissionPctFor('collector', mandate.commissionPctOverride);
 
       return {
         ...mandate,

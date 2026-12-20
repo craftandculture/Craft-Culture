@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import inboundPricingInput from './inboundPricingInput';
-import priceListPrice from './priceListPrice';
+import priceListPrice, { mandateFloorPerBottle } from './priceListPrice';
 import pricePricingManagerRow from './pricePricingManagerRow';
 import stockPricingInput from './stockPricingInput';
 import type { StockPricingRaw } from './stockPricingInput';
@@ -144,6 +144,19 @@ describe('priceListPrice', () => {
 
     // Without bottle counts the line keeps the highest holder's price
     expect(round2(priceListPrice(holders).ibPerBottle)).toBe(round2(dearIb));
+
+    // A mandate agreed at 10% floors at ask ÷ 0.9, not ask ÷ 0.95
+    expect(
+      round2(
+        priceListPrice(holders, 110, [1, 1], mandateFloorPerBottle(110, 10)).ibPerBottle,
+      ),
+    ).toBe(round2(110 / 0.9));
+  });
+
+  it('grosses a mandate floor up at its agreed commission, else the higher house rate', () => {
+    expect(mandateFloorPerBottle(95)).toBeCloseTo(100, 10);
+    expect(mandateFloorPerBottle(90, 10)).toBeCloseTo(100, 10);
+    expect(mandateFloorPerBottle(0, 10)).toBe(0);
   });
 
   it('applies the transfer and logistics rule of the owner, not of another', () => {

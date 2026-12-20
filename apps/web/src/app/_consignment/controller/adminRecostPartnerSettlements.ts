@@ -10,6 +10,10 @@ import {
   consignmentSettlements,
 } from '@/database/schema';
 import { staffAdminProcedure } from '@/lib/trpc/procedures';
+import logger from '@/utils/logger';
+
+import getAgreedPerBottle from '../data/getAgreedPerBottle';
+import describePartnerOwed from '../utils/describePartnerOwed';
 
 /**
  * Price what a partner is owed once their wine has a landed cost
@@ -17,7 +21,8 @@ import { staffAdminProcedure } from '@/lib/trpc/procedures';
  * A partner's consignment sold to a cellar member before anyone set its import
  * price is recorded owing nothing and held back from payout. Once the cost is
  * set in the Pricing Manager, this reads it the same way the confirmation
- * would have and releases the debt to the next payout run.
+ * would have and releases the debt to the next payout run. A price agreed
+ * with the owner for that stock beats the landed cost, as at confirmation.
  *
  * Only held debts that no run has taken are touched, and one still without a
  * cost stays held.
@@ -74,6 +79,24 @@ const adminRecostPartnerSettlements = staffAdminProcedure
       ),
     );
 
+    /* The price agreed with each owner, where their stock has one */
+    const agreedByOwner = new Map(
+      await Promise.all(
+        owners.map(
+          async (ownerId) =>
+            [
+              ownerId,
+              await getAgreedPerBottle(
+                ownerId,
+                held
+                  .filter((row) => row.ownerId === ownerId)
+                  .map((row) => ({ stockId: row.stockId, lwin18: row.lwin18 })),
+              ),
+            ] as const,
+        ),
+      ),
+    );
+
     /*
       Bottles come from the purchase line, not the settlement's case count,
       which rounds a part case up.
@@ -91,7 +114,10 @@ const adminRecostPartnerSettlements = staffAdminProcedure
     const now = new Date();
 
     for (const row of held) {
-      const perBottle = landedByOwner.get(row.ownerId)?.get(wineKey(row.lwin18));
+      const landed = landedByOwner.get(row.ownerId)?.get(wineKey(row.lwin18)) ?? null;
+      const agreed = row.stockId
+        ? (agreedByOwner.get(row.ownerId)?.get(row.stockId) ?? null)
+        : null;
       /*
         Matched on the stock line the debt was written for. Two lines of one
         wine in a purchase, from different parcels, would otherwise both take
@@ -102,10 +128,28 @@ const adminRecostPartnerSettlements = staffAdminProcedure
         lines.find((line) => line.lwin18 === row.lwin18)
       )?.bottles;
 
-      if (!perBottle || !bottles) continue;
+      if (!bottles) continue;
 
-      const owed = Math.round(perBottle * bottles * 100) / 100;
-      const commission = Math.round((row.saleAmount - owed) * 100) / 100;
+      const basis = describePartnerOwed({
+        orderNumber: row.orderNumber,
+        bottles,
+        saleAmountUsd: row.saleAmount,
+        landedPerBottle: landed,
+        agreed,
+      });
+      if (!basis.known) continue;
+
+      const { owed, commission, perBottle } = basis;
+
+      if (basis.negative) {
+        logger.warn('[consignment] Partner consignment sold below what is owed', {
+          orderNumber: row.orderNumber,
+          ownerId: row.ownerId,
+          lwin18: row.lwin18,
+          saleAmountUsd: row.saleAmount,
+          owedUsd: owed,
+        });
+      }
 
       const updated = await db.transaction(async (tx) => {
         const [settled] = await tx
@@ -119,7 +163,7 @@ const adminRecostPartnerSettlements = staffAdminProcedure
                 : 0,
             status: 'payment_received',
             invoicePaidAt: now,
-            notes: `Cellar purchase ${row.orderNumber} · owed at landed cost $${perBottle.toFixed(2)} a bottle`,
+            notes: basis.note,
             updatedAt: now,
           })
           .where(

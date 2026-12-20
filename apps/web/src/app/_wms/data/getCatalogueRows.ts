@@ -16,7 +16,7 @@ import lwinPakKey from '../utils/lwinPakKey';
 import onPriceListConditions from '../utils/onPriceListConditions';
 import ownerPricingJoin from '../utils/ownerPricingJoin';
 import ownerPricingReady from '../utils/ownerPricingReady';
-import priceListPrice from '../utils/priceListPrice';
+import priceListPrice, { mandateFloorCommissionPct } from '../utils/priceListPrice';
 import stockPricingInput from '../utils/stockPricingInput';
 import stockPricingSelect from '../utils/stockPricingSelect';
 import sumAcrossPricingRows from '../utils/sumAcrossPricingRows';
@@ -125,10 +125,18 @@ const getCatalogueRows = async (
     Ihab's 6-bottle Lienhardt offer at $91.36 floored his 3-bottle lot of the
     same wine at $96.17, against its own $75.41 (Sophie, 9 Dec 2026).
   */
+  /*
+    And the floor each offer sets: its ask ÷ (1 − its commission), at the rate
+    agreed on the mandate where there is one, else the higher house rate. The
+    same arithmetic as mandateFloorPerBottle; the ask alone, grossed up at the
+    house rate, under-floored a mandate agreed at a higher commission.
+  */
+  const houseFloorPct = mandateFloorCommissionPct(null);
   const liveMandates = db
     .select({
       stockId: saleMandateLots.stockId,
       ask: sql<number>`MAX(${saleMandates.askPerBottleUsd})`.as('ask'),
+      floor: sql<number>`MAX(${saleMandates.askPerBottleUsd} / (1 - LEAST(GREATEST(COALESCE(${saleMandates.commissionPctOverride}, ${houseFloorPct}), 0), 99) / 100.0))`.as('ask_floor'),
     })
     .from(saleMandateLots)
     .innerJoin(saleMandates, eq(saleMandates.id, saleMandateLots.mandateId))
@@ -155,6 +163,7 @@ const getCatalogueRows = async (
       ownerId: wmsStock.ownerId,
       ...stockPricingSelect,
       mandateAsk: sql<number | null>`MAX(${liveMandates.ask})`,
+      mandateFloor: sql<number | null>`MAX(${liveMandates.floor})`,
       /*
         Text describing the whole line is taken across every owner in SQL, so
         it compares by the database's collation exactly as the one-row-per-wine
@@ -274,6 +283,7 @@ const getCatalogueRows = async (
     line.availableCases += Number(row.availableCases);
     line.bottles += bottlesOf(row);
     line.mandateAsk = maxOf(line.mandateAsk, row.mandateAsk);
+    line.mandateFloor = maxOf(line.mandateFloor, row.mandateFloor);
     line.vintage = maxOf(line.vintage, row.vintage);
     line.caseConfig = maxOf(line.caseConfig, row.caseConfig) ?? line.caseConfig;
     line.firstReceivedAt =
@@ -330,6 +340,7 @@ const getCatalogueRows = async (
       r.holders,
       r.mandateAsk,
       r.holderBottles,
+      r.mandateFloor,
     );
 
     const cc = r.caseConfig || 1;
