@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { LOOPS_BLANK } from '@/lib/loops/loopsText';
+
 import buildPickedEmail from './buildPickedEmail';
 import buildReadyEmail from './buildReadyEmail';
 import buildSummaryEmail from './buildSummaryEmail';
@@ -171,7 +173,7 @@ describe('emails', () => {
     filled(email);
     expect(email.subject).toBe('Picked and packed: SO-00412');
     expect(email.name).toBe('Jude');
-    expect(email.wines).toEqual([{ name: 'Wine A', detail: '', quantity: '2 cases' }]);
+    expect(email.wines).toEqual([{ name: 'Wine A', detail: LOOPS_BLANK, quantity: '2 cases' }]);
   });
 
   it('lists each order on a grouped picked email', () => {
