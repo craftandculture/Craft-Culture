@@ -1,3 +1,10 @@
+## [2.1.309](https://github.com/craftandculture/Craft-Culture/compare/v2.1.308...v2.1.309) (2026-12-20)
+
+### Bug Fixes
+
+* order tracker finds the invoice even when the sales order does not name it ([d8babb2](https://github.com/craftandculture/Craft-Culture/commit/d8babb21ce52e4eab3e3ff65733ceeaac1df5481))
+* section links land below the top menu ([4fb3400](https://github.com/craftandculture/Craft-Culture/commit/4fb3400fbf5c24c24c75704f2071e239e38939c9))
+
 ## [2.1.308](https://github.com/craftandculture/Craft-Culture/compare/v2.1.307...v2.1.308) (2026-12-20)
 
 ### Features
