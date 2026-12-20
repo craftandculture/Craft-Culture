@@ -6,6 +6,11 @@ import db from '@/database/client';
 import { privateClientOrderItems } from '@/database/schema';
 import { winePartnerProcedure } from '@/lib/trpc/procedures';
 
+import logOrderItemChanges, {
+  ITEM_ACTIVITY_ACTIONS,
+  MONEY_FIELDS,
+  itemFieldChanges,
+} from '../utils/logOrderItemChanges';
 import recalculateOrderTotals from '../utils/recalculateOrderTotals';
 
 const removeItemSchema = z.object({
@@ -60,6 +65,16 @@ const itemsRemove = winePartnerProcedure.input(removeItemSchema).mutation(async 
 
   // Recalculate order totals using partner settings
   await recalculateOrderTotals(item.order.id);
+
+  await logOrderItemChanges({
+    orderId: item.order.id,
+    userId: ctx.user.id,
+    partnerId,
+    itemId,
+    action: ITEM_ACTIVITY_ACTIONS.removed,
+    label: item.productName,
+    changes: itemFieldChanges(item, null, MONEY_FIELDS),
+  });
 
   return { success: true, deletedItemId: itemId };
 });

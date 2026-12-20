@@ -9,6 +9,8 @@ import { calculatePCOChain } from '@/lib/pricing/pricingEngine';
 import logger from '@/utils/logger';
 
 import pcoLineBottles from './pcoLineBottles';
+import pcoLinePack from './pcoLinePack';
+import soRatePerCase from './soRatePerCase';
 
 /**
  * Recalculate order totals using the PCO pricing engine
@@ -20,6 +22,14 @@ import pcoLineBottles from './pcoLineBottles';
  * Each line runs through `calculatePCOChain` (see it for the steps). The
  * lines are summed at full precision and only the order's totals are rounded,
  * so the order matches a release quote built on the whole basket to the cent.
+ *
+ * Except the subtotal, which is what the distributor is billed: the sum of the
+ * sales order's own line amounts, each the cent-rounded rate per case
+ * (`soRatePerCase`) times the cases. Rounded once over the order, it drifted
+ * from the invoice by up to half a cent per case (10 cases at a rate of
+ * 100.004 are 1,000.04 here and 1,000.00 in Zoho). Summing the rounded lines
+ * makes the PCO and the invoice the same figure, so the check between them
+ * needs no tolerance.
  *
  * `logisticsUsd` holds the percentage transfer plus the distributor's own
  * logistics per bottle; both sit after duty and before the distributor margin.
@@ -57,27 +67,40 @@ const recalculateOrderTotals = async (orderId: string) => {
         quantity: privateClientOrderItems.quantity,
         pricePerCaseUsd: privateClientOrderItems.pricePerCaseUsd,
         caseConfig: privateClientOrderItems.caseConfig,
+        lwin: privateClientOrderItems.lwin,
       })
       .from(privateClientOrderItems)
       .where(eq(privateClientOrderItems.orderId, orderId));
 
     // Calculate pricing for each line item and aggregate
-    let totalLandedDutyFree = 0;
     let totalDuty = 0;
     let totalTransfer = 0;
     let totalVat = 0;
     let totalFinal = 0;
     let totalCases = 0;
     let totalGoods = 0;
+    /** What the sales order bills: its rounded rate per case times the cases */
+    let totalBilled = 0;
 
     for (const item of items) {
       // Calculate for total line item value (pricePerCase * quantity)
       const lineTotal = item.pricePerCaseUsd * item.quantity;
       const bottles = pcoLineBottles(item);
       const result = calculatePCOChain(lineTotal, effectiveVariables, bottles);
+      const pack = pcoLinePack(item);
+
+      if (pack === null) {
+        logger.warn('PCO line has no pack size; counted as a case of 12 until one is set', {
+          orderId,
+          itemId: item.id,
+        });
+      }
+
+      totalBilled +=
+        soRatePerCase(item.pricePerCaseUsd, pack ?? 12, effectiveVariables) *
+        item.quantity;
 
       totalGoods += lineTotal;
-      totalLandedDutyFree += result.landedDutyFree;
       totalDuty += result.importDutyAmount;
       totalTransfer += result.transferCostAmount + result.distributorLogisticsAmount;
       totalVat += result.vatAmount;
@@ -134,7 +157,7 @@ const recalculateOrderTotals = async (orderId: string) => {
         .set({
           itemCount,
           caseCount: totalCases,
-          subtotalUsd: round2(Math.max(0, totalLandedDutyFree - totalGoods)),
+          subtotalUsd: round2(Math.max(0, totalBilled - totalGoods)),
           dutyUsd: round2(totalDuty),
           vatUsd: round2(totalVat),
           logisticsUsd: round2(totalTransfer),
@@ -155,7 +178,8 @@ const recalculateOrderTotals = async (orderId: string) => {
       .set({
         itemCount,
         caseCount: totalCases,
-        subtotalUsd: round2(totalLandedDutyFree),
+        // The sales order's own figure, to the cent (see above)
+        subtotalUsd: round2(totalBilled),
         dutyUsd: round2(totalDuty),
         vatUsd: round2(totalVat),
         logisticsUsd: round2(totalTransfer),

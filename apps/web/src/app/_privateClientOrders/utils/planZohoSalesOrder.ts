@@ -11,11 +11,11 @@ import {
   privateClientOrderItems,
   privateClientOrders,
 } from '@/database/schema';
-import { DEFAULT_EXCHANGE_RATES } from '@/lib/pricing/defaults';
-import { calculatePCOAdmin } from '@/lib/pricing/pricingEngine';
 
+import pcoLinePack from './pcoLinePack';
 import resolveTradePrices from './resolveTradePrices';
 import saleLwin18Of from './saleLwin18Of';
+import soRatePerCase from './soRatePerCase';
 
 /**
  * What sits in `zohoSalesOrderId` while an order is being raised
@@ -138,13 +138,8 @@ const planZohoSalesOrder = async (orderId: string) => {
   const variables = globalVariables
     ? await getOrderPCOVariables(orderId, order.partnerId ?? null, globalVariables)
     : null;
-  const landedDutyFree = (linePrice: number, bottles: number) =>
-    variables
-      ? Math.round(
-          calculatePCOAdmin(linePrice, variables, DEFAULT_EXCHANGE_RATES, false, bottles)
-            .landedDutyFree * 100,
-        ) / 100
-      : null;
+  const landedDutyFree = (linePrice: number, pack: number) =>
+    variables ? soRatePerCase(linePrice, pack, variables) : null;
 
   const blockers: string[] = [];
   let needsZohoContact: {
@@ -200,6 +195,7 @@ const planZohoSalesOrder = async (orderId: string) => {
   const lines: PlannedLine[] = [];
   const unpriced: string[] = [];
   const noLwin: string[] = [];
+  const noPack: string[] = [];
 
   for (const item of items) {
     const label = `${item.productName}${item.vintage ? ` ${item.vintage}` : ''}`;
@@ -219,10 +215,20 @@ const planZohoSalesOrder = async (orderId: string) => {
     }
 
     const parts = normalizeLwin18(item.lwin).split('-');
-    const pack = item.caseConfig && item.caseConfig > 0 ? item.caseConfig : 12;
+
+    /*
+      The pack sold. A line without one used to be billed as a case of twelve,
+      handling and all, so a single bottle went out as twelve; now it takes the
+      pack in its LWIN18, and with neither it is refused rather than guessed.
+    */
+    const pack = pcoLinePack(item);
+    if (pack === null) {
+      noPack.push(label);
+      continue;
+    }
 
     /* The pack sold, not the pack held */
-    const saleLwin18 = saleLwin18Of(item.lwin, item.caseConfig);
+    const saleLwin18 = saleLwin18Of(item.lwin, pack);
 
     const sizeFromLwin = Number(parts[3]);
     const bottleSizeMl =
@@ -242,14 +248,18 @@ const planZohoSalesOrder = async (orderId: string) => {
       has a number somebody agreed; this would reach a customs document as a
       zero, so it is named on the confirmation and on the order itself.
 
-      Except on an owner delivery: that is a Private Cellar member's own wine
-      coming out to them, so nothing is sold and every goods line is zero by
-      design. Calling those lines "NEEDS A PRICE" asked someone to bill a
-      member for wine they already own.
+      An owner delivery included. Its lines carry the wine's value so duty,
+      margins and VAT can be built off it (the member is not charged for the
+      wine itself); a line at zero is one whose value was not found, and it
+      went to Zoho at zero with no warning. It is named, and confirmed, like
+      any other.
     */
-    const priceIsDue = order.orderKind !== 'owner_delivery';
-    if (priceIsDue && (!item.pricePerCaseUsd || item.pricePerCaseUsd <= 0)) {
-      unpriced.push(label);
+    if (!item.pricePerCaseUsd || item.pricePerCaseUsd <= 0) {
+      unpriced.push(
+        order.orderKind === 'owner_delivery'
+          ? `${label} (no wine value found for the member's bottles)`
+          : label,
+      );
     }
 
     const vintage = item.vintage ? Number(item.vintage) : null;
@@ -284,8 +294,12 @@ const planZohoSalesOrder = async (orderId: string) => {
         stays the base, never the catalogue's figure of the day; C&C's margin
         goes on top of it, as on the order's own Landed Duty Free.
       */
-      // One case's handling fee goes on with it: the pack's bottles
-      ratePerCase: item.pricePerCaseUsd > 0 ? (landedDutyFree(item.pricePerCaseUsd, pack) ?? 0) : 0,
+      /*
+        One case's handling fee goes on with it: the pack's bottles. Always,
+        even on a line with no value: the bottles are handled either way, and a
+        zero rate lost the fee as well as the wine.
+      */
+      ratePerCase: landedDutyFree(item.pricePerCaseUsd, pack) ?? 0,
       tradeRatePerCase: trade
         ? Math.round(trade.perBottle * pack * 100) / 100
         : null,
@@ -304,7 +318,8 @@ const planZohoSalesOrder = async (orderId: string) => {
     .filter(
       (line) =>
         line.tradeRatePerCase !== null &&
-        line.ratePerCase > 0 &&
+        // An unpriced line is already named; its handling alone is not a price
+        line.pcoPricePerCase > 0 &&
         line.ratePerCase < line.tradeRatePerCase,
     )
     .map(
@@ -314,6 +329,12 @@ const planZohoSalesOrder = async (orderId: string) => {
 
   if (!variables) {
     blockers.push('The PCO pricing settings could not be loaded, so the Landed Duty Free price cannot be worked out. Try again.');
+  }
+
+  if (noPack.length > 0) {
+    blockers.push(
+      `No pack size on ${noPack.length} line${noPack.length === 1 ? '' : 's'}: ${noPack.join('; ')}. Say how many bottles each unit is before raising.`,
+    );
   }
 
   if (noLwin.length > 0) {

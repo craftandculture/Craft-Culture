@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import getCurrentUser from '@/app/_auth/data/getCurrentUser';
 import distributorItemView from '@/app/_privateClientOrders/utils/distributorItemView';
+import loadOrderPCOVariables from '@/app/_privateClientOrders/utils/loadOrderPCOVariables';
 import renderOrderSummaryPDF from '@/app/_privateClientOrders/utils/renderOrderSummaryPDF';
 import isTeamMember from '@/app/_teamTasks/utils/isTeamMember';
 import db from '@/database/client';
@@ -102,12 +103,21 @@ export async function GET(request: NextRequest) {
     }
 
     // Build orders data for the PDF template
+    const variablesByOrder = new Map(
+      await Promise.all(
+        orders.map(
+          async (order) =>
+            [order.id, await loadOrderPCOVariables(order.id, order.partnerId)] as const,
+        ),
+      ),
+    );
+
     const ordersData = orders.map((order) => {
       const items = lineItemsByOrder.get(order.id) ?? [];
       const usdToAedRate = order.usdToAedRate ?? 3.6725;
       const orderTotal = order.totalUsd ?? 0;
       // Each line's share of the distributor cost and client price, never the partner's price
-      const visibleItems = distributorItemView(items, order);
+      const visibleItems = distributorItemView(items, order, variablesByOrder.get(order.id));
 
       return {
         orderNumber: order.orderNumber ?? order.id,

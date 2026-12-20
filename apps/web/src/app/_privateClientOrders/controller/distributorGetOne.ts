@@ -20,6 +20,7 @@ import distributorItemView from '../utils/distributorItemView';
 import distributorOrderView from '../utils/distributorOrderView';
 import distributorPartnerView from '../utils/distributorPartnerView';
 import getCraftCulturePartnerId from '../utils/getCraftCulturePartnerId';
+import loadOrderPCOVariables from '../utils/loadOrderPCOVariables';
 
 /**
  * Get a single private client order by ID for distributor
@@ -145,7 +146,11 @@ const distributorGetOne = distributorProcedure
             ) / 100
           : null,
       // Without the partner's own prices, which would show C&C's margin
-      items: distributorItemView(items, orderResult.order),
+      items: distributorItemView(
+        items,
+        orderResult.order,
+        await loadOrderPCOVariables(orderResult.order.id, orderResult.order.partnerId),
+      ),
       activityLogs: activityLogs.map((row) =>
         counterpartySafeActivity(
           row,

@@ -30,7 +30,13 @@ const addItemSchema = z.object({
       isUsableLwin18(value) ? normalizeLwin18(value!.trim()) : undefined,
     ),
   bottleSize: z.string().optional(),
-  caseConfig: z.number().int().min(1).default(12),
+  /*
+    Bottles per unit. No default: a missing pack was read as twelve, so a
+    single bottle added without one was billed twelve bottles of handling. The
+    line takes its LWIN18's pack when this is left out, and is refused when
+    neither says (requireNewLinePack).
+  */
+  caseConfig: z.number().int().min(1).max(24).optional(),
   // Source and quantity
   source: z.enum(orderItemSource.enumValues).default('manual'),
   quantity: z.number().int().min(1).default(1),

@@ -7,8 +7,14 @@ import { adminProcedure } from '@/lib/trpc/procedures';
 
 import addItemSchema from '../schemas/addItemSchema';
 import assertOrderPricingEditable from '../utils/assertOrderPricingEditable';
+import logOrderItemChanges, {
+  ITEM_ACTIVITY_ACTIONS,
+  MONEY_FIELDS,
+  itemFieldChanges,
+} from '../utils/logOrderItemChanges';
 import matchStockLwin from '../utils/matchStockLwin';
 import recalculateOrderTotals from '../utils/recalculateOrderTotals';
+import requireNewLinePack from '../utils/requireNewLinePack';
 
 /**
  * Admin add a line item to a private client order
@@ -18,7 +24,7 @@ import recalculateOrderTotals from '../utils/recalculateOrderTotals';
  */
 const adminAddItem = adminProcedure
   .input(addItemSchema)
-  .mutation(async ({ input }) => {
+  .mutation(async ({ ctx, input }) => {
     const { orderId, quantity, pricePerCaseUsd, ...itemData } = input;
 
     // Verify order exists
@@ -43,6 +49,9 @@ const adminAddItem = adminProcedure
     }
 
     assertOrderPricingEditable(order, 'add lines');
+
+    // The pack sold: the caller's, else the LWIN18's; never a guessed twelve
+    itemData.caseConfig = requireNewLinePack(itemData);
 
     /*
       A line without a real LWIN takes the code of the stock it will be picked
@@ -79,6 +88,17 @@ const adminAddItem = adminProcedure
 
     // Recalculate order totals
     await recalculateOrderTotals(orderId);
+
+    if (item) {
+      await logOrderItemChanges({
+        orderId,
+        userId: ctx.user.id,
+        itemId: item.id,
+        action: ITEM_ACTIVITY_ACTIONS.added,
+        label: item.productName,
+        changes: itemFieldChanges(null, item, MONEY_FIELDS),
+      });
+    }
 
     return item;
   });
