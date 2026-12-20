@@ -1,12 +1,11 @@
-import { PEGGED } from '@/app/_logistics/utils/resolveFxToUsd';
 import { adminProcedure } from '@/lib/trpc/procedures';
 import { listInvoices } from '@/lib/zoho/invoices';
 import { listSalesOrders } from '@/lib/zoho/salesOrders';
 import logger from '@/utils/logger';
 
+import checkDocument from '../data/checkDocument';
 import { type CheckDocument, invoiceDocument, salesOrderDocument } from '../data/fetchCheckDocument';
 import loadCheckContext from '../data/loadCheckContext';
-import checkOrderLines from '../utils/checkOrderLines';
 
 /** Newest drafts of each kind to check; each one is a Zoho call */
 const PER_KIND = 15;
@@ -36,12 +35,7 @@ const adminCheckDrafts = adminProcedure.query(async () => {
   for (const { number, load } of loaders) {
     try {
       const doc = await load();
-      const check = checkOrderLines(doc.lines, {
-        ...context,
-        currency: doc.currency,
-        toUsd: PEGGED[doc.currency] ?? null,
-        comparePrices: true,
-      });
+      const check = await checkDocument(doc, context);
       results.push({ document: { ...doc, lines: undefined }, ...check, failed: null as string | null });
     } catch (error) {
       logger.error('Could not check a draft', { number, error });

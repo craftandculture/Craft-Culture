@@ -1,5 +1,6 @@
 import { and, inArray, isNull, lt, or } from 'drizzle-orm';
 
+import checkSyncedOrders, { type SyncedOrderRef } from '@/app/_orderChecks/data/checkSyncedOrders';
 import holdStockForSalesOrder from '@/app/_wms/utils/holdStockForSalesOrder';
 import syncExistingSalesOrder from '@/app/_wms/utils/syncExistingSalesOrder';
 import { adoptDraftHolds, refreshAllDraftHolds } from '@/app/_zohoSalesOrders/data/draftHolds';
@@ -179,6 +180,14 @@ const syncSalesOrdersFromZoho = async ({
 
   let changed = 0;
   let skipped = 0;
+  /** Orders created or changed this run, for the order check afterwards */
+  const toCheck: SyncedOrderRef[] = [];
+  const markForCheck = (order: ZohoSalesOrder) =>
+    toCheck.push({
+      zohoSalesOrderId: order.salesorder_id,
+      salesOrderNumber: order.salesorder_number,
+      lastModified: String(order.last_modified_time ?? ''),
+    });
 
   for (const zohoOrder of salesOrders) {
     try {
@@ -215,6 +224,7 @@ const syncSalesOrdersFromZoho = async ({
           syncResult.outcome === 'flagged'
         ) {
           results.updated++;
+          markForCheck(zohoOrder);
         }
         continue;
       }
@@ -302,6 +312,7 @@ const syncSalesOrdersFromZoho = async ({
       }
 
       results.created++;
+      markForCheck(zohoOrder);
     } catch (error) {
       results.errors++;
       failed.push({
@@ -342,6 +353,12 @@ const syncSalesOrdersFromZoho = async ({
     console.error('Failed to link sales orders to PCOs', { error });
   });
 
+  /*
+    The order checks on what changed, and the newest drafts: a failing order
+    is posted to #warehouse-activity, once per version. Never blocks the sync.
+  */
+  const orderCheck = await checkSyncedOrders(toCheck).catch(() => ({ checked: 0, posted: 0 }));
+
   logger.info('Zoho sales order sync', {
     listed: results.fetched,
     changed,
@@ -349,6 +366,8 @@ const syncSalesOrdersFromZoho = async ({
     created: results.created,
     updated: results.updated,
     errors: results.errors,
+    orderChecks: orderCheck.checked,
+    orderChecksPosted: orderCheck.posted,
     invoicedListing: invoicedModifiedSince ? 'recent' : 'full',
     // Held stock on orders outside the listing that Zoho says are still live
     closedCheck: closed.checked,
