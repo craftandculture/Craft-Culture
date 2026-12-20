@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { and, eq, gt, inArray, like, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, like, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import getOwnerDeliveryOwners from '@/app/_cellar/data/getOwnerDeliveryOwners';
@@ -132,6 +132,7 @@ const adminQuickDispatch = wmsOperatorProcedure
                   id: privateClientOrders.id,
                   orderNumber: privateClientOrders.orderNumber,
                   partnerId: privateClientOrders.partnerId,
+                  zohoSalesOrderId: privateClientOrders.zohoSalesOrderId,
                 })
                 .from(privateClientOrders)
                 .where(inArray(privateClientOrders.id, pcoOrderIds))
@@ -169,6 +170,56 @@ const adminQuickDispatch = wmsOperatorProcedure
             code: 'CONFLICT',
             message: `Already dispatched: ${alreadyDispatched.join(', ')}. Refresh the list.`,
           });
+        }
+
+        /*
+          A PCO with a Zoho order ships through that order: its pick list and
+          batch are the order's. Dispatching the PCO as well took its wine off
+          the shelf a second time, so a PCO that has one is never dispatched on
+          its own. Linked by the order's PCO id, the PCO's Zoho id, or the PCO
+          number in the order's reference.
+        */
+        if (pcoRows.length > 0) {
+          const linked = await tx
+            .select({
+              salesOrderNumber: zohoSalesOrders.salesOrderNumber,
+              privateClientOrderId: zohoSalesOrders.privateClientOrderId,
+              zohoSalesOrderId: zohoSalesOrders.zohoSalesOrderId,
+              referenceNumber: zohoSalesOrders.referenceNumber,
+            })
+            .from(zohoSalesOrders)
+            .where(
+              and(
+                ne(zohoSalesOrders.status, 'cancelled'),
+                or(
+                  inArray(
+                    zohoSalesOrders.privateClientOrderId,
+                    pcoRows.map((row) => row.id),
+                  ),
+                  ...pcoRows
+                    .filter((row) => !!row.zohoSalesOrderId)
+                    .map((row) => eq(zohoSalesOrders.zohoSalesOrderId, row.zohoSalesOrderId!)),
+                  ...pcoRows.map((row) => sql`${zohoSalesOrders.referenceNumber} ILIKE ${`%${row.orderNumber}%`}`),
+                ),
+              ),
+            );
+          const shipsThroughOrder = pcoRows
+            .map((pco) => {
+              const order = linked.find(
+                (so) =>
+                  so.privateClientOrderId === pco.id ||
+                  (!!pco.zohoSalesOrderId && so.zohoSalesOrderId === pco.zohoSalesOrderId) ||
+                  (so.referenceNumber ?? '').toUpperCase().includes(pco.orderNumber.toUpperCase()),
+              );
+              return order ? `${pco.orderNumber} (ships as ${order.salesOrderNumber})` : null;
+            })
+            .filter((label): label is string => !!label);
+          if (shipsThroughOrder.length > 0) {
+            throw new TRPCError({
+              code: 'CONFLICT',
+              message: `These go out through their Zoho order, not on their own: ${shipsThroughOrder.join(', ')}. Dispatch the Zoho order instead.`,
+            });
+          }
         }
 
         // Where each order is in picking. Lines scanned on a pick list have

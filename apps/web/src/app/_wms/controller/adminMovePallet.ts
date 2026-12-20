@@ -42,6 +42,20 @@ const adminMovePallet = wmsOperatorProcedure
       });
     }
 
+    /*
+      A pallet move changes only the pallet's bay, not the stock rows of the
+      cases on it, so the system would keep sending pickers to the old bay.
+      Pallets are not in use (one empty test pallet, no move ever, 20 Dec
+      2026); until moving one also moves its stock, a loaded pallet is moved
+      with Transfer.
+    */
+    if ((pallet.totalCases ?? 0) > 0) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'A pallet with cases on it cannot be moved here yet. Move the cases with Transfer so the stock moves with them.',
+      });
+    }
+
     // Get destination location
     const [toLocation] = await db
       .select()

@@ -14,6 +14,8 @@ const repackBaseFields = {
   sourceQuantityCases: z.number().int().positive('Source quantity must be at least 1'),
   destinationLocationId: z.string().uuid('Invalid destination location ID').optional(),
   notes: z.string().optional(),
+  /** One per attempt, kept until it succeeds, so a retry is never booked twice */
+  idempotencyKey: z.string().min(8).max(100).optional(),
 };
 
 /**

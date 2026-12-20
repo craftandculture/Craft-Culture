@@ -11,6 +11,7 @@ import getCollectorStockHolds from '../data/getCollectorStockHolds';
 import generateMovementNumber from '../utils/generateMovementNumber';
 import moveBottlesToSingles from '../utils/moveBottlesToSingles';
 import planStockOut from '../utils/planStockOut';
+import refuseRepeatedAction from '../utils/refuseRepeatedAction';
 
 const reasonKeys = Object.keys(STOCK_OUT_REASONS) as [keyof typeof STOCK_OUT_REASONS, ...(keyof typeof STOCK_OUT_REASONS)[]];
 
@@ -46,6 +47,8 @@ const adminTakeOutOfStock = wmsOperatorProcedure
         .string()
         .regex(/^\d{4}-\d{2}-\d{2}$/)
         .optional(),
+      /** One per attempt and bay, kept until it succeeds, so a retry is never booked twice */
+      idempotencyKey: z.string().min(8).max(100).optional(),
     }),
   )
   .mutation(async ({ input, ctx }) => {
@@ -72,6 +75,8 @@ const adminTakeOutOfStock = wmsOperatorProcedure
     }
 
     return await db.transaction(async (tx) => {
+      await refuseRepeatedAction(tx, input.idempotencyKey);
+
       const [stock] = await tx.select().from(wmsStock).where(eq(wmsStock.id, input.stockId)).for('update');
       if (!stock) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Stock row not found' });
@@ -139,6 +144,7 @@ const adminTakeOutOfStock = wmsOperatorProcedure
           notes: [reason.label, input.recipient, input.note].filter(Boolean).join(' · '),
           performedBy: ctx.user.id,
           performedAt,
+          idempotencyKey: input.idempotencyKey ? `${input.idempotencyKey}:0` : null,
         })
         .returning({ id: wmsStockMovements.id });
 

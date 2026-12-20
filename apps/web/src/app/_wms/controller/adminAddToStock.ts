@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import buildLwin18 from '@/app/_lwin/utils/buildLwin18';
@@ -9,6 +9,7 @@ import { staffAdminProcedure } from '@/lib/trpc/procedures';
 
 import getWineColours from '../data/getWineColours';
 import saveWineColour from '../data/saveWineColour';
+import findStockMergeRow from '../utils/findStockMergeRow';
 import generateMovementNumber from '../utils/generateMovementNumber';
 import normalizeLwin18 from '../utils/normalizeLwin18';
 import { WINE_COLOURS } from '../utils/wineColour';
@@ -198,22 +199,15 @@ const adminAddToStock = staffAdminProcedure
       for (const part of parts) {
         const lwin18 = codeFor(part.pack);
 
-        const [existing] = await tx
-          .select({ id: wmsStock.id })
-          .from(wmsStock)
-          .where(
-            and(
-              eq(wmsStock.lwin18, lwin18),
-              eq(wmsStock.ownerId, owner.id),
-              eq(wmsStock.locationId, location.id),
-              lotNumber ? eq(wmsStock.lotNumber, lotNumber) : isNull(wmsStock.lotNumber),
-              // Held bottles never join a row that is for sale or reserved for an order
-              eq(wmsStock.notForSale, notForSale),
-              eq(wmsStock.pickOnly, false),
-            ),
-          )
-          .limit(1)
-          .for('update');
+        // Same wine, bay, owner, shipment and hold only (see findStockMergeRow)
+        const existing = await findStockMergeRow(tx, {
+          lwin18,
+          locationId: location.id,
+          ownerId: owner.id,
+          shipmentId,
+          notForSale,
+          pickOnly: false,
+        });
 
         let stockId: string;
         if (existing) {

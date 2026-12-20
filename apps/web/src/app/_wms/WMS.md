@@ -138,7 +138,7 @@ Stock has a unique index on `(lwin18, location_id, shipment_id)` preventing dupl
 **Controllers**:
 - `adminGetPendingShipments` - List shipments ready to receive (calculates total cases from items)
 - `adminGetShipmentForReceiving` - Get shipment details with items
-- `adminReceiveShipment` - Complete receiving, create stock
+- `adminReceiveShipmentItem` - Receive one line at a time (the whole-shipment endpoint was removed 20 Dec 2026)
 - `adminSaveReceivingDraft` - Save progress mid-receiving
 - `adminGetReceivingDraft` - Resume saved receiving
 - `adminDeleteReceivingDraft` - Clear draft

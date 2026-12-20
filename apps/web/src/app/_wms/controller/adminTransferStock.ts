@@ -13,7 +13,9 @@ import {
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
 import { transferStockSchema } from '../schemas/transferSchema';
+import findStockMergeRow from '../utils/findStockMergeRow';
 import generateMovementNumber from '../utils/generateMovementNumber';
+import refuseRepeatedAction from '../utils/refuseRepeatedAction';
 
 /**
  * Transfer stock (multiple cases) between locations
@@ -29,7 +31,7 @@ import generateMovementNumber from '../utils/generateMovementNumber';
 const adminTransferStock = wmsOperatorProcedure
   .input(transferStockSchema)
   .mutation(async ({ input, ctx }) => {
-    const { stockId, quantityCases, toLocationId, notes } = input;
+    const { stockId, quantityCases, toLocationId, notes, idempotencyKey } = input;
 
     /*
       One transaction, with the source row locked. A double tap or two scanners
@@ -37,6 +39,8 @@ const adminTransferStock = wmsOperatorProcedure
       absolute "new" figure, and create the cases at the destination twice.
     */
     const outcome = await db.transaction(async (tx) => {
+      await refuseRepeatedAction(tx, idempotencyKey);
+
       // 1. Get the source stock record
       const [sourceStock] = await tx
         .select()
@@ -120,24 +124,15 @@ const adminTransferStock = wmsOperatorProcedure
         });
       }
 
-      // 7. Check if destination already has this stock (same LWIN, lot, owner)
-      const [existingDestStock] = await tx
-        .select()
-        .from(wmsStock)
-        .where(
-          and(
-            eq(wmsStock.locationId, toLocationId),
-            eq(wmsStock.lwin18, sourceStock.lwin18),
-            eq(wmsStock.ownerId, sourceStock.ownerId),
-            // Held wine never merges into a listed row, nor the other way
-            eq(wmsStock.notForSale, sourceStock.notForSale),
-            eq(wmsStock.pickOnly, sourceStock.pickOnly),
-            sourceStock.lotNumber === null
-              ? isNull(wmsStock.lotNumber)
-              : eq(wmsStock.lotNumber, sourceStock.lotNumber),
-          ),
-        )
-        .for('update');
+      // 7. The destination row these cases may join (same wine, owner, shipment, hold)
+      const existingDestStock = await findStockMergeRow(tx, {
+        lwin18: sourceStock.lwin18,
+        locationId: toLocationId,
+        ownerId: sourceStock.ownerId,
+        shipmentId: sourceStock.shipmentId,
+        notForSale: sourceStock.notForSale,
+        pickOnly: sourceStock.pickOnly,
+      });
 
       let destStockId: string;
 
@@ -266,6 +261,11 @@ const adminTransferStock = wmsOperatorProcedure
         notes: notes ?? `Transfer from ${fromLocation.locationCode} to ${toLocation.locationCode}`,
         performedBy: ctx.user.id,
         performedAt: new Date(),
+        // Whose wine, and the row it now sits on, so the owner's ledger sees the move
+        fromOwnerId: sourceStock.ownerId,
+        toOwnerId: sourceStock.ownerId,
+        stockId: destStockId,
+        idempotencyKey: idempotencyKey ? `${idempotencyKey}:0` : null,
       });
 
       return {

@@ -169,8 +169,24 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
 
     // 6. Process each location assignment (same product, split across locations)
     /* Captured for the arrival notice, which is sent once the item is booked in. */
-    const receivedOwnerId = shipmentItem.overrideOwnerId ?? partner.id;
-    const notForSale = (line?.notForSale ?? null) ?? shipment.notForSale;
+    /*
+      A wine added on the dock belongs to the shipment's partner. It used to take
+      the first line's override owner, because that line's id is the one the
+      screen files it under, so a surplus case could be booked to a member.
+    */
+    const receivedOwnerId = line?.overrideOwnerId ?? partner.id;
+    const receivedOwnerName = line?.overrideOwnerName ?? partner.businessName;
+    const [owner] =
+      receivedOwnerId === partner.id
+        ? [{ type: partner.type }]
+        : await db.select({ type: partners.type }).from(partners).where(eq(partners.id, receivedOwnerId));
+    /*
+      A private collector's wine is always held for them, whatever the line or
+      shipment says. A member's wine arriving on sale would put it on the price
+      lists; it goes on sale only through their own sale offer.
+    */
+    const isCollector = owner?.type === 'private_collector';
+    const notForSale = isCollector || ((line?.notForSale ?? null) ?? shipment.notForSale);
     // Reserved for orders only means anything on held wine
     const pickOnly = notForSale && !!line?.pickOnly;
     const idempotencyKey = input.idempotencyKey ?? null;
@@ -224,8 +240,12 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
         const itemLocationId = assignment.locationId;
         const assignmentCases = assignment.cases;
 
-        // The row for this wine, bay and owner, held the same way. This
-        // shipment's own row first, so its BOE and lot stay together.
+        /*
+          This shipment's own row for the wine, bay and owner, never another
+          shipment's: a receipt merged into an older row took on that row's
+          shipment, BOE and lot, so a re-export quoted the wrong BOE. One row
+          per wine, bay, shipment and owner is also what the unique index holds.
+        */
         const [existingStock] = await tx
           .select()
           .from(wmsStock)
@@ -234,13 +254,18 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
               eq(wmsStock.lwin18, lwin18),
               eq(wmsStock.locationId, itemLocationId),
               eq(wmsStock.ownerId, receivedOwnerId),
-              eq(wmsStock.notForSale, notForSale),
-              eq(wmsStock.pickOnly, pickOnly),
+              eq(wmsStock.shipmentId, shipmentId),
             ),
           )
-          .orderBy(sql`(${wmsStock.shipmentId} IS NOT DISTINCT FROM ${shipmentId}) DESC`)
           .limit(1)
           .for('update');
+
+        if (existingStock && (existingStock.notForSale !== notForSale || existingStock.pickOnly !== pickOnly)) {
+          throw new TRPCError({
+            code: 'CONFLICT',
+            message: `This bay already holds ${productName} from this shipment, ${existingStock.notForSale ? 'held for its owner' : 'on sale'}. Put these cases in a different bay.`,
+          });
+        }
 
         let stock: typeof wmsStock.$inferSelect | undefined;
 
@@ -265,7 +290,7 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
             .values({
               locationId: itemLocationId,
               ownerId: receivedOwnerId,
-              ownerName: shipmentItem.overrideOwnerName ?? partner.businessName,
+              ownerName: receivedOwnerName,
               lwin18,
               supplierSku,
               productName,
@@ -437,11 +462,14 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
       landShipmentItems; this response keeps the shape the local server
       mirrors, so they are not returned here.
     */
-    await landShipmentItems(
-      shipmentId,
-      [{ shipmentItemId: receivedItem.shipmentItemId, cases: casesReceived, bottlesPerCase: actualBottlesPerCase }],
-      ctx.user,
-    );
+    // Not for a wine added on the dock: the line it is filed under is another wine's purchase
+    if (!receivedItem.isAddedItem) {
+      await landShipmentItems(
+        shipmentId,
+        [{ shipmentItemId: receivedItem.shipmentItemId, cases: casesReceived, bottlesPerCase: actualBottlesPerCase }],
+        ctx.user,
+      );
+    }
 
     return {
       success: true,
