@@ -8,6 +8,7 @@ import { privateClientOrderActivityLogs, privateClientOrders } from '@/database/
 import { adminProcedure } from '@/lib/trpc/procedures';
 import logger from '@/utils/logger';
 
+import stopWarehouseWorkForCancelledPco from '../data/stopWarehouseWorkForCancelledPco';
 import { privateClientOrderStatusEnum } from '../schemas/getOrdersSchema';
 import assertDistributorSku from '../utils/assertDistributorSku';
 import ensureClientVerified from '../utils/ensureClientVerified';
@@ -109,14 +110,17 @@ const adminUpdateStatus = adminProcedure
      * on. Both are a no-op once the backlog is clear; keep them until it is.
      */
 
-    // Release stock reservations on cancellation
+    // On cancellation, stop the warehouse too: holds, an unpicked pick list, the Zoho order's stock
     if (status === 'cancelled') {
-      await releaseStockReservations({
-        orderId,
-        orderType: 'pco',
-        reason: 'Order cancelled',
-        db,
-      });
+      const warehouseNotes = await stopWarehouseWorkForCancelledPco(updated);
+      if (warehouseNotes.length > 0) {
+        await db.insert(privateClientOrderActivityLogs).values({
+          orderId,
+          userId: user.id,
+          action: 'warehouse_stopped',
+          notes: warehouseNotes.join('\n'),
+        });
+      }
     }
 
     /*

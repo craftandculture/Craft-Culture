@@ -378,19 +378,24 @@ export const moveHoldsToOrderOwner = async ({
  * @param params.db - Drizzle handle (app or Trigger.dev)
  * @param params.orderId - zoho_sales_orders.id
  * @param params.orderNumber - The SO number, recorded on each hold
+ * @param params.onlyLines - Hold only these lines, for what each still owes in
+ *   its own unit (a re-sync after part of the order was picked); every line in
+ *   full when left out
  * @returns Cases held, and the lines that could not be fully held
  */
 const holdStockForSalesOrder = async ({
   db,
   orderId,
   orderNumber,
+  onlyLines,
 }: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any;
   orderId: string;
   orderNumber: string;
+  onlyLines?: { id: string; quantity: number }[];
 }) => {
-  const lines: {
+  const allLines: {
     id: string;
     sku: string | null;
     lwin18: string | null;
@@ -410,6 +415,11 @@ const holdStockForSalesOrder = async ({
     })
     .from(zohoSalesOrderItems)
     .where(eq(zohoSalesOrderItems.salesOrderId, orderId));
+
+  const owed = onlyLines ? new Map(onlyLines.map((line) => [line.id, line.quantity])) : null;
+  const lines = owed
+    ? allLines.filter((line) => owed.has(line.id)).map((line) => ({ ...line, quantity: owed.get(line.id)! }))
+    : allLines;
 
   if (!lines.length) return { held: 0, short: [] as HoldShort[] };
 

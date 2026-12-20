@@ -21,6 +21,78 @@ const STAGE_LABEL: Record<WarehouseStage, string> = {
   arrived: 'At Distributor',
 };
 
+/*
+  The order status the warehouse may set, and the statuses it may set it from.
+  Forward only, never past the distributor: from "with distributor" on, the
+  distributor moves the order (out for delivery, delivered, or collected for a
+  member). Dispatch before the client has paid leaves the status alone. A
+  payment recorded later still records (its own date fields); only the status
+  skips the payment steps, as dispatch always has.
+*/
+const AFTER_PAYMENT = [
+  'client_paid',
+  'awaiting_distributor_payment',
+  'distributor_paid',
+  'awaiting_partner_payment',
+  'partner_paid',
+  'scheduling_delivery',
+  'delivery_scheduled',
+] as const;
+const HEADER_STEP: Partial<
+  Record<WarehouseStage, { to: 'stock_in_transit' | 'with_distributor'; from: readonly (typeof privateClientOrders.$inferSelect.status)[] }>
+> = {
+  dispatched: { to: 'stock_in_transit', from: AFTER_PAYMENT },
+  arrived: { to: 'with_distributor', from: [...AFTER_PAYMENT, 'stock_in_transit'] },
+};
+
+/**
+ * Move PCO order statuses on with the warehouse, forward only (see HEADER_STEP)
+ *
+ * The warehouse used to set the status only on a PCO dispatched under its own
+ * id, so a PCO shipped as its Zoho order stayed "Client Paid" (PCO-2026-00140,
+ * 19 Dec 2026), and it set it whatever the status was, so marking a batch
+ * delivered moved a delivered order back to "with distributor".
+ */
+const advanceHeaders = async (pcoIds: string[], stage: WarehouseStage, userId: string | null, source: string) => {
+  const step = HEADER_STEP[stage];
+  if (!step || pcoIds.length === 0) return;
+
+  const moving = await db
+    .select({ id: privateClientOrders.id, status: privateClientOrders.status })
+    .from(privateClientOrders)
+    .where(and(inArray(privateClientOrders.id, pcoIds), inArray(privateClientOrders.status, [...step.from])));
+  if (moving.length === 0) return;
+
+  const moved = await db
+    .update(privateClientOrders)
+    .set({ status: step.to, updatedAt: new Date() })
+    .where(
+      and(
+        inArray(
+          privateClientOrders.id,
+          moving.map((order) => order.id),
+        ),
+        inArray(privateClientOrders.status, [...step.from]),
+      ),
+    )
+    .returning({ id: privateClientOrders.id });
+  const movedIds = new Set(moved.map((order) => order.id));
+
+  const entries = moving.filter((order) => movedIds.has(order.id));
+  if (entries.length === 0) return;
+  await db.insert(privateClientOrderActivityLogs).values(
+    entries.map((order) => ({
+      orderId: order.id,
+      userId,
+      action: 'status_changed',
+      previousStatus: order.status,
+      newStatus: step.to,
+      notes: `${source}: status moved from ${order.status} to ${step.to} by the warehouse`,
+      metadata: { fromWarehouse: true },
+    })),
+  );
+};
+
 /**
  * Move a PCO's stock lines on when the warehouse packs or dispatches its order
  *
@@ -30,7 +102,8 @@ const STAGE_LABEL: Record<WarehouseStage, string> = {
  * reference quotes (the same rule the release-owner lookup uses, so a trade
  * order that merely quotes a PCO number cannot move another order's lines).
  *
- * Lines only move forward (see `advancesTo`). Each PCO gets one activity-log
+ * The order status moves too, forward only and never past the distributor
+ * (see advanceHeaders). Lines only move forward (see `advancesTo`). Each PCO gets one activity-log
  * entry saying which warehouse step moved it. No notifications: the
  * distributor already hears about picks and dispatches from the warehouse
  * updates.
@@ -114,6 +187,8 @@ const advancePcoStockFromWarehouse = async ({
     }
 
     if (pcoIds.size === 0) return 0;
+
+    await advanceHeaders([...pcoIds], stage, userId ?? null, source);
 
     const items = await db
       .select({

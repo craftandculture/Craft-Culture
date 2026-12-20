@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 
 import db from '@/database/client';
 import {
@@ -11,6 +11,8 @@ import {
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
 import { addOrdersToBatchSchema } from '../schemas/dispatchBatchSchema';
+import refuseOtherDistributorsOrders from '../utils/refuseOtherDistributorsOrders';
+
 
 /**
  * Add orders to a dispatch batch
@@ -61,6 +63,31 @@ const adminAddOrdersToBatch = wmsOperatorProcedure
       throw new TRPCError({
         code: 'NOT_FOUND',
         message: 'No orders found',
+      });
+    }
+
+    await refuseOtherDistributorsOrders({
+      distributorId: batch.distributorId,
+      pcoIds: orders.map((o) => o.id),
+    });
+
+    // An order goes on one batch: on two, both were dispatched and it shipped twice
+    const elsewhere = await db
+      .select({ orderNumber: wmsDispatchBatchOrders.orderNumber })
+      .from(wmsDispatchBatchOrders)
+      .where(
+        and(
+          inArray(
+            wmsDispatchBatchOrders.orderId,
+            orders.map((o) => o.id),
+          ),
+          ne(wmsDispatchBatchOrders.batchId, batchId),
+        ),
+      );
+    if (elsewhere.length > 0) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: `Already on another batch: ${elsewhere.map((o) => o.orderNumber).join(', ')}. Remove them from it first.`,
       });
     }
 

@@ -32,6 +32,7 @@ import generateBatchNumber from '../utils/generateBatchNumber';
 import generateDeliveryNoteNumber from '../utils/generateDeliveryNoteNumber';
 import generateMovementNumber from '../utils/generateMovementNumber';
 import lwinPackAgnosticPattern from '../utils/lwinPackAgnosticPattern';
+import refuseOtherDistributorsOrders from '../utils/refuseOtherDistributorsOrders';
 import releaseStockReservations from '../utils/releaseStockReservations';
 import renderDeliveryNotePDF from '../utils/renderDeliveryNotePDF';
 
@@ -100,6 +101,9 @@ const adminQuickDispatch = wmsOperatorProcedure
       ...new Set(orderIds.filter((o) => o.type === 'pco').map((o) => o.id)),
     ];
 
+    // The distributor chosen on screen must be the orders' own (a mis-tap named their clients to another)
+    await refuseOtherDistributorsOrders({ distributorId, zohoOrderIds, pcoIds: pcoOrderIds });
+
     const now = new Date();
 
     /*
@@ -133,11 +137,24 @@ const adminQuickDispatch = wmsOperatorProcedure
                   orderNumber: privateClientOrders.orderNumber,
                   partnerId: privateClientOrders.partnerId,
                   zohoSalesOrderId: privateClientOrders.zohoSalesOrderId,
+                  status: privateClientOrders.status,
                 })
                 .from(privateClientOrders)
                 .where(inArray(privateClientOrders.id, pcoOrderIds))
                 .for('update')
             : [];
+
+        // A cancelled order never ships, whatever the list showed when it loaded
+        const cancelled = [
+          ...zohoRows.filter((row) => row.status === 'cancelled').map((row) => row.salesOrderNumber),
+          ...pcoRows.filter((row) => row.status === 'cancelled').map((row) => row.orderNumber),
+        ];
+        if (cancelled.length > 0) {
+          throw new TRPCError({
+            code: 'CONFLICT',
+            message: `Cancelled, so not dispatched: ${cancelled.join(', ')}. Refresh the list.`,
+          });
+        }
 
         // Already on a dispatch batch: a retry or a second tap. Never twice.
         const alreadyDispatched = [
@@ -622,18 +639,7 @@ const adminQuickDispatch = wmsOperatorProcedure
 
         // PCO orders
         if (pcoRows.length > 0) {
-          await tx
-            .update(privateClientOrders)
-            .set({
-              status: 'stock_in_transit',
-              updatedAt: now,
-            })
-            .where(
-              inArray(
-                privateClientOrders.id,
-                pcoRows.map((o) => o.id),
-              ),
-            );
+          // Their status moves after the batch commits, forward only (advancePcoStockFromWarehouse)
 
           const [casesResult] = await tx
             .select({
@@ -741,6 +747,14 @@ const adminQuickDispatch = wmsOperatorProcedure
     let deliveryNote: { pdfUrl: string; deliveryNoteNumber: string } | null =
       null;
 
+    /*
+      The batch has committed and the stock has left. A failure making the
+      delivery note (a blob outage) used to end the request here, so the PCOs
+      never moved on, nobody was told, and a retry was refused as "already
+      dispatched". The note is now best effort; everything after it always runs.
+    */
+    let deliveryNoteError: string | null = null;
+    try {
     if (generateDeliveryNote && batchOrderInserts.length > 0) {
       // Get Zoho order details for the PDF
       const ordersWithItems = await Promise.all(
@@ -846,6 +860,10 @@ const adminQuickDispatch = wmsOperatorProcedure
         };
       }
     }
+    } catch (error) {
+      deliveryNoteError = error instanceof Error ? error.message : String(error);
+      console.error('Quick dispatch: delivery note failed after the batch was dispatched', { batchNumber, error });
+    }
 
     await advancePcoStockFromWarehouse({
       orderIds: orderIds.map((order) => order.id),
@@ -861,7 +879,9 @@ const adminQuickDispatch = wmsOperatorProcedure
       success: true,
       batch: updatedBatch ?? batch,
       deliveryNote,
-      message: `Dispatched ${batchOrderInserts.length} orders (${totalCases} cases) as ${batchNumber}`,
+      message: deliveryNoteError
+        ? `Dispatched ${batchOrderInserts.length} orders (${totalCases} cases) as ${batchNumber}. The delivery note could not be made: generate it from the batch page.`
+        : `Dispatched ${batchOrderInserts.length} orders (${totalCases} cases) as ${batchNumber}`,
     };
   });
 

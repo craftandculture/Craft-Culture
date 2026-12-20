@@ -1,5 +1,6 @@
 import { TRPCError } from '@trpc/server';
 import { and, eq, inArray, like, sql } from 'drizzle-orm';
+import { after } from 'next/server';
 
 import landShipmentItems from '@/app/_buying/data/landShipmentItems';
 import notifyPartnerOfShipment from '@/app/_logistics/data/notifyPartnerOfShipment';
@@ -25,6 +26,7 @@ import generateLwin18 from '../utils/generateLwin18';
 import generateMovementNumber from '../utils/generateMovementNumber';
 import getCategoryFromHsCode from '../utils/getCategoryFromHsCode';
 import notifyOwnerOfArrival from '../utils/notifyOwnerOfArrival';
+import resyncWaitingPickLists from '../utils/resyncWaitingPickLists';
 
 /**
  * Receive a single item from a shipment into the WMS (incremental receiving)
@@ -462,6 +464,13 @@ const adminReceiveShipmentItem = wmsOperatorProcedure
       landShipmentItems; this response keeps the shape the local server
       mirrors, so they are not returned here.
     */
+    /*
+      Orders released before this wine landed have lines waiting on it with no
+      bay and no hold. Point them at it and hold it now, after the reply so the
+      scanner is not kept waiting (see resyncWaitingPickLists).
+    */
+    after(() => resyncWaitingPickLists(lwin18));
+
     // Not for a wine added on the dock: the line it is filed under is another wine's purchase
     if (!receivedItem.isAddedItem) {
       await landShipmentItems(

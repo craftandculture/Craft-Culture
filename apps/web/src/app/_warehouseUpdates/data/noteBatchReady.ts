@@ -1,7 +1,14 @@
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 
+import { SILENT_ORDER_DISTRIBUTOR_IDS } from '@/app/_privateClientOrders/constants';
 import db from '@/database/client';
-import { wmsDeliveryNotes, wmsDispatchBatchOrders, wmsDispatchBatches } from '@/database/schema';
+import {
+  privateClientOrders,
+  wmsDeliveryNotes,
+  wmsDispatchBatchOrders,
+  wmsDispatchBatches,
+  zohoSalesOrders,
+} from '@/database/schema';
 import logger from '@/utils/logger';
 
 import describeUpdateOrder from './describeUpdateOrder';
@@ -30,7 +37,37 @@ const noteBatchReady = async (batchId: string, stage: 'staged' | 'dispatched') =
       .select({ orderId: wmsDispatchBatchOrders.orderId, orderNumber: wmsDispatchBatchOrders.orderNumber })
       .from(wmsDispatchBatchOrders)
       .where(eq(wmsDispatchBatchOrders.batchId, batchId));
-    if (batchOrders.length === 0) return;
+    /*
+      Orders C&C processes for a silent distributor are never told to it
+      (SILENT_ORDER_DISTRIBUTOR_IDS); the picked and summary emails already
+      leave them out, but this one listed them with the client's name.
+    */
+    const zohoLinks = await db
+      .select({ id: zohoSalesOrders.id, pcoId: zohoSalesOrders.privateClientOrderId })
+      .from(zohoSalesOrders)
+      .where(
+        inArray(
+          zohoSalesOrders.id,
+          batchOrders.map((o) => o.orderId),
+        ),
+      );
+    const pcoOf = new Map(batchOrders.map((o) => [o.orderId, o.orderId]));
+    for (const link of zohoLinks) pcoOf.set(link.id, link.pcoId ?? '');
+    const pcoIds = [...new Set([...pcoOf.values()].filter(Boolean))];
+    const silentPcos = pcoIds.length
+      ? await db
+          .select({ id: privateClientOrders.id })
+          .from(privateClientOrders)
+          .where(
+            and(
+              inArray(privateClientOrders.id, pcoIds),
+              inArray(privateClientOrders.distributorId, [...SILENT_ORDER_DISTRIBUTOR_IDS]),
+            ),
+          )
+      : [];
+    const silent = new Set(silentPcos.map((pco) => pco.id));
+    const toldOrders = batchOrders.filter((o) => !silent.has(pcoOf.get(o.orderId) ?? ''));
+    if (toldOrders.length === 0) return;
 
     const [note] = await db
       .select({ number: wmsDeliveryNotes.deliveryNoteNumber, url: wmsDeliveryNotes.pdfUrl })
@@ -39,7 +76,7 @@ const noteBatchReady = async (batchId: string, stage: 'staged' | 'dispatched') =
       .orderBy(desc(wmsDeliveryNotes.createdAt))
       .limit(1);
 
-    const orders = await Promise.all(batchOrders.map((o) => describeUpdateOrder(o.orderId, o.orderNumber)));
+    const orders = await Promise.all(toldOrders.map((o) => describeUpdateOrder(o.orderId, o.orderNumber)));
 
     await recordWarehouseUpdate({
       dedupeKey: `ready:${batchId}`,

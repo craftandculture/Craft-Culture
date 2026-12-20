@@ -6,6 +6,7 @@ import db from '@/database/client';
 import { privateClientOrderActivityLogs, privateClientOrders } from '@/database/schema';
 import { approvedProcedure } from '@/lib/trpc/procedures';
 
+import stopWarehouseWorkForCancelledPco from '../data/stopWarehouseWorkForCancelledPco';
 import partnerOrderView from '../utils/partnerOrderView';
 import resolveOrderParty from '../utils/resolveOrderParty';
 
@@ -101,6 +102,9 @@ const ordersCancel = approvedProcedure.input(cancelOrderSchema).mutation(async (
     });
   }
 
+  // Stop the warehouse: holds, an unpicked pick list, the Zoho order's stock
+  const warehouseNotes = await stopWarehouseWorkForCancelledPco(updatedOrder);
+
   // Log the activity
   await db.insert(privateClientOrderActivityLogs).values({
     orderId,
@@ -109,7 +113,7 @@ const ordersCancel = approvedProcedure.input(cancelOrderSchema).mutation(async (
     action: 'order_cancelled',
     previousStatus,
     newStatus,
-    notes: reason,
+    notes: [reason, ...warehouseNotes].join('\n'),
   });
 
   return isAdmin ? updatedOrder : partnerOrderView(updatedOrder);
