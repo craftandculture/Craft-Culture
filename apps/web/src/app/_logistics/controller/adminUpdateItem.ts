@@ -237,16 +237,35 @@ const adminUpdateItem = adminProcedure.input(updateItemSchema).mutation(async ({
     A corrected supplier price carries its total and its USD figures with it,
     so the line never shows a new source amount beside the old cost.
   */
+  /*
+    Converted at the shipment's rate only when the line is billed in the
+    shipment's currency (as priceShipmentInUsd converts), at 1 when it is in
+    dollars, and otherwise not at all. It took the shipment's rate whatever
+    the line's own currency, so a pound price corrected on a euro shipment
+    was costed at the euro rate, about 15% low.
+  */
+  let fxNote: string | null = null;
+
   if (updateFields.sourceUnitPrice !== undefined) {
     const bottles = updateData.totalBottles ?? existingItem.totalBottles ?? 0;
     const [shipment] = await db
-      .select({ fxRateToUsd: logisticsShipments.fxRateToUsd })
+      .select({
+        fxRateToUsd: logisticsShipments.fxRateToUsd,
+        sourceCurrency: logisticsShipments.sourceCurrency,
+      })
       .from(logisticsShipments)
       .where(eq(logisticsShipments.id, existingItem.shipmentId))
       .limit(1);
+    const shipmentCurrency = shipment?.sourceCurrency?.toUpperCase() ?? null;
+    // As priceShipmentInUsd reads it: the line's, else the shipment's, else dollars
+    const lineCurrency =
+      existingItem.sourceCurrency?.toUpperCase() ?? shipmentCurrency ?? 'USD';
     const rate =
-      shipment?.fxRateToUsd ??
-      (existingItem.sourceCurrency?.toUpperCase() === 'USD' ? 1 : null);
+      lineCurrency === 'USD'
+        ? 1
+        : lineCurrency === shipmentCurrency && shipment?.fxRateToUsd != null
+          ? shipment.fxRateToUsd
+          : null;
     const total = Math.round(updateFields.sourceUnitPrice * bottles * 100) / 100;
 
     updateData.sourceUnitPrice = updateFields.sourceUnitPrice;
@@ -259,6 +278,21 @@ const adminUpdateItem = adminProcedure.input(updateItemSchema).mutation(async ({
       }
 
       updateData.declaredValueUsd = Math.round(total * rate * 100) / 100;
+    } else {
+      /*
+        No rate for this line's currency: the old USD figures would sit beside
+        a new supplier price they no longer describe, so they are cleared
+        rather than left wrong (a USD cost typed in the same edit is kept).
+      */
+      if (updateFields.productCostPerBottle === undefined) {
+        updateData.productCostPerBottle = null;
+      }
+
+      updateData.declaredValueUsd = null;
+      fxNote =
+        lineCurrency === shipmentCurrency
+          ? `No ${lineCurrency} rate is set on the shipment, so the USD cost was cleared. Price the shipment in USD to convert it.`
+          : `The line is in ${lineCurrency} but the shipment's rate is for ${shipmentCurrency ?? 'another currency'}, so the USD cost was cleared. Enter the USD cost on the line.`;
     }
   }
 
@@ -279,7 +313,8 @@ const adminUpdateItem = adminProcedure.input(updateItemSchema).mutation(async ({
     await syncReceivedAvailability([existingItem.shipmentId]);
   }
 
-  return updatedItem;
+  /** Why the USD cost was not worked out from the new supplier price, if it was not */
+  return updatedItem ? { ...updatedItem, fxNote } : updatedItem;
 });
 
 export default adminUpdateItem;

@@ -482,8 +482,9 @@ const ShipmentDetailPage = () => {
 
   const { mutate: updateItem, isPending: isUpdatingItem } = useMutation(
     api.logistics.admin.updateItem.mutationOptions({
-      onSuccess: () => {
-        toast.success('Item updated');
+      onSuccess: (item) => {
+        if (item?.fxNote) toast.warning(item.fxNote);
+        else toast.success('Item updated');
         setSheetItemId(null);
         setEditingPackItemId(null);
         void refetch();
