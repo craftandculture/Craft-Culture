@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import db from '@/database/client';
@@ -44,7 +44,10 @@ const adminMarkQuoteLost = adminProcedure
 
     const [updated] = await db
       .update(salesQuotes)
-      .set({ status: 'archived', options: { ...(quote.options ?? {}), lost } })
+      .set({
+        status: 'archived',
+        options: sql`${salesQuotes.options} || ${JSON.stringify({ lost })}::jsonb`,
+      })
       .where(eq(salesQuotes.id, input.id))
       .returning({ id: salesQuotes.id });
 

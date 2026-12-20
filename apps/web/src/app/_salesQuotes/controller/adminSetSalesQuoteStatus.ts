@@ -1,9 +1,10 @@
 import { TRPCError } from '@trpc/server';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
 import dubaiToday from '@/app/_teamTasks/utils/dubaiToday';
 import db from '@/database/client';
 import { salesQuotes } from '@/database/schema';
+import type { SalesQuoteOptions } from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
 import { BELOW_COST_PREFIX } from '../constants';
@@ -59,14 +60,17 @@ const adminSetSalesQuoteStatus = adminProcedure
       }
     }
 
-    let options = existing.options ?? {};
+    const opening = status === 'published' && existing.status !== 'published';
+    // only the keys this changes; merged in SQL so a client view or
+    // acceptance landing at the same moment is kept
+    const patch: SalesQuoteOptions = {};
 
     /*
       A line at or under what the bottle cost us goes out only with a reason
       someone typed: a clearance, a client relationship, a matched price.
       Checked here, not only in the builder, so no path publishes one silently.
     */
-    if (status === 'published' && existing.status !== 'published') {
+    if (opening) {
       const offered = (existing.lines ?? []).filter((line) => !line.oos && line.lwin18);
       const prices = await getQuoteLinePrices(offered.map((line) => line.lwin18));
       const below = offered.flatMap((line) => {
@@ -89,29 +93,26 @@ const adminSetSalesQuoteStatus = adminProcedure
       }
 
       if (below.length && belowCostReason) {
-        options = {
-          ...options,
-          belowCost: {
-            reason: belowCostReason,
-            at: new Date().toISOString(),
-            by: ctx.user.name ?? ctx.user.email ?? null,
-            lines: below,
-          },
+        patch.belowCost = {
+          reason: belowCostReason,
+          at: new Date().toISOString(),
+          by: ctx.user.name ?? ctx.user.email ?? null,
+          lines: below,
         };
       }
-    }
 
-    if (status === 'published' && existing.status !== 'published') {
-      // when the link first went out; publishing again reopens a lost quote
-      const { lost: _lost, ...rest } = options;
-      options = { ...rest, sentAt: options.sentAt ?? new Date().toISOString() };
+      // when the link first went out
+      patch.sentAt = existing.options?.sentAt ?? new Date().toISOString();
     }
 
     const [updated] = await db
       .update(salesQuotes)
       .set({
         status,
-        options,
+        // publishing again reopens a quote marked lost
+        ...(opening && {
+          options: sql`(${salesQuotes.options} - 'lost') || ${JSON.stringify(patch)}::jsonb`,
+        }),
         publishedAt:
           status === 'published'
             ? (existing.publishedAt ?? new Date())
