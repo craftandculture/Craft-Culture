@@ -17,8 +17,8 @@ import tryCatch from '@/utils/tryCatch';
  *
  * Purchases where the member has said they paid are deliberately left alone.
  * The hold exists to protect them while we check the bank, and expiring one
- * under somebody who has sent money is the worst outcome this job could
- * produce. Those surface in the admin queue instead, where a person decides.
+ * under somebody who has sent money is the worst outcome this job could produce.
+ * Those surface in the admin queue instead, where a person decides.
  *
  * Hourly rather than to the minute: the window is two days, so an hour either
  * side is not worth the scheduler traffic.
@@ -26,8 +26,8 @@ import tryCatch from '@/utils/tryCatch';
 /**
  * Release Private Cellar holds that have passed their expiry
  *
- * Ran hourly on Trigger.dev; since Trigger.dev was switched off in October 2026
- * a Vercel cron calls this instead, on the same schedule.
+ * Ran hourly on Trigger.dev; since Trigger.dev was switched off in October
+ * 2026 a Vercel cron calls this instead, on the same schedule.
  */
 const expireCellarReservations = async () => {
   const now = new Date();
@@ -157,15 +157,26 @@ const expireCellarReservations = async () => {
     });
 
     if (notifyError) {
-      logger.error('Could not notify an expired cellar purchase', {
-        purchaseNumber: purchase.purchaseNumber,
-        error: notifyError,
-      });
+      logger.error(
+        'Could not look up who to tell about an expired cellar purchase',
+        {
+          purchaseNumber: purchase.purchaseNumber,
+          error: notifyError,
+        },
+      );
     }
 
     logger.info('Expired a cellar purchase', {
       purchaseNumber: purchase.purchaseNumber,
       reservations: result.released,
+    });
+  }
+
+  /* One line per run that monitoring can alert on, not just per purchase. */
+  if (failed > 0) {
+    logger.error('Cellar holds run left purchases to retry next hour', {
+      failed,
+      expired,
     });
   }
 

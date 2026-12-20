@@ -120,4 +120,29 @@ describe('expireCellarReservations', () => {
     expect(releasePurchaseHolds).not.toHaveBeenCalled();
     expect(createNotification).not.toHaveBeenCalled();
   });
+
+  it('does not count or notify a purchase whose close fails', async () => {
+    queued.push([purchase(1)]);
+    transaction.mockRejectedValueOnce(new Error('connection dropped'));
+
+    const result = await expireCellarReservations();
+
+    expect(result).toEqual({ expired: 0, failed: 1 });
+    expect(releasePurchaseHolds).not.toHaveBeenCalled();
+    expect(createNotification).not.toHaveBeenCalled();
+  });
+
+  it('still counts the expiry when looking up who to tell fails', async () => {
+    queued.push(
+      [purchase(1)],
+      Promise.reject(new Error('lookup failed')) as unknown as unknown[],
+    );
+    txQueued.push([{ id: 'p-1' }]);
+    releasePurchaseHolds.mockResolvedValue(1);
+
+    const result = await expireCellarReservations();
+
+    expect(result).toEqual({ expired: 1, failed: 0 });
+    expect(createNotification).not.toHaveBeenCalled();
+  });
 });
