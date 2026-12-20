@@ -8,8 +8,9 @@ import { staffAdminProcedure } from '@/lib/trpc/procedures';
 import { AGENT_READ_PERMISSION } from '../constants/agentTeam';
 
 /**
- * The agent keys issued, newest first: prefix, when made and last used, and
- * whether revoked. Never the key itself, which is not stored.
+ * The agent keys still in use, newest first: prefix, when made and last used.
+ * Never the key itself, which is not stored. Revoked keys stay in the table as
+ * a record but are not listed: they can never be used again.
  *
  * @example
  *   const keys = await trpcClient.agentTeam.getKeys.query();
@@ -30,6 +31,7 @@ const getAgentKeys = staffAdminProcedure.query(async () => {
     .where(
       and(
         eq(partnerApiKeys.partnerId, craftCultureId),
+        eq(partnerApiKeys.isRevoked, false),
         sql`${partnerApiKeys.permissions} @> ${JSON.stringify([AGENT_READ_PERMISSION])}::jsonb`,
       ),
     )
