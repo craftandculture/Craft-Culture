@@ -1,3 +1,9 @@
+## [2.1.303](https://github.com/craftandculture/Craft-Culture/compare/v2.1.302...v2.1.303) (2026-12-20)
+
+### Bug Fixes
+
+* **catalogue:** the price lists no longer carry owners' names or the other list's price ([601f73b](https://github.com/craftandculture/Craft-Culture/commit/601f73b395294ede1ed636ee1687b1f217426a06))
+
 ## [2.1.302](https://github.com/craftandculture/Craft-Culture/compare/v2.1.301...v2.1.302) (2026-12-20)
 
 ### Bug Fixes
