@@ -1,3 +1,9 @@
+## [2.1.297](https://github.com/craftandculture/Craft-Culture/compare/v2.1.296...v2.1.297) (2026-12-20)
+
+### Features
+
+* send Kevin a copy of the summary a partner was sent ([9361d25](https://github.com/craftandculture/Craft-Culture/commit/9361d254e020694d4ce9873ab11826b997219e7e))
+
 ## [2.1.296](https://github.com/craftandculture/Craft-Culture/compare/v2.1.295...v2.1.296) (2026-12-19)
 
 ### Bug Fixes
