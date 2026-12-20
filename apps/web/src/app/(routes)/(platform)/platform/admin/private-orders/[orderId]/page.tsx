@@ -7,11 +7,14 @@ import {
   IconCheck,
   IconChevronLeft,
   IconChevronRight,
+  IconCreditCard,
   IconEdit,
   IconHistory,
   IconLoader2,
+  IconNotes,
   IconPlus,
   IconPrinter,
+  IconReceipt2,
   IconRefresh,
   IconTrash,
   IconTruck,
@@ -32,6 +35,7 @@ import OrderClientCard from '@/app/_privateClientContacts/components/OrderClient
 import ActivityTimeline from '@/app/_privateClientOrders/components/ActivityTimeline';
 import OrderAttentionPanel from '@/app/_privateClientOrders/components/admin/OrderAttentionPanel';
 import OrderCompletionCard from '@/app/_privateClientOrders/components/admin/OrderCompletionCard';
+import OrderSectionNav from '@/app/_privateClientOrders/components/admin/OrderSectionNav';
 import ClientPriceInput from '@/app/_privateClientOrders/components/ClientPriceInput';
 import CloneOrderDialog from '@/app/_privateClientOrders/components/CloneOrderDialog';
 import DistributorSkuCard from '@/app/_privateClientOrders/components/DistributorSkuCard';
@@ -53,6 +57,7 @@ import MakeJobButton from '@/app/_teamTasks/components/MakeJobButton';
 import Button from '@/app/_ui/components/Button/Button';
 import Card from '@/app/_ui/components/Card/Card';
 import CardContent from '@/app/_ui/components/Card/CardContent';
+import CollapsibleSection from '@/app/_ui/components/Collapsible/CollapsibleSection';
 import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Divider from '@/app/_ui/components/Divider/Divider';
 import Icon from '@/app/_ui/components/Icon/Icon';
@@ -81,6 +86,29 @@ type Currency = 'USD' | 'AED';
 /**
  * Format a price value with currency
  */
+/** The order page's sections, in page order, for the jump bar */
+const ORDER_SECTIONS = [
+  { id: 'pco-line-items', label: 'Lines' },
+  { id: 'pco-stock', label: 'Stock' },
+  { id: 'pco-invoicing', label: 'Manual invoicing' },
+  { id: 'pco-details', label: 'Pricing & parties' },
+  { id: 'pco-payment', label: 'Payment & documents' },
+  { id: 'pco-notes', label: 'Notes' },
+  { id: 'pco-activity', label: 'Activity' },
+];
+
+/** Stages where the pricing and the parties are still being worked on */
+const REVIEW_STATUSES = ['draft', 'submitted', 'under_cc_review', 'revision_requested', 'cc_approved'];
+
+/** Stages where money is being collected or settled */
+const PAYMENT_STATUSES = [
+  'awaiting_client_payment',
+  'awaiting_payment_verification',
+  'client_paid',
+  'awaiting_distributor_payment',
+  'awaiting_partner_payment',
+];
+
 const formatCurrencyValue = (amount: number, currency: Currency) => {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -994,6 +1022,8 @@ const AdminPrivateOrderDetailPage = () => {
           </Card>
         )}
 
+        <OrderSectionNav sections={ORDER_SECTIONS} />
+
         {/* Line Items - Full Width, Primary Focus */}
         <Card id="pco-line-items" className="scroll-mt-20">
           <CardContent className="p-4">
@@ -1540,6 +1570,24 @@ const AdminPrivateOrderDetailPage = () => {
           pricing card, the distributor and partner cards were mostly empty,
           so those two share one column.
         */}
+        <CollapsibleSection
+          id="pco-details"
+          variant="group"
+          title="Pricing & parties"
+          icon={IconReceipt2}
+          defaultOpen={REVIEW_STATUSES.includes(order.status)}
+          summary={
+            <span className="text-text-muted">
+              <span className="font-medium text-text-primary tabular-nums">
+                {formatCurrencyValue(getAmount(order.totalUsd), currency)}
+              </span>
+              {' · '}
+              {order.clientName}
+              {' · '}
+              {order.distributor?.businessName ?? 'No distributor yet'}
+            </span>
+          }
+        >
         <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {/* Order Summary - Full Breakdown for Admin */}
           <Card>
@@ -2014,8 +2062,16 @@ const AdminPrivateOrderDetailPage = () => {
           </Card>
           </div>
         </div>
+        </CollapsibleSection>
 
         {/* Payment & Documents - Full Width */}
+        <CollapsibleSection
+          id="pco-payment"
+          variant="group"
+          title="Payment & documents"
+          icon={IconCreditCard}
+          defaultOpen={PAYMENT_STATUSES.includes(order.status)}
+        >
         <div className="grid gap-4 lg:grid-cols-2">
           <Card>
             <CardContent className="p-4">
@@ -2032,6 +2088,7 @@ const AdminPrivateOrderDetailPage = () => {
             </CardContent>
           </Card>
         </div>
+        </CollapsibleSection>
 
         {/* Full Image Modal for Proof of Delivery */}
         {showDeliveryPhoto && order.deliveryPhoto && (
@@ -2088,8 +2145,21 @@ const AdminPrivateOrderDetailPage = () => {
           note that had gone out of date stayed on the order for good. The old
           text is kept in the activity log.
         */}
-        <Card>
-          <CardContent className="p-4">
+        <CollapsibleSection
+          id="pco-notes"
+          title="Notes"
+          icon={IconNotes}
+          summary={(() => {
+            const filled = [order.partnerNotes, order.deliveryNotes, order.partnerReference].filter(
+              (v) => v && v.trim(),
+            ).length;
+            return (
+              <span className="text-text-muted">
+                {filled === 0 ? 'None yet' : `${filled} of 3 filled in`}
+              </span>
+            );
+          })()}
+        >
             <div className="grid gap-4 sm:grid-cols-2">
               {(
                 [
@@ -2173,20 +2243,22 @@ const AdminPrivateOrderDetailPage = () => {
                 </div>
               ))}
             </div>
-          </CardContent>
-        </Card>
+        </CollapsibleSection>
 
         {/* Activity Log - Full timeline with filters */}
-        <Card>
-          <CardContent className="p-4">
-            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-2">
-                <Icon icon={IconHistory} size="md" colorRole="muted" />
-                <Typography variant="headingSm">Activity Log</Typography>
-                <span className="rounded-full bg-fill-muted px-2 py-0.5 text-xs text-text-muted">
-                  {order.activityLogs?.length || 0}
-                </span>
-              </div>
+        <CollapsibleSection
+          id="pco-activity"
+          title="Activity log"
+          icon={IconHistory}
+          summary={
+            <span className="text-text-muted">
+              {order.activityLogs?.length || 0} entries
+              {order.activityLogs?.at(-1)?.createdAt
+                ? ` · latest ${formatDate(order.activityLogs.at(-1)?.createdAt)}`
+                : ''}
+            </span>
+          }
+          actions={
               <div className="flex flex-wrap gap-1" role="group" aria-label="Filter activity">
                 {(['all', 'partner', 'distributor', 'admin'] as const).map((filter) => (
                   <button
@@ -2204,7 +2276,8 @@ const AdminPrivateOrderDetailPage = () => {
                   </button>
                 ))}
               </div>
-            </div>
+          }
+        >
             <Typography variant="bodyXs" colorRole="muted" className="mb-4">
               Every action on this order by the partner, the distributor and C&C
             </Typography>
@@ -2243,8 +2316,7 @@ const AdminPrivateOrderDetailPage = () => {
                 }) || []
               }
             />
-          </CardContent>
-        </Card>
+        </CollapsibleSection>
       </div>
       {confirmDialog}
     </div>

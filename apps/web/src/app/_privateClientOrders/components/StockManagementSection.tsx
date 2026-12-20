@@ -14,8 +14,7 @@ import React, { useState } from 'react';
 import { toast } from 'sonner';
 
 import Button from '@/app/_ui/components/Button/Button';
-import Card from '@/app/_ui/components/Card/Card';
-import CardContent from '@/app/_ui/components/Card/CardContent';
+import CollapsibleSection from '@/app/_ui/components/Collapsible/CollapsibleSection';
 import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import Input from '@/app/_ui/components/Input/Input';
@@ -229,20 +228,16 @@ const StockManagementSection = ({
   }
 
   return (
-    <Card className={className}>
-      <CardContent className="p-4">
-        {/* Header */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <Typography variant="headingSm">Stock</Typography>
-            <Typography variant="bodyXs" colorRole="muted">
-              Where each line&apos;s stock is, from sourcing to the distributor
-            </Typography>
-          </div>
-
-          {/* Summary badges */}
-          {/* Line counts by stage; dark-mode tints as elsewhere in the app */}
-          <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+    <>
+    <CollapsibleSection
+      id="pco-stock"
+      className={className}
+      title="Stock"
+      subtitle="Where each line's stock is, from sourcing to the distributor"
+      icon={IconPackage}
+      defaultOpen={pendingCount > 0}
+      summary={
+        <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
             <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
               {readyCount} ready
             </span>
@@ -253,8 +248,8 @@ const StockManagementSection = ({
               {pendingCount} pending
             </span>
           </div>
-        </div>
-
+      }
+    >
         {/* Set every line at once: a quiet toolbar, not a boxed form */}
         <div className="mb-4 flex flex-wrap items-center gap-1.5 border-b border-border-muted pb-3">
           <Typography variant="bodyXs" colorRole="muted" className="mr-1">
@@ -336,7 +331,7 @@ const StockManagementSection = ({
                           }
                           disabled={isUpdating}
                         >
-                          <SelectTrigger className="h-7 w-[140px] text-xs" aria-label={`Stock status of ${item.productName}`}>
+                          <SelectTrigger className="h-7 w-[168px] whitespace-nowrap text-xs" aria-label={`Stock status of ${item.productName}`}>
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -530,9 +525,9 @@ const StockManagementSection = ({
             </tbody>
           </table>
         </div>
-      </CardContent>
-      {confirmDialog}
-    </Card>
+    </CollapsibleSection>
+    {confirmDialog}
+    </>
   );
 };
 

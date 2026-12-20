@@ -6,12 +6,9 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 import Button from '@/app/_ui/components/Button/Button';
-import Card from '@/app/_ui/components/Card/Card';
-import CardContent from '@/app/_ui/components/Card/CardContent';
+import CollapsibleSection from '@/app/_ui/components/Collapsible/CollapsibleSection';
 import useConfirmDialog from '@/app/_ui/components/ConfirmDialog/useConfirmDialog';
-import Icon from '@/app/_ui/components/Icon/Icon';
 import Input from '@/app/_ui/components/Input/Input';
-import Typography from '@/app/_ui/components/Typography/Typography';
 import useTRPC, { useTRPCClient } from '@/lib/trpc/browser';
 
 import describePcoLine from '../utils/describePcoLine';
@@ -117,19 +114,19 @@ const ManualInvoicingCard = ({ orderId }: ManualInvoicingCardProps) => {
 
   const invoiceable = data.items.filter((item) => item.invoicing?.status !== 'invoiced');
 
+  const pendingCount = data.items.filter((item) => item.invoicing?.status === 'pending').length;
+  const invoicedCount = data.items.filter((item) => item.invoicing?.status === 'invoiced').length;
+
   return (
-    <Card>
-      <CardContent className="space-y-4 p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Icon icon={IconFileInvoice} size="md" colorRole="muted" />
-            <div>
-              <Typography variant="headingSm">Manual invoicing</Typography>
-              <Typography variant="bodyXs" colorRole="muted">
-                Mark delivered lines, then record the invoice once it is raised.
-              </Typography>
-            </div>
-          </div>
+    <>
+    <CollapsibleSection
+      id="pco-invoicing"
+      title="Manual invoicing"
+      subtitle="Mark delivered lines, then record the invoice once it is raised."
+      icon={IconFileInvoice}
+      attention={pendingCount > 0}
+      summary={
+        <>
           {data.label && (
             <span
               className={`rounded-full px-3 py-1 text-xs font-medium ${
@@ -141,8 +138,13 @@ const ManualInvoicingCard = ({ orderId }: ManualInvoicingCardProps) => {
               {data.label.label}
             </span>
           )}
-        </div>
-
+          <span className="text-text-muted tabular-nums">
+            {invoicedCount} of {data.items.length} invoiced
+          </span>
+        </>
+      }
+    >
+      <div className="space-y-4">
         <div className="divide-y divide-border-muted rounded-lg border border-border-muted">
           {data.items.map((item) => {
             const state = item.invoicing?.status ?? null;
@@ -278,9 +280,10 @@ const ManualInvoicingCard = ({ orderId }: ManualInvoicingCardProps) => {
             </Button>
           </div>
         )}
-      </CardContent>
-      {confirmDialog}
-    </Card>
+      </div>
+    </CollapsibleSection>
+    {confirmDialog}
+    </>
   );
 };
 
