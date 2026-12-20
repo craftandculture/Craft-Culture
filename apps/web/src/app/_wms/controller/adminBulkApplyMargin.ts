@@ -2,7 +2,6 @@ import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
 
 import db from '@/database/client';
 import {
-  wmsOwnerPricing,
   wmsOwnerPricingSettings,
   wmsProductPricing,
   wmsStock,
@@ -10,11 +9,11 @@ import {
 import { adminProcedure } from '@/lib/trpc/procedures';
 
 import { bulkApplyMarginSchema } from '../schemas/pricingManagerSchema';
-import lotShipmentCost from '../utils/lotShipmentCost';
+import { pricingLotShipmentCost } from '../utils/lotShipmentCost';
 import lwinPakKey from '../utils/lwinPakKey';
 import ownerPricingJoin from '../utils/ownerPricingJoin';
 import ownerPricingReady from '../utils/ownerPricingReady';
-import pricePricingManagerRow from '../utils/pricePricingManagerRow';
+import pricePricingManagerRow, { isSpiritOrRtd } from '../utils/pricePricingManagerRow';
 import recordPricingChanges from '../utils/recordPricingChanges';
 import stockPricingInput from '../utils/stockPricingInput';
 import stockPricingSelect from '../utils/stockPricingSelect';
@@ -26,22 +25,22 @@ const CONCURRENCY = 8;
 /**
  * Bulk-apply a PC margin on top of each line's In Bond price
  *
- * Priced exactly as the Pricing Manager row is: the same inputs
- * (`stockPricingSelect` → `stockPricingInput`) and the same arithmetic
- * (`pricePricingManagerRow`), so landed cost is the lot's own invoice cost,
- * live freight and the transfer fee, and In Bond takes a margin typed on the
- * line before the owner's rate before the toolbar's. PC = In Bond over
- * (1 − margin), so it can never fall below In Bond.
+ * Stores the MARGIN on each holding (`pcMarginPct`, as `setLineMargins`
+ * does), not a dollar price. It stored the price it worked out that day, so
+ * when freight was allocated or an invoice corrected the PC price stayed
+ * where it was and drifted under the new In Bond price. A margin follows the
+ * cost: PC = In Bond over (1 − margin), priced by `pricePricingManagerRow`
+ * like every other price, so it can never fall below In Bond.
  *
- * It used to build cost from the typed import price plus a flat logistics
- * figure, keyed on the exact LWIN18, and bypass the per-wine write: a wine
- * whose typed import was below its invoice got a PC price under its own In
- * Bond price.
+ * Holdings are found and costed exactly as the Pricing Manager row is
+ * (`stockPricingSelect` → `stockPricingInput`), and only holdings with a cost
+ * are set. "Already priced" means a PC margin, a stored PC price or an old
+ * per-owner PC price is there; those are left unless overwriting. Spirits and
+ * RTD have one sell price (their In Bond), so no PC margin is stored on them.
  *
- * Every price goes through `writeProductPricing` for that holding's owner, so
+ * Every margin goes through `writeProductPricing` for that holding's owner, so
  * a wine split between owners is set on each owner's own row (the rows the
- * price lists read) and the per-wine history records it. With an owner
- * selected, the owner's stored PC price on this screen is kept in step.
+ * price lists read) and the per-wine history records it.
  *
  * @param marginPercent - The PC margin percentage (e.g. 20 for 20%)
  * @param category - Optional category filter (Wine, Spirits, RTD)
@@ -55,8 +54,6 @@ const adminBulkApplyMargin = adminProcedure
   .mutation(async ({ input, ctx }) => {
     const { marginPercent, category, ownerId, inbondMarginPct, overwriteExisting } =
       input;
-
-    const divisor = 1 - marginPercent / 100;
 
     const categoryFilter =
       category === 'Wine'
@@ -78,7 +75,7 @@ const adminBulkApplyMargin = adminProcedure
         sql`${lwinPakKey(wmsProductPricing.lwin18)} = ${lwinPakKey(wmsStock.lwin18)}`,
       )
       .leftJoin(ownerPricingJoin(await ownerPricingReady()), sql`true`)
-      .leftJoin(lotShipmentCost, sql`true`)
+      .leftJoin(pricingLotShipmentCost, sql`true`)
       .leftJoin(
         wmsOwnerPricingSettings,
         eq(wmsOwnerPricingSettings.ownerId, wmsStock.ownerId),
@@ -91,21 +88,6 @@ const adminBulkApplyMargin = adminProcedure
         ),
       )
       .groupBy(wmsStock.lwin18, wmsStock.ownerId);
-
-    /* The owner's stored PC prices, which this screen shows with an owner selected */
-    const storedOwnerPrices = ownerId
-      ? new Map(
-          (
-            await db
-              .select({
-                lwin18: wmsOwnerPricing.lwin18,
-                price: wmsOwnerPricing.pcSellingPricePerBottle,
-              })
-              .from(wmsOwnerPricing)
-              .where(eq(wmsOwnerPricing.ownerId, ownerId))
-          ).map((row) => [row.lwin18, row.price]),
-        )
-      : new Map<string, number>();
 
     const rates = {
       ownerSelected: !!ownerId,
@@ -129,53 +111,32 @@ const adminBulkApplyMargin = adminProcedure
 
     const priceWine = async (wineGroups: typeof groups) => {
       for (const group of wineGroups) {
-        const row = pricePricingManagerRow(stockPricingInput(group), {
-          ...rates,
-          ownerPcPrice: storedOwnerPrices.get(group.lwin18) ?? null,
-        });
+        // One sell price, no PC on top: nothing to apply
+        if (isSpiritOrRtd(group.category)) continue;
+
+        const row = pricePricingManagerRow(stockPricingInput(group), rates);
 
         if (row.inBond == null || row.inBond <= 0) {
           unpriced += 1;
           continue;
         }
 
-        const existing = ownerId
-          ? (storedOwnerPrices.get(group.lwin18) ?? group.sellingPricePerBottle)
-          : group.sellingPricePerBottle;
+        const alreadyPriced =
+          group.pcMarginPct != null ||
+          (group.sellingPricePerBottle != null && Number(group.sellingPricePerBottle) > 0) ||
+          (group.ownerPcPrice != null && Number(group.ownerPcPrice) > 0);
 
-        if (!overwriteExisting && existing != null && Number(existing) > 0) {
+        if (!overwriteExisting && alreadyPriced) {
           skipped += 1;
           continue;
         }
 
-        const sell =
-          Math.round(((Math.round(row.inBond * 100) / 100) / divisor) * 100) / 100;
-
         await writeProductPricing({
           lwin18: group.lwin18,
           ownerId: group.ownerId,
-          set: { sellingPricePerBottle: sell },
+          set: { pcMarginPct: marginPercent },
           userId: ctx.user.id,
         });
-
-        if (ownerId) {
-          await db
-            .insert(wmsOwnerPricing)
-            .values({
-              lwin18: group.lwin18,
-              ownerId,
-              pcSellingPricePerBottle: sell,
-              updatedBy: ctx.user.id,
-            })
-            .onConflictDoUpdate({
-              target: [wmsOwnerPricing.lwin18, wmsOwnerPricing.ownerId],
-              set: {
-                pcSellingPricePerBottle: sell,
-                updatedBy: ctx.user.id,
-                updatedAt: new Date(),
-              },
-            });
-        }
 
         updated += 1;
       }
@@ -192,9 +153,9 @@ const adminBulkApplyMargin = adminProcedure
       {
         scope: 'bulk',
         ownerId: ownerId ?? null,
-        field: 'sellingPricePerBottle',
+        field: 'pcMarginPct',
         newValue: marginPercent,
-        note: `Apply Margin ${marginPercent}% PC on In Bond, ${category ?? 'all categories'}: ${updated} prices set, ${skipped} already priced and left${overwriteExisting ? '' : ' (no overwrite)'}, ${unpriced} without a cost`,
+        note: `Apply Margin ${marginPercent}% PC on In Bond, ${category ?? 'all categories'}: ${updated} PC margins set, ${skipped} already priced and left${overwriteExisting ? '' : ' (no overwrite)'}, ${unpriced} without a cost`,
         changedBy: ctx.user.id,
       },
     ]);
