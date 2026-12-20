@@ -1,3 +1,9 @@
+## [2.1.298](https://github.com/craftandculture/Craft-Culture/compare/v2.1.297...v2.1.298) (2026-12-20)
+
+### Bug Fixes
+
+* **wms:** a photo finishing upload no longer wipes the bay just scanned ([afce744](https://github.com/craftandculture/Craft-Culture/commit/afce744a5b0e26811a01bdbc0eacbb25cba323bf))
+
 ## [2.1.297](https://github.com/craftandculture/Craft-Culture/compare/v2.1.296...v2.1.297) (2026-12-20)
 
 ### Features
