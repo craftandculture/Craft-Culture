@@ -1,3 +1,9 @@
+## [2.1.310](https://github.com/craftandculture/Craft-Culture/compare/v2.1.309...v2.1.310) (2026-12-20)
+
+### Tests
+
+* bring two stale tests up to date so CI goes green again ([b1c836e](https://github.com/craftandculture/Craft-Culture/commit/b1c836e393fc6b9973663bab7b1c9b2f4d016c56))
+
 ## [2.1.309](https://github.com/craftandculture/Craft-Culture/compare/v2.1.308...v2.1.309) (2026-12-20)
 
 ### Bug Fixes
