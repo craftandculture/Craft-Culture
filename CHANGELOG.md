@@ -1,3 +1,28 @@
+## [2.1.305](https://github.com/craftandculture/Craft-Culture/compare/v2.1.304...v2.1.305) (2026-12-20)
+
+### Features
+
+* **finance:** Margins & Ageing report ([ebf4417](https://github.com/craftandculture/Craft-Culture/commit/ebf4417c03f5675e86812b737d28fe494e4092dc))
+* **orders:** warn before releasing to a customer with overdue invoices ([fe481df](https://github.com/craftandculture/Craft-Culture/commit/fe481df516f3f7fae38ce0fbf47551b336312d29))
+* **quotes:** a sales pipeline on the quotes list ([2b76d03](https://github.com/craftandculture/Craft-Culture/commit/2b76d03202b9697488e6c0e629428ebb816caebc))
+* **quotes:** clients accept a quote on its page; staff turn it into a Zoho draft ([0951cb1](https://github.com/craftandculture/Craft-Culture/commit/0951cb1ef15330f405d542c9060446526402ae93))
+* **quotes:** landed cost, margin and today's In Bond beside every quote line ([c53d352](https://github.com/craftandculture/Craft-Culture/commit/c53d352923ef5988d05836d6d76b0786559b32d0))
+* **tasks:** daily jobs to follow up quotes, leads and overdue invoices ([d5b6369](https://github.com/craftandculture/Craft-Culture/commit/d5b636941c49c81c5ed9369777b2ad57c2ecb66d))
+
+### Bug Fixes
+
+* **logistics:** a corrected supplier price is converted to USD only at its own currency's rate ([4ff920e](https://github.com/craftandculture/Craft-Culture/commit/4ff920e27299e9ce7dcf90009d3342d2080df737))
+* **pricing-manager:** PC prices typed for an owner publish, and the screen explains its rates ([3410913](https://github.com/craftandculture/Craft-Culture/commit/3410913e8816b41f1830b9d61e4055c20f2cd5d3))
+* **pricing:** Apply Margin saves a PC margin, so PC prices follow the cost ([99487bd](https://github.com/craftandculture/Craft-Culture/commit/99487bde57e2ae19169884d96204250af4e4cbf3))
+* **pricing:** the price list, Pricing Manager and Stock Explorer now price from one model ([4adc9f4](https://github.com/craftandculture/Craft-Culture/commit/4adc9f499b00024796157eaebf68697b2e36dce7))
+* **quotes:** case prices are the bottle price to the cent times the pack ([9a5769c](https://github.com/craftandculture/Craft-Culture/commit/9a5769c692c910e405e0a214aa2c63f110727ba6))
+* **quotes:** case quotes count cases, totals price the unit ordered, no $0 or open-ended offers ([34cb382](https://github.com/craftandculture/Craft-Culture/commit/34cb382eb5dfd230d1ab23b29c7b7a0b5faa4a7f))
+* **quotes:** publishing and marking lost merge their fields, so a client view at the same moment is kept ([2d292c4](https://github.com/craftandculture/Craft-Culture/commit/2d292c4ad7a9d85370497569c3b63915339001e8))
+
+### Documentation
+
+* **pricing:** record the one price model, the listed rule and the owner rules ([2aed7df](https://github.com/craftandculture/Craft-Culture/commit/2aed7df57da5597767a8e08f18cef04e44ad458f))
+
 ## [2.1.304](https://github.com/craftandculture/Craft-Culture/compare/v2.1.303...v2.1.304) (2026-12-20)
 
 ### Features
