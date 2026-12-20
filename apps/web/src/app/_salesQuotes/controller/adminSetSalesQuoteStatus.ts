@@ -101,6 +101,12 @@ const adminSetSalesQuoteStatus = adminProcedure
       }
     }
 
+    if (status === 'published' && existing.status !== 'published') {
+      // when the link first went out; publishing again reopens a lost quote
+      const { lost: _lost, ...rest } = options;
+      options = { ...rest, sentAt: options.sentAt ?? new Date().toISOString() };
+    }
+
     const [updated] = await db
       .update(salesQuotes)
       .set({

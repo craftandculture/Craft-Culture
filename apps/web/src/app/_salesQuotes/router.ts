@@ -6,6 +6,7 @@ import adminGetLinePrices from './controller/adminGetLinePrices';
 import adminGetSalesQuote from './controller/adminGetSalesQuote';
 import adminGetSalesQuotes from './controller/adminGetSalesQuotes';
 import adminGetSelectableLines from './controller/adminGetSelectableLines';
+import adminMarkQuoteLost from './controller/adminMarkQuoteLost';
 import adminSaveSalesQuote from './controller/adminSaveSalesQuote';
 import adminSetSalesQuoteStatus from './controller/adminSetSalesQuoteStatus';
 
@@ -32,6 +33,7 @@ const salesQuotesRouter = createTRPCRouter({
     delete: adminDeleteSalesQuote,
     // staff turn a client's acceptance into a Zoho draft; never automatic
     createZohoDraft: adminCreateQuoteDraft,
+    markLost: adminMarkQuoteLost,
   }),
 });
 

@@ -18,6 +18,7 @@ import type { QuoteFormState, QuoteLineDraft } from '../types';
 import QuoteDraftDialog from './QuoteDraftDialog';
 import QuoteLinePicker from './QuoteLinePicker';
 import QuoteLinesTable from './QuoteLinesTable';
+import QuotePipelineSummary from './QuotePipelineSummary';
 import QuoteSettingsPanel from './QuoteSettingsPanel';
 import ReasonDialog from './ReasonDialog';
 import SalesQuotesList from './SalesQuotesList';
@@ -157,6 +158,18 @@ const QuoteBuilderClient = () => {
       void invalidate();
     },
     onError: (error) => toast.error(describeSaveError(error.message, lines)),
+  });
+
+  // the open quote being marked lost, waiting on its reason
+  const [lostFor, setLostFor] = useState<string | null>(null);
+  const markLost = useMutation({
+    ...api.salesQuotes.admin.markLost.mutationOptions(),
+    onSuccess: () => {
+      setLostFor(null);
+      toast.success('Quote marked lost and taken down');
+      void invalidate();
+    },
+    onError: (error) => toast.error(error.message),
   });
 
   // the accepted quote whose Zoho draft is being created
@@ -331,15 +344,39 @@ const QuoteBuilderClient = () => {
           </Button>
         </div>
 
+        <QuotePipelineSummary
+          quotes={quotesQuery.data ?? []}
+          awaitingDraft={
+            (quotesQuery.data ?? []).filter(
+              (quote) => quote.options?.acceptance && !quote.options?.zohoDraft,
+            ).length
+          }
+        />
+
         <SalesQuotesList
           quotes={quotesQuery.data ?? []}
+          today={dubaiToday()}
           isBusy={setStatus.isPending || remove.isPending}
           onEdit={(id) => void openQuote(id)}
           onSetStatus={(id, status) => setStatus.mutate({ id, status })}
           onDelete={(id) => remove.mutate({ id })}
           onCopyLink={copyLink}
           onCreateDraft={(id) => setDraftFor(id)}
+          onMarkLost={(id) => setLostFor(id)}
         />
+
+        {lostFor ? (
+          <ReasonDialog
+            title="Mark this quote lost?"
+            detail="The link is taken down. Publishing it again reopens it."
+            label="Why was it lost?"
+            placeholder="e.g. Bought elsewhere on price; vintage not wanted"
+            confirmLabel="Mark lost"
+            isBusy={markLost.isPending}
+            onConfirm={(reason) => markLost.mutate({ id: lostFor, reason })}
+            onClose={() => setLostFor(null)}
+          />
+        ) : null}
 
         {draftQuote?.options?.acceptance ? (
           <QuoteDraftDialog

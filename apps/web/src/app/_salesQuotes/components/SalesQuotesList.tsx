@@ -14,6 +14,8 @@ import Button from '@/app/_ui/components/Button/Button';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import type { SalesQuoteOptions } from '@/database/schema';
 
+import quoteStage, { STAGE_LABEL, STAGE_TONE } from '../utils/quoteStage';
+
 export interface SalesQuoteRow {
   id: string;
   slug: string;
@@ -24,12 +26,16 @@ export interface SalesQuoteRow {
   validUntil: string | null;
   totalBottles: number;
   totalUsd: number;
+  publishedAt: Date | string | null;
+  createdAt: Date | string;
   updatedAt: Date | string;
   options: SalesQuoteOptions;
 }
 
 export interface SalesQuotesListProps {
   quotes: SalesQuoteRow[];
+  /** Today in the UAE, yyyy-MM-dd */
+  today: string;
   isBusy: boolean;
   onEdit: (id: string) => void;
   onSetStatus: (id: string, status: 'draft' | 'published') => void;
@@ -37,28 +43,36 @@ export interface SalesQuotesListProps {
   onCopyLink: (slug: string) => void;
   /** Open the acceptance and create its Zoho draft */
   onCreateDraft: (id: string) => void;
+  onMarkLost: (id: string) => void;
 }
 
-const STATUS_COLOR = {
-  published: 'success',
-  draft: 'muted',
-  archived: 'muted',
-} as const;
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Whole days since a moment, or null */
+const daysSince = (at: Date | string | null | undefined) =>
+  at ? Math.max(0, Math.floor((Date.now() - new Date(at).getTime()) / DAY)) : null;
+
+const ageText = (days: number | null) =>
+  days == null ? '' : days === 0 ? 'today' : days === 1 ? '1 day ago' : `${days} days ago`;
 
 /**
- * Every quote the team has built, newest edit first.
+ * Every quote the team has built, newest edit first, with where each stands
  *
- * Published rows carry a live link; drafts do not, because an unpublished slug
- * 404s for anyone who is not a signed-in admin.
+ * Each row reads: the stage (sent, viewed, accepted, Zoho draft, lost,
+ * expired), the value (what the client accepted once they have, else what was
+ * pre-filled), and how long since it went out. The next step sits on the row:
+ * create the Zoho draft for an accepted quote, mark an open one lost.
  */
 const SalesQuotesList = ({
   quotes,
+  today,
   isBusy,
   onEdit,
   onSetStatus,
   onDelete,
   onCopyLink,
   onCreateDraft,
+  onMarkLost,
 }: SalesQuotesListProps) => {
   if (!quotes.length) {
     return (
@@ -74,37 +88,50 @@ const SalesQuotesList = ({
     <div className="divide-y divide-border-muted rounded-lg border border-border-muted">
       {quotes.map((quote) => {
         const isPublished = quote.status === 'published';
-        const accepted = quote.options?.acceptance;
-        const draft = quote.options?.zohoDraft;
+        const options = quote.options ?? {};
+        const stage = quoteStage(quote, today);
+        const accepted = options.acceptance;
+        const draft = options.zohoDraft;
+        const sentAt = options.sentAt ?? quote.publishedAt;
+        const age = daysSince(sentAt ?? quote.createdAt);
+        const value = accepted ? accepted.totalUsd : quote.totalUsd;
+        const isOpen = stage === 'sent' || stage === 'viewed' || stage === 'expired';
+
+        const detail = [
+          quote.quoteRef,
+          `$${Math.round(value).toLocaleString()}${accepted ? ' accepted' : ''}`,
+          `${quote.totalBottles} btl`,
+          `${sentAt ? 'sent' : 'created'} ${ageText(age)}`,
+          options.viewCount ? `${options.viewCount} view${options.viewCount === 1 ? '' : 's'}` : null,
+          quote.validUntil ? `valid to ${quote.validUntil}` : null,
+        ].filter(Boolean);
 
         return (
-          <div
-            key={quote.id}
-            className="flex flex-wrap items-center gap-3 px-3 py-3"
-          >
-            <Badge colorRole={STATUS_COLOR[quote.status]}>
-              {quote.status}
-            </Badge>
+          <div key={quote.id} className="flex flex-wrap items-center gap-3 px-3 py-3">
+            <Badge colorRole={STAGE_TONE[stage]}>{STAGE_LABEL[stage]}</Badge>
 
             <div className="min-w-48 flex-1">
               <Typography variant="bodySm" asChild>
                 <p className="truncate">
                   {quote.client}
                   {quote.clientCompany ? (
-                    <span className="text-text-muted">
-                      {' '}
-                      · {quote.clientCompany}
-                    </span>
+                    <span className="text-text-muted"> · {quote.clientCompany}</span>
                   ) : null}
                 </p>
               </Typography>
               <Typography variant="bodyXs" colorRole="muted" asChild>
-                <p className="truncate">
-                  {quote.quoteRef} · /q/{quote.slug} · {quote.totalBottles} btl ·
-                  ${quote.totalUsd.toLocaleString()}
-                  {quote.validUntil ? ` · valid to ${quote.validUntil}` : ''}
-                </p>
+                <p className="truncate tabular-nums">{detail.join(' · ')}</p>
               </Typography>
+              {accepted && !draft ? (
+                <Typography variant="bodyXs" colorRole="muted" asChild>
+                  <p className="truncate">Accepted by {accepted.acceptedBy}</p>
+                </Typography>
+              ) : null}
+              {options.lost ? (
+                <Typography variant="bodyXs" colorRole="muted" asChild>
+                  <p className="truncate">Lost: {options.lost.reason}</p>
+                </Typography>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-1">
@@ -117,12 +144,7 @@ const SalesQuotesList = ({
                 <Badge colorRole="muted">{draft.salesOrderNumber ?? 'Zoho draft'}</Badge>
               ) : null}
 
-              <Button
-                size="sm"
-                colorRole="muted"
-                variant="outline"
-                onClick={() => onEdit(quote.id)}
-              >
+              <Button size="sm" colorRole="muted" variant="outline" onClick={() => onEdit(quote.id)}>
                 <IconPencil className="mr-1 size-3.5" />
                 Edit
               </Button>
@@ -148,14 +170,24 @@ const SalesQuotesList = ({
                 </a>
               </Button>
 
+              {isOpen && !accepted ? (
+                <Button
+                  size="sm"
+                  colorRole="muted"
+                  variant="ghost"
+                  isDisabled={isBusy}
+                  onClick={() => onMarkLost(quote.id)}
+                >
+                  Mark lost
+                </Button>
+              ) : null}
+
               <Button
                 size="sm"
                 colorRole={isPublished ? 'muted' : 'brand'}
                 variant={isPublished ? 'outline' : 'default'}
                 isDisabled={isBusy}
-                onClick={() =>
-                  onSetStatus(quote.id, isPublished ? 'draft' : 'published')
-                }
+                onClick={() => onSetStatus(quote.id, isPublished ? 'draft' : 'published')}
               >
                 {isPublished ? (
                   <>
