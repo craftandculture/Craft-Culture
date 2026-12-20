@@ -11,6 +11,7 @@ import exportInvoicesRouter from '@/app/_exportInvoices/router';
 import logisticsRouter from '@/app/_logistics/router';
 import lpoRouter from '@/app/_lpo/router';
 import lwinRouter from '@/app/_lwin/router';
+import marginsRouter from '@/app/_margins/router';
 import morningViewRouter from '@/app/_morningView/router';
 import notificationsRouter from '@/app/_notifications/router';
 import onboardingRouter from '@/app/_onboarding/router';
@@ -64,6 +65,7 @@ export const appRouter = createTRPCRouter({
   salesQuotes: salesQuotesRouter,
   teamTasks: teamTasksRouter,
   payments: paymentsRouter,
+  margins: marginsRouter,
   productUpdates: productUpdatesRouter,
   source: sourceRouter,
   triangulation: triangulationRouter,
