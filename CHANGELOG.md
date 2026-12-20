@@ -1,3 +1,9 @@
+## [2.1.301](https://github.com/craftandculture/Craft-Culture/compare/v2.1.300...v2.1.301) (2026-12-20)
+
+### Bug Fixes
+
+* **wms:** batch 2 of the warehouse review — the rest of the system follows the warehouse ([9bc5aa2](https://github.com/craftandculture/Craft-Culture/commit/9bc5aa254aa5b788b214a187124082d0be45846c))
+
 ## [2.1.300](https://github.com/craftandculture/Craft-Culture/compare/v2.1.299...v2.1.300) (2026-12-20)
 
 ### Bug Fixes
