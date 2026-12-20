@@ -5,18 +5,15 @@ import {
   logisticsShipmentItems,
   logisticsShipments,
   wmsLocations,
-  wmsOwnerPricing,
-  wmsOwnerPricingSettings,
-  wmsProductPricing,
   wmsStock,
   wmsStockMovements,
 } from '@/database/schema';
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
+import PRICE_LIST_RATES from '../constants/priceListRates';
+import getStockValuationRows from '../data/getStockValuationRows';
 import { getStockOverviewSchema } from '../schemas/stockQuerySchema';
-import lwinPakKey from '../utils/lwinPakKey';
-import ownerPricingJoin, { ownerPriced } from '../utils/ownerPricingJoin';
-import ownerPricingReady from '../utils/ownerPricingReady';
+import { valuePricingRow } from '../utils/summarisePricingManagerRows';
 
 /**
  * Get comprehensive WMS dashboard overview with KPIs and alerts
@@ -30,37 +27,6 @@ const adminGetStockOverview = wmsOperatorProcedure
     const { ownerId } = input;
     // When an owner is selected, scope stock stats + valuation to that owner
     const ownerCond = ownerId ? eq(wmsStock.ownerId, ownerId) : undefined;
-
-    // Effective per-bottle cost/price expressions (mirror the Pricing Manager):
-    // import falls back to the latest shipment cost; landed adds override +
-    // owner logistics; in-bond & PC apply the owner's margins.
-    const shipJoin = sql`(SELECT DISTINCT ON (lwin) lwin AS lwin18, COALESCE(landed_cost_per_bottle, product_cost_per_bottle) AS cost FROM logistics_shipment_items WHERE lwin IS NOT NULL ORDER BY lwin, created_at DESC) ship`;
-    // A wine several owners hold may be priced per owner — see ownerPricingJoin
-    const ownerReady = await ownerPricingReady();
-    const impFb = sql`COALESCE(NULLIF(${ownerPriced('importPricePerBottle')}, 0), ship.cost, 0)`;
-    // Spirits & RTD carry no logistics; only Wine uses the owner's logistics rate.
-    const logisticsExpr = sql`(CASE WHEN ${wmsStock.category} IN ('Spirits', 'RTD') THEN 0 ELSE COALESCE(${wmsOwnerPricingSettings.logisticsPerBottle}, 25) END)`;
-    const landedExpr = sql`(${impFb} + COALESCE(${ownerPriced('costOverridePerBottle')}, 0) + ${logisticsExpr})`;
-    const inBondExpr = sql`(${landedExpr} / (1 - COALESCE(${wmsOwnerPricingSettings.inbondMarginPct}, 0) / 100.0))`;
-    const pcExpr = sql`(CASE
-      WHEN ${wmsOwnerPricingSettings.pcMarginPct} IS NOT NULL AND ${wmsOwnerPricingSettings.pcMarginPct} < 100
-      THEN ${landedExpr} / (1 - COALESCE(${wmsOwnerPricingSettings.inbondMarginPct}, 0) / 100.0) / (1 - ${wmsOwnerPricingSettings.pcMarginPct} / 100.0)
-      ELSE COALESCE(${wmsOwnerPricing.pcSellingPricePerBottle}, ${ownerPriced('sellingPricePerBottle')}, 0)
-    END)`;
-    /*
-      One pricing row per stock row. Pricing is matched pack-agnostically, so
-      a wine priced under both its 6- and 12-pack codes joined twice and every
-      value and case total for it counted double. The row for the exact code
-      wins, then the most recently updated.
-    */
-    const onePricingRow = sql`${wmsProductPricing.id} = (
-      SELECT pp.id FROM wms_product_pricing pp
-       WHERE ${lwinPakKey(sql`pp.lwin18`)} = ${lwinPakKey(wmsStock.lwin18)}
-       ORDER BY (pp.lwin18 = ${wmsStock.lwin18}) DESC, pp.updated_at DESC
-       LIMIT 1
-    )`;
-    // Loose bottles from cracked cases count too — see wms/WMS.md.
-    const btl = sql`(${wmsStock.quantityCases} * ${wmsStock.caseConfig} + COALESCE(${wmsStock.openBottles}, 0))`;
 
     // Prepare date constants for queries (as ISO strings for SQL compatibility)
     const now = new Date();
@@ -79,9 +45,7 @@ const adminGetStockOverview = wmsOperatorProcedure
       stockByOwner,
       receivingStockResult,
       inboundStockResult,
-      valuationResult,
-      valueByOwnerResult,
-      valueByCategoryResult,
+      valuationRows,
     ] = await Promise.all([
       // Get total stock stats
       db
@@ -187,73 +151,14 @@ const adminGetStockOverview = wmsOperatorProcedure
           ),
         ),
 
-      // Total inventory value at each tier (cost / in-bond / PC) with fallback
-      db
-        .select({
-          costValue: sql<number>`COALESCE(SUM(${btl} * ${landedExpr}), 0)::float`,
-          inBondValue: sql<number>`COALESCE(SUM(CASE WHEN ${landedExpr} > 0 THEN ${btl} * ${inBondExpr} END), 0)::float`,
-          pcValue: sql<number>`COALESCE(SUM(CASE WHEN ${pcExpr} > 0 THEN ${btl} * ${pcExpr} END), 0)::float`,
-          pricedProducts: sql<number>`COUNT(DISTINCT CASE WHEN ${impFb} > 0 THEN ${wmsStock.lwin18} END)::int`,
-        })
-        .from(wmsStock)
-        .leftJoin(wmsProductPricing, onePricingRow)
-        .leftJoin(ownerPricingJoin(ownerReady), sql`true`)
-        .leftJoin(wmsOwnerPricingSettings, eq(wmsOwnerPricingSettings.ownerId, wmsStock.ownerId))
-        .leftJoin(
-          wmsOwnerPricing,
-          and(eq(wmsOwnerPricing.lwin18, wmsStock.lwin18), eq(wmsOwnerPricing.ownerId, wmsStock.ownerId)),
-        )
-        .leftJoin(shipJoin, sql`ship.lwin18 = ${wmsStock.lwin18}`)
-        .where(and(gt(wmsStock.quantityCases, 0), ownerCond)),
-
-      // Value broken down by owner (top 15 by cost value)
-      db
-        .select({
-          ownerId: wmsStock.ownerId,
-          ownerName: wmsStock.ownerName,
-          costValue: sql<number>`COALESCE(SUM(${btl} * ${landedExpr}), 0)::float`,
-          inBondValue: sql<number>`COALESCE(SUM(CASE WHEN ${landedExpr} > 0 THEN ${btl} * ${inBondExpr} END), 0)::float`,
-          pcValue: sql<number>`COALESCE(SUM(CASE WHEN ${pcExpr} > 0 THEN ${btl} * ${pcExpr} END), 0)::float`,
-          cases: sql<number>`SUM(${wmsStock.quantityCases})::int`,
-        })
-        .from(wmsStock)
-        .leftJoin(wmsProductPricing, onePricingRow)
-        .leftJoin(ownerPricingJoin(ownerReady), sql`true`)
-        .leftJoin(wmsOwnerPricingSettings, eq(wmsOwnerPricingSettings.ownerId, wmsStock.ownerId))
-        .leftJoin(
-          wmsOwnerPricing,
-          and(eq(wmsOwnerPricing.lwin18, wmsStock.lwin18), eq(wmsOwnerPricing.ownerId, wmsStock.ownerId)),
-        )
-        .leftJoin(shipJoin, sql`ship.lwin18 = ${wmsStock.lwin18}`)
-        .where(and(gt(wmsStock.quantityCases, 0), ownerCond))
-        .groupBy(wmsStock.ownerId, wmsStock.ownerName)
-        .orderBy(sql`SUM(${btl} * ${landedExpr}) DESC`)
-        .limit(15),
-
-      // Value broken down by category, so wine and spirits can be read
-      // apart. Uncategorised stock counts as wine, as it does on the price
-      // lists.
-      db
-        .select({
-          category: sql<string>`COALESCE(${wmsStock.category}, 'Wine')`,
-          costValue: sql<number>`COALESCE(SUM(${btl} * ${landedExpr}), 0)::float`,
-          inBondValue: sql<number>`COALESCE(SUM(CASE WHEN ${landedExpr} > 0 THEN ${btl} * ${inBondExpr} END), 0)::float`,
-          pcValue: sql<number>`COALESCE(SUM(CASE WHEN ${pcExpr} > 0 THEN ${btl} * ${pcExpr} END), 0)::float`,
-          cases: sql<number>`SUM(${wmsStock.quantityCases})::int`,
-          products: sql<number>`COUNT(DISTINCT ${wmsStock.lwin18})::int`,
-        })
-        .from(wmsStock)
-        .leftJoin(wmsProductPricing, onePricingRow)
-        .leftJoin(ownerPricingJoin(ownerReady), sql`true`)
-        .leftJoin(wmsOwnerPricingSettings, eq(wmsOwnerPricingSettings.ownerId, wmsStock.ownerId))
-        .leftJoin(
-          wmsOwnerPricing,
-          and(eq(wmsOwnerPricing.lwin18, wmsStock.lwin18), eq(wmsOwnerPricing.ownerId, wmsStock.ownerId)),
-        )
-        .leftJoin(shipJoin, sql`ship.lwin18 = ${wmsStock.lwin18}`)
-        .where(and(gt(wmsStock.quantityCases, 0), ownerCond))
-        .groupBy(sql`COALESCE(${wmsStock.category}, 'Wine')`)
-        .orderBy(sql`SUM(${btl} * ${landedExpr}) DESC`),
+      /*
+        Valued as the Pricing Manager values it: each wine and owner priced by
+        pricePricingManagerRow at the price list's rates, each lot at its own
+        cost (getStockValuationRows). This had a model of its own that added
+        the owner's $25 logistics on top of a landed cost already carrying the
+        freight, and took a 0% In Bond margin where the price list takes 10%.
+      */
+      getStockValuationRows({ ownerId }),
     ]);
 
     const stockStats = stockStatsResult[0];
@@ -263,7 +168,43 @@ const adminGetStockOverview = wmsOperatorProcedure
     const movementStats = movementStatsResult[0];
     const receivingStock = receivingStockResult[0];
     const inboundStock = inboundStockResult[0];
-    const valuation = valuationResult[0];
+    /* Each wine and owner valued once, then added up three ways */
+    type Value = { costValue: number; inBondValue: number; pcValue: number; cases: number };
+    const empty = (): Value => ({ costValue: 0, inBondValue: 0, pcValue: 0, cases: 0 });
+    const add = (into: Value, value: ReturnType<typeof valuePricingRow>, cases: number) => {
+      into.costValue += value.cost ?? 0;
+      // Priced tiers count only wine with a cost, as before
+      if (value.cost != null) into.inBondValue += value.inBondValue ?? 0;
+      into.pcValue += value.pcValue ?? 0;
+      into.cases += cases;
+    };
+    const valuation = empty();
+    const pricedWines = new Set<string>();
+    const byOwner = new Map<string, Value & { ownerId: string | null; ownerName: string | null }>();
+    const byCategory = new Map<string, Value & { wines: Set<string> }>();
+
+    for (const row of valuationRows) {
+      const value = valuePricingRow(
+        { ...row, bottles: row.lots.reduce((sum, lot) => sum + lot.bottles, 0) },
+        PRICE_LIST_RATES,
+      );
+
+      add(valuation, value, row.cases);
+      if (value.priced.landed != null) pricedWines.add(row.lwin18);
+
+      const ownerKey = row.ownerId ?? '';
+      const owner = byOwner.get(ownerKey) ?? { ...empty(), ownerId: row.ownerId, ownerName: row.ownerName };
+      add(owner, value, row.cases);
+      byOwner.set(ownerKey, owner);
+
+      const categoryKey = row.category ?? 'Wine';
+      const category = byCategory.get(categoryKey) ?? { ...empty(), wines: new Set<string>() };
+      add(category, value, row.cases);
+      category.wines.add(row.lwin18);
+      byCategory.set(categoryKey, category);
+    }
+
+    const round = (v: number) => Math.round(v * 100) / 100;
 
     const totalLocs = locationStats?.totalLocations ?? 0;
     const activeLocs = locationStats?.activeLocations ?? 0;
@@ -310,28 +251,33 @@ const adminGetStockOverview = wmsOperatorProcedure
       },
       valuation: {
         // Cost (landed) value — kept as `totalValue` for the headline
-        totalValue: Math.round((valuation?.costValue ?? 0) * 100) / 100,
-        costValue: Math.round((valuation?.costValue ?? 0) * 100) / 100,
-        inBondValue: Math.round((valuation?.inBondValue ?? 0) * 100) / 100,
-        pcValue: Math.round((valuation?.pcValue ?? 0) * 100) / 100,
-        pricedProducts: valuation?.pricedProducts ?? 0,
+        totalValue: round(valuation.costValue),
+        costValue: round(valuation.costValue),
+        inBondValue: round(valuation.inBondValue),
+        pcValue: round(valuation.pcValue),
+        pricedProducts: pricedWines.size,
         totalProducts: stockStats?.uniqueProducts ?? 0,
-        byOwner: valueByOwnerResult.map((o) => ({
-          ownerId: o.ownerId,
-          ownerName: o.ownerName,
-          costValue: Math.round(o.costValue * 100) / 100,
-          inBondValue: Math.round(o.inBondValue * 100) / 100,
-          pcValue: Math.round(o.pcValue * 100) / 100,
-          cases: o.cases,
-        })),
-        byCategory: valueByCategoryResult.map((c) => ({
-          category: c.category,
-          costValue: Math.round(c.costValue * 100) / 100,
-          inBondValue: Math.round(c.inBondValue * 100) / 100,
-          pcValue: Math.round(c.pcValue * 100) / 100,
-          cases: c.cases,
-          products: c.products,
-        })),
+        byOwner: [...byOwner.values()]
+          .sort((a, b) => b.costValue - a.costValue)
+          .slice(0, 15)
+          .map((o) => ({
+            ownerId: o.ownerId,
+            ownerName: o.ownerName,
+            costValue: round(o.costValue),
+            inBondValue: round(o.inBondValue),
+            pcValue: round(o.pcValue),
+            cases: o.cases,
+          })),
+        byCategory: [...byCategory.entries()]
+          .sort(([, a], [, b]) => b.costValue - a.costValue)
+          .map(([category, c]) => ({
+            category,
+            costValue: round(c.costValue),
+            inBondValue: round(c.inBondValue),
+            pcValue: round(c.pcValue),
+            cases: c.cases,
+            products: c.wines.size,
+          })),
       },
     };
   });

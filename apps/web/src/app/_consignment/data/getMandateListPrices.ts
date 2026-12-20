@@ -1,6 +1,6 @@
 import { inArray, sql } from 'drizzle-orm';
 
-import lotShipmentCost from '@/app/_wms/utils/lotShipmentCost';
+import { pricingLotShipmentCost } from '@/app/_wms/utils/lotShipmentCost';
 import lwinPakKey from '@/app/_wms/utils/lwinPakKey';
 import ownerPricingJoin from '@/app/_wms/utils/ownerPricingJoin';
 import ownerPricingReady from '@/app/_wms/utils/ownerPricingReady';
@@ -46,7 +46,7 @@ const getMandateListPrices = async (stockIds: string[]) => {
       sql`${lwinPakKey(wmsProductPricing.lwin18)} = ${lwinPakKey(wmsStock.lwin18)}`,
     )
     .leftJoin(ownerPricingJoin(await ownerPricingReady()), sql`true`)
-    .leftJoin(lotShipmentCost, sql`true`)
+    .leftJoin(pricingLotShipmentCost, sql`true`)
     .leftJoin(
       wmsOwnerPricingSettings,
       sql`${wmsOwnerPricingSettings.ownerId} = ${wmsStock.ownerId}`,

@@ -6,6 +6,9 @@ import {
   wmsOwnerPricingSettings,
 } from '@/database/schema';
 
+import inboundLineKey from './inboundLineKey';
+import inboundLineOwner from './inboundLineOwner';
+import lwinPakKey from './lwinPakKey';
 import { ownerPriced } from './ownerPricingJoin';
 
 /**
@@ -14,11 +17,11 @@ import { ownerPriced } from './ownerPricingJoin';
  * selected by both the Pricing Manager and the in-transit price list.
  *
  * Use in a query over `logistics_shipment_items` joined to its shipment, the
- * shipment's partner (`partners`), `wms_owner_pricing_settings` on that partner
- * and `wms_product_pricing` pack-agnostically, plus
- * `ownerPricingJoin(ready, 'inbound')` so the shipment partner's own pricing
- * row wins over the shared one, grouped by shipment as well as
- * wine, pack and size. Turn the result into a price with `inboundPricingInput`.
+ * line's owner (`partners` on `inboundLineOwner()`), `wms_owner_pricing_settings`
+ * on that owner and `wms_product_pricing` on `inboundLineKey()`, plus
+ * `ownerPricingJoin(ready, 'inbound')` so the owner's own pricing row wins over
+ * the shared one, grouped by shipment as well as wine, pack and size. Turn the
+ * result into a price with `inboundPricingInput`.
  */
 const inboundPricingSelect = {
   /* A manually corrected import price wins over the shipment's own figure */
@@ -53,6 +56,14 @@ const inboundPricingSelect = {
     those owners $2.50 the price list did not.
   */
   isZeroTransferOwner: sql<number>`MAX(CASE WHEN ${partners.businessName} ILIKE '%cru wine%' OR ${partners.businessName} ILIKE '%crurated%' THEN 1 ELSE 0 END)::int`,
+  /* 1 when Craft & Culture owns the line: the $22.50 wine logistics fallback, as once landed */
+  isCraftCulture: sql<number>`MAX(CASE WHEN ${partners.businessName} ILIKE '%craft%culture%' THEN 1 ELSE 0 END)::int`,
+  /* A PC price typed for this owner in the old per-owner table; see pricePricingManagerRow */
+  ownerPcPrice: sql<number | null>`MAX((
+    SELECT MAX(op.pc_selling_price_per_bottle) FROM wms_owner_pricing op
+     WHERE ${lwinPakKey(sql`op.lwin18`)} = ${inboundLineKey()}
+       AND op.owner_id = ${inboundLineOwner()}
+  ))`,
   ownerLogistics: sql<
     number | null
   >`MAX(${wmsOwnerPricingSettings.logisticsPerBottle})`,

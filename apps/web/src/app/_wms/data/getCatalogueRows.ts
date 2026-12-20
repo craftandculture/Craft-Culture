@@ -11,12 +11,16 @@ import {
   wmsStock,
 } from '@/database/schema';
 
-import lotShipmentCost from '../utils/lotShipmentCost';
+import liveMandateAsks from './liveMandateAsks';
+import PRICE_LIST_RATES from '../constants/priceListRates';
+import { pricingLotShipmentCost } from '../utils/lotShipmentCost';
 import lwinPakKey from '../utils/lwinPakKey';
 import onPriceListConditions from '../utils/onPriceListConditions';
 import ownerPricingJoin from '../utils/ownerPricingJoin';
 import ownerPricingReady from '../utils/ownerPricingReady';
-import priceListPrice, { mandateFloorCommissionPct } from '../utils/priceListPrice';
+import priceListPrice from '../utils/priceListPrice';
+import pricePricingManagerRow, { casePrice, roundPrice } from '../utils/pricePricingManagerRow';
+import { isListedHolding } from '../utils/pricingRowFlags';
 import stockPricingInput from '../utils/stockPricingInput';
 import stockPricingSelect from '../utils/stockPricingSelect';
 import sumAcrossPricingRows from '../utils/sumAcrossPricingRows';
@@ -60,8 +64,6 @@ export interface CatalogueFilters {
   includeUnpriced?: boolean;
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
-
 /** The larger of two values, ignoring nulls, as SQL MAX() does */
 const maxOf = <T extends string | number>(a: T | null, b: T | null) =>
   a == null ? b : b == null ? a : b > a ? b : a;
@@ -73,9 +75,11 @@ const maxOf = <T extends string | number>(a: T | null, b: T | null) =>
  * as the Pricing Manager does, prices each holder with the Pricing Manager's
  * own function (pricePricingManagerRow via priceListPrice) and lists each wine
  * once — at that holder's Pricing Manager price where one owner holds it, or
- * the bottle-weighted average of the holders' prices where several do.
- * Landed = import + logistics + transfer + override, from the newest lot; In
- * Bond = Landed ÷ (1 − InBond%); PC = In Bond ÷ (1 − PC%).
+ * the lowest holder's price where several do. A holder with no price (no
+ * cost and no live offer) is left out of the line, bottles and all, so its
+ * bottles are never sold at another owner's price (isListedHolding).
+ * Landed = import + logistics + transfer + override, from the newest on-hand
+ * lot; In Bond = Landed ÷ (1 − InBond%); PC = In Bond ÷ (1 − PC%).
  *
  * @param filters - Optional category / owner / search narrowing
  * @returns One row per product (lwin18) with live availability + IB & PC prices;
@@ -120,29 +124,9 @@ const getCatalogueRows = async (
     our margins — which knows nothing about what a member agreed to receive, so
     accepting a mandate would have listed their wine at our number rather than
     theirs.
-
-    Joined through the offer's own parcels. It was joined by wine, any pack, so
-    Ihab's 6-bottle Lienhardt offer at $91.36 floored his 3-bottle lot of the
-    same wine at $96.17, against its own $75.41 (Sophie, 9 Dec 2026).
   */
-  /*
-    And the floor each offer sets: its ask ÷ (1 − its commission), at the rate
-    agreed on the mandate where there is one, else the higher house rate. The
-    same arithmetic as mandateFloorPerBottle; the ask alone, grossed up at the
-    house rate, under-floored a mandate agreed at a higher commission.
-  */
-  const houseFloorPct = mandateFloorCommissionPct(null);
-  const liveMandates = db
-    .select({
-      stockId: saleMandateLots.stockId,
-      ask: sql<number>`MAX(${saleMandates.askPerBottleUsd})`.as('ask'),
-      floor: sql<number>`MAX(${saleMandates.askPerBottleUsd} / (1 - LEAST(GREATEST(COALESCE(${saleMandates.commissionPctOverride}, ${houseFloorPct}), 0), 99) / 100.0))`.as('ask_floor'),
-    })
-    .from(saleMandateLots)
-    .innerJoin(saleMandates, eq(saleMandates.id, saleMandateLots.mandateId))
-    .where(inArray(saleMandates.status, [...SELLABLE_STATUSES]))
-    .groupBy(saleMandateLots.stockId)
-    .as('live_mandates');
+  // The live offers' asks and the floors they set (liveMandateAsks)
+  const liveMandates = liveMandateAsks();
 
   /*
     One group per wine PER OWNER, exactly as the Pricing Manager groups its
@@ -200,7 +184,7 @@ const getCatalogueRows = async (
       sql`${lwinPakKey(wmsProductPricing.lwin18)} = ${lwinPakKey(wmsStock.lwin18)}`,
     )
     .leftJoin(ownerPricingJoin(await ownerPricingReady()), sql`true`)
-    .leftJoin(lotShipmentCost, sql`true`)
+    .leftJoin(pricingLotShipmentCost, sql`true`)
     .leftJoin(
       wmsOwnerPricingSettings,
       eq(wmsOwnerPricingSettings.ownerId, wmsStock.ownerId),
@@ -258,13 +242,27 @@ const getCatalogueRows = async (
     string,
     OwnerRow & {
       holders: ReturnType<typeof stockPricingInput<OwnerRow>>[];
-      /** Bottles each holder lists, in the order of `holders` */
-      holderBottles: number[];
       bottles: number;
     }
   >();
 
   for (const row of ownerRows) {
+    /*
+      A holder with no price is not on the list. Its bottles used to ride
+      along at another owner's price, which is not a price anyone set for
+      them, and the Pricing Manager could not say whether they were listed.
+    */
+    if (
+      !filters.includeUnpriced &&
+      !isListedHolding(
+        pricePricingManagerRow(stockPricingInput(row), PRICE_LIST_RATES),
+        true,
+        row.mandateAsk,
+      )
+    ) {
+      continue;
+    }
+
     const line = byLwin.get(row.lwin18);
 
     if (!line) {
@@ -272,14 +270,12 @@ const getCatalogueRows = async (
         ...row,
         availableCases: Number(row.availableCases),
         holders: [stockPricingInput(row)],
-        holderBottles: [bottlesOf(row)],
         bottles: bottlesOf(row),
       });
       continue;
     }
 
     line.holders.push(stockPricingInput(row));
-    line.holderBottles.push(bottlesOf(row));
     line.availableCases += Number(row.availableCases);
     line.bottles += bottlesOf(row);
     line.mandateAsk = maxOf(line.mandateAsk, row.mandateAsk);
@@ -331,15 +327,13 @@ const getCatalogueRows = async (
 
   const priced = rows.map((r) => {
     /*
-      One row per wine at the average of its holders' prices, weighted by the
-      bottles each lists, never under any holder's landed cost or the highest
-      live ask (Sophie, 9 Dec 2026). It took the highest holder's price, so
-      Alain's Clos des Goisses listed at Ihab's.
+      One row per wine at the lowest holder's price, never under the highest
+      live ask (see priceListPrice).
     */
     const { ibPerBottle, pcPerBottle } = priceListPrice(
       r.holders,
       r.mandateAsk,
-      r.holderBottles,
+      undefined,
       r.mandateFloor,
     );
 
@@ -359,10 +353,10 @@ const getCatalogueRows = async (
       /* Whole cases only; an offer of part of a case shows in bottles */
       availableCases: heldBack.size ? Math.floor(r.bottles / cc) : r.availableCases,
       availableBottles: heldBack.size ? r.bottles : r.availableCases * cc,
-      ibPerBottle: round2(ibPerBottle),
-      ibPerCase: round2(ibPerBottle * cc),
-      pcPerBottle: round2(pcPerBottle),
-      pcPerCase: round2(pcPerBottle * cc),
+      ibPerBottle: roundPrice(ibPerBottle),
+      ibPerCase: casePrice(ibPerBottle, cc),
+      pcPerBottle: roundPrice(pcPerBottle),
+      pcPerCase: casePrice(pcPerBottle, cc),
       firstReceivedAt: r.firstReceivedAt ?? null,
     };
   });

@@ -51,14 +51,18 @@ export const mandateFloorPerBottle = (
  *
  * One line per wine is kept deliberately: splitting it per owner would list
  * the same wine twice at two prices, let a buyer infer whose parcels are
- * whose, and break the LPO matcher, which keys on lwin18 alone.
+ * whose, and break the LPO matcher and the partner API, which key on lwin18
+ * alone.
  *
- * Without `bottles` the line takes the highest holder's price. With them (one
- * count per holder, as the catalogue passes) it takes the average of the
- * holders' prices weighted by the bottles each puts on the list: the highest
- * alone listed Alain's Clos des Goisses at Ihab's $589.37 against Alain's own
- * $325.44 (Sophie, 9 Dec 2026). The average is never below any holder's
- * landed cost, so no parcel that ships sells under what it cost.
+ * Where several owners hold the line it lists at the LOWEST owner's price
+ * (In Bond and PC each), landed and in transit alike, so the price on the
+ * list is always one an owner actually set. It took the highest, which listed
+ * Alain's Clos des Goisses at Ihab's $589.37 against Alain's own $325.44
+ * (Sophie, 9 Dec 2026), and then a bottle-weighted average, a price no owner
+ * had set that moved whenever a case sold. A dearer holder's bottles can
+ * therefore be listed at the cheaper holder's price, but never below the
+ * highest holder's landed cost; the Pricing Manager shows each holder's own
+ * figure so that is visible.
  *
  * A member's live mandate ask is a floor, not a replacement, grossed up at the
  * mandate's agreed commission where it has one, else the HIGHER of the two
@@ -69,52 +73,47 @@ export const mandateFloorPerBottle = (
  * different rates; a bare ask is grossed up at the house rate.
  *
  * @example
- *   priceListPrice([ownerA, ownerB], 0); // { ibPerBottle: 181.21, pcPerBottle: 0 }
- *   priceListPrice([ownerA, ownerB], 0, [1, 3]); // bottle-weighted average
+ *   priceListPrice([ownerA, ownerB], 0); // the lower of the two prices
  *
  * @param holders - One Pricing Manager row input per owner holding the line
  * @param mandateAsk - The highest live mandate ask per bottle, if any
- * @param bottles - Bottles each holder lists, in the order of `holders`
+ * @param _bottles - Bottles each holder lists (kept for callers; no longer weights the price)
  * @param mandateFloor - The highest floor across the live mandates, each at
  *   its own agreed commission (see mandateFloorPerBottle); beats `mandateAsk`
- * @returns Unrounded per-bottle In Bond and Private Client prices (0 = none)
+ * @returns Per-bottle In Bond and Private Client prices, to the cent (0 = none)
  */
 const priceListPrice = (
   holders: PricingManagerRowInput[],
   mandateAsk?: number | string | null,
-  bottles?: number[],
+  _bottles?: number[],
   mandateFloor?: number | string | null,
 ) => {
   let ib = 0;
   let pc = 0;
   let landed = 0;
-  let ibSum = 0;
-  let ibWeight = 0;
-  let pcSum = 0;
-  let pcWeight = 0;
 
-  holders.forEach((holder, i) => {
+  for (const holder of holders) {
     const priced = pricePricingManagerRow(holder, PRICE_LIST_RATES);
-    const weight = Math.max(bottles?.[i] ?? 0, 0);
+    const holderIb = priced.inBond ?? 0;
+    const holderPc = priced.sellPrice ?? 0;
 
-    ib = Math.max(ib, priced.inBond ?? 0);
-    pc = Math.max(pc, priced.sellPrice ?? 0);
-
-    // An unpriced holder has no price to average in
-    if (priced.inBond) {
+    // An unpriced holder has no price to offer
+    if (holderIb > 0) {
+      ib = ib > 0 ? Math.min(ib, holderIb) : holderIb;
       landed = Math.max(landed, priced.landed ?? 0);
-      ibSum += priced.inBond * weight;
-      ibWeight += weight;
     }
-    if (priced.sellPrice) {
-      pcSum += priced.sellPrice * weight;
-      pcWeight += weight;
-    }
-  });
+    if (holderPc > 0) pc = pc > 0 ? Math.min(pc, holderPc) : holderPc;
+  }
 
-  if (bottles && holders.length > 1) {
-    if (ibWeight > 0) ib = Math.max(ibSum / ibWeight, landed);
-    if (pcWeight > 0) pc = Math.max(pcSum / pcWeight, landed);
+  /*
+    Never below any priced holder's landed cost. The line sells whichever
+    holder's bottles are picked, so the cheapest holder's price must not sell
+    a dearer holder's bottle at a loss (a consignor is owed their agreed
+    price). Members are covered again by the mandate floor below.
+  */
+  if (holders.length > 1 && landed > 0) {
+    if (ib > 0) ib = Math.max(ib, landed);
+    if (pc > 0) pc = Math.max(pc, landed);
   }
 
   const ask = mandateAsk ? Number(mandateAsk) : 0;

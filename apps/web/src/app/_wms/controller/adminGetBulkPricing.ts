@@ -10,7 +10,7 @@ import {
 import { adminProcedure } from '@/lib/trpc/procedures';
 
 import { getBulkPricingSchema } from '../schemas/pricingSchema';
-import lotShipmentCost from '../utils/lotShipmentCost';
+import { pricingLotShipmentCost } from '../utils/lotShipmentCost';
 import lwinPakKey from '../utils/lwinPakKey';
 import ownerPricingJoin from '../utils/ownerPricingJoin';
 import ownerPricingReady from '../utils/ownerPricingReady';
@@ -80,7 +80,7 @@ const adminGetBulkPricing = adminProcedure
         sql`${lwinPakKey(wmsProductPricing.lwin18)} = ${lwinPakKey(wmsStock.lwin18)}`,
       )
       .leftJoin(ownerPricingJoin(await ownerPricingReady()), sql`true`)
-      .leftJoin(lotShipmentCost, sql`true`)
+      .leftJoin(pricingLotShipmentCost, sql`true`)
       .leftJoin(
         wmsOwnerPricingSettings,
         eq(wmsOwnerPricingSettings.ownerId, wmsStock.ownerId),
