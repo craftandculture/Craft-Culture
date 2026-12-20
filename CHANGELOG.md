@@ -1,3 +1,16 @@
+## [2.1.304](https://github.com/craftandculture/Craft-Culture/compare/v2.1.303...v2.1.304) (2026-12-20)
+
+### Features
+
+* **order-check:** free stock in bottles, above-list prices, and checks on every synced order ([316e369](https://github.com/craftandculture/Craft-Culture/commit/316e369c9b2cec81f7b0db4c14e48856fa6e5165))
+
+### Bug Fixes
+
+* **cellar:** a release order keeps the rates and the total the member accepted ([99d4c82](https://github.com/craftandculture/Craft-Culture/commit/99d4c82895cbcd8377809521627f20a8e9e6c9e0))
+* **consignment:** agreed commission in the list floor; partners owed at the agreed price ([59b83dc](https://github.com/craftandculture/Craft-Culture/commit/59b83dc7d317954fcc75a5e4ac8fb87539b227ba))
+* **order-check:** no above-list warning on a Zoho order raised from a PCO ([27a575c](https://github.com/craftandculture/Craft-Culture/commit/27a575c0a72d7cbf9ebe05bf6256f6f04252ac48))
+* **orders:** sales order, PCO subtotal and distributor view bill the same rate per line ([34354c5](https://github.com/craftandculture/Craft-Culture/commit/34354c55f669015ff3110d47b4dbfac228664af7))
+
 ## [2.1.303](https://github.com/craftandculture/Craft-Culture/compare/v2.1.302...v2.1.303) (2026-12-20)
 
 ### Bug Fixes
