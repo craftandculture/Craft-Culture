@@ -1,3 +1,9 @@
+## [2.1.307](https://github.com/craftandculture/Craft-Culture/compare/v2.1.306...v2.1.307) (2026-12-20)
+
+### Bug Fixes
+
+* revoked agent keys no longer clutter the Agent key box ([251df84](https://github.com/craftandculture/Craft-Culture/commit/251df8468c109f9ade7d25e2524bd69ea37baa84))
+
 ## [2.1.306](https://github.com/craftandculture/Craft-Culture/compare/v2.1.305...v2.1.306) (2026-12-20)
 
 ### Features
