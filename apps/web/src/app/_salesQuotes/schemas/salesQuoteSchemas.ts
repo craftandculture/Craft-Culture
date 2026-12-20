@@ -95,6 +95,8 @@ export const salesQuoteIdSchema = z.object({ id: z.string().uuid() });
 export const setSalesQuoteStatusSchema = z.object({
   id: z.string().uuid(),
   status: z.enum(['draft', 'published', 'archived']),
+  /** Why a quote with a line at or under landed cost is going out anyway */
+  belowCostReason: z.string().trim().max(1000).optional(),
 });
 
 export const listSalesQuotesSchema = z.object({

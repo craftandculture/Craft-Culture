@@ -6,6 +6,7 @@ import { salesQuotes } from '@/database/schema';
 import type { SalesQuoteLine } from '@/database/schema';
 import { adminProcedure } from '@/lib/trpc/procedures';
 
+import { SERVER_OPTION_KEYS } from '../constants';
 import { saveSalesQuoteSchema } from '../schemas/salesQuoteSchemas';
 import quoteTotals from '../utils/quoteTotals';
 import withSlugSuffix from '../utils/withSlugSuffix';
@@ -55,11 +56,20 @@ const adminSaveSalesQuote = adminProcedure
       value unless the save supplies one.
     */
     const stored = existing?.options ?? {};
+    /*
+      What the server recorded — the below-cost reason, when it was sent,
+      viewed, accepted or lost, its Zoho draft — is never the builder's to
+      change, so it survives every save.
+    */
+    const serverOwned = Object.fromEntries(
+      SERVER_OPTION_KEYS.filter((key) => stored[key] !== undefined).map((key) => [key, stored[key]]),
+    );
     const options = {
       ...(stored.leadNote !== undefined && { leadNote: stored.leadNote }),
       ...(stored.paymentTerms !== undefined && { paymentTerms: stored.paymentTerms }),
       ...(stored.extraTerms !== undefined && { extraTerms: stored.extraTerms }),
       ...inputOptions,
+      ...serverOwned,
     };
 
     const clash = await db

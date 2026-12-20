@@ -18,6 +18,24 @@ export const AED_PER_USD = USD_TO_AED;
 /** The Bottle Store's onward UAE price column, standard on every TBS quote */
 export const TBS_EXTRA_COL = { label: 'TBS UAE × 1.18', multiplier: 1.18 };
 
+/** Starts the publish refusal the builder answers by asking for a reason */
+export const BELOW_COST_PREFIX = 'Below cost:';
+
+/**
+ * Option keys the server writes (publishing, the client page, the pipeline).
+ * The builder has no fields for them, so a save keeps the stored values.
+ */
+export const SERVER_OPTION_KEYS = [
+  'belowCost',
+  'sentAt',
+  'viewedAt',
+  'firstViewedAt',
+  'viewCount',
+  'acceptance',
+  'lost',
+  'zohoDraft',
+] as const;
+
 /** Days a new quote stays valid unless the builder changes it */
 export const DEFAULT_VALID_DAYS = 14;
 

@@ -1,6 +1,7 @@
 import { createTRPCRouter } from '@/lib/trpc/trpc';
 
 import adminDeleteSalesQuote from './controller/adminDeleteSalesQuote';
+import adminGetLinePrices from './controller/adminGetLinePrices';
 import adminGetSalesQuote from './controller/adminGetSalesQuote';
 import adminGetSalesQuotes from './controller/adminGetSalesQuotes';
 import adminGetSelectableLines from './controller/adminGetSelectableLines';
@@ -22,6 +23,7 @@ import adminSetSalesQuoteStatus from './controller/adminSetSalesQuoteStatus';
 const salesQuotesRouter = createTRPCRouter({
   admin: createTRPCRouter({
     selectableLines: adminGetSelectableLines,
+    linePrices: adminGetLinePrices,
     getMany: adminGetSalesQuotes,
     getOne: adminGetSalesQuote,
     save: adminSaveSalesQuote,

@@ -13,11 +13,12 @@ import Typography from '@/app/_ui/components/Typography/Typography';
 import useTRPC from '@/lib/trpc/browser';
 
 
-import { DEFAULT_VALID_DAYS } from '../constants';
+import { BELOW_COST_PREFIX, DEFAULT_VALID_DAYS } from '../constants';
 import type { QuoteFormState, QuoteLineDraft } from '../types';
 import QuoteLinePicker from './QuoteLinePicker';
 import QuoteLinesTable from './QuoteLinesTable';
 import QuoteSettingsPanel from './QuoteSettingsPanel';
+import ReasonDialog from './ReasonDialog';
 import SalesQuotesList from './SalesQuotesList';
 import quoteTotals from '../utils/quoteTotals';
 
@@ -120,6 +121,13 @@ const QuoteBuilderClient = () => {
     staleTime: 5 * 60_000,
   });
 
+  // Landed cost and today's In Bond beside each line (staff only)
+  const pricesQuery = useQuery({
+    ...api.salesQuotes.admin.linePrices.queryOptions({ lwin18s: lineLwins }),
+    enabled: lineLwins.length > 0,
+    staleTime: 5 * 60_000,
+  });
+
   // One wine asked for now, before it goes out on a quote (15 to 30 credits)
   const askLondon = useMutation({
     ...api.wms.admin.stock.pricing.refreshLondonInBond.mutationOptions(),
@@ -150,15 +158,25 @@ const QuoteBuilderClient = () => {
     onError: (error) => toast.error(describeSaveError(error.message, lines)),
   });
 
+  // a quote refused for a below-cost line, waiting on a typed reason
+  const [belowCost, setBelowCost] = useState<{ id: string; message: string } | null>(null);
+
   const setStatus = useMutation({
     ...api.salesQuotes.admin.setStatus.mutationOptions(),
     onSuccess: (updated) => {
+      setBelowCost(null);
       toast.success(
         updated.status === 'published' ? 'Quote published' : 'Quote unpublished',
       );
       void invalidate();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, variables) => {
+      if (error.message.startsWith(BELOW_COST_PREFIX)) {
+        setBelowCost({ id: variables.id, message: error.message });
+        return;
+      }
+      toast.error(error.message);
+    },
   });
 
   const remove = useMutation({
@@ -316,6 +334,25 @@ const QuoteBuilderClient = () => {
           onDelete={(id) => remove.mutate({ id })}
           onCopyLink={copyLink}
         />
+
+        {belowCost ? (
+          <ReasonDialog
+            title="Publish below cost?"
+            detail={belowCost.message}
+            label="Reason (kept on the quote, staff only)"
+            placeholder="e.g. Clearance of the last cases, agreed with Kevin"
+            confirmLabel="Publish anyway"
+            isBusy={setStatus.isPending}
+            onConfirm={(reason) =>
+              setStatus.mutate({
+                id: belowCost.id,
+                status: 'published',
+                belowCostReason: reason,
+              })
+            }
+            onClose={() => setBelowCost(null)}
+          />
+        ) : null}
       </div>
     );
   }
@@ -400,6 +437,7 @@ const QuoteBuilderClient = () => {
             lines={lines}
             orderUnit={form.orderUnit}
             london={londonQuery.data?.prices ?? {}}
+            prices={pricesQuery.data ?? {}}
             askingLondon={askLondon.isPending ? askLondon.variables?.lwin18 : undefined}
             onAskLondon={(lwin18) => askLondon.mutate({ lwin18 })}
             onChange={(index, patch) =>

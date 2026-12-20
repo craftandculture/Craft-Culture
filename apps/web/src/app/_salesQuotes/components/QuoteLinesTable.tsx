@@ -8,8 +8,10 @@ import Checkbox from '@/app/_ui/components/Checkbox/Checkbox';
 import Input from '@/app/_ui/components/Input/Input';
 import Typography from '@/app/_ui/components/Typography/Typography';
 
+import type { QuoteLinePrices } from '../data/getQuoteLinePrices';
 import type { QuoteLineDraft } from '../types';
 import LondonCheck, { type LondonMarket } from './LondonCheck';
+import checkQuoteLine from '../utils/checkQuoteLine';
 
 export interface QuoteLinesTableProps {
   lines: QuoteLineDraft[];
@@ -17,6 +19,8 @@ export interface QuoteLinesTableProps {
   orderUnit: 'bottle' | 'case';
   /** London in-bond market per LWIN18, for 75cl lines already priced */
   london: Record<string, LondonMarket>;
+  /** Landed cost and today's In Bond per LWIN18 */
+  prices: Record<string, QuoteLinePrices>;
   askingLondon?: string;
   onAskLondon: (lwin18: string) => void;
   onChange: (index: number, patch: Partial<QuoteLineDraft>) => void;
@@ -36,6 +40,7 @@ const QuoteLinesTable = ({
   lines,
   orderUnit,
   london,
+  prices,
   askingLondon,
   onAskLondon,
   onChange,
@@ -58,6 +63,8 @@ const QuoteLinesTable = ({
         // a case quote offers whole cases, so a part case is rounded down
         const repack = orderUnit === 'bottle' && partCase;
         const wholeCases = orderUnit === 'case' && partCase;
+        const known = prices[line.lwin18];
+        const check = checkQuoteLine(line.busd, known?.landed, known?.liveInBond);
 
         return (
           <div
@@ -80,6 +87,20 @@ const QuoteLinesTable = ({
                     {line.busd.toFixed(2)}/btl
                   </p>
                 </Typography>
+                {check.landed != null || check.liveInBond != null ? (
+                  <Typography variant="bodyXs" colorRole="muted" asChild>
+                    <p className="tabular-nums">
+                      {check.landed != null
+                        ? `Landed $${check.landed.toFixed(2)} · margin ${
+                            check.marginPct != null ? `${check.marginPct.toFixed(1)}%` : '—'
+                          }`
+                        : 'No landed cost'}
+                      {check.liveInBond != null
+                        ? ` · In Bond today $${check.liveInBond.toFixed(2)}`
+                        : ''}
+                    </p>
+                  </Typography>
+                ) : null}
                 <LondonCheck
                   market={london[line.lwin18]}
                   ours={line.busd}
@@ -89,6 +110,12 @@ const QuoteLinesTable = ({
                 />
               </div>
 
+              {check.belowCost && !line.oos ? (
+                <Badge colorRole="danger">Below cost</Badge>
+              ) : null}
+              {check.priceChanged && !line.oos ? (
+                <Badge colorRole="warning">Price changed since quoted</Badge>
+              ) : null}
               {repack ? <Badge colorRole="warning">Repack</Badge> : null}
               {wholeCases ? (
                 <Badge colorRole="warning">
