@@ -168,6 +168,6 @@ function filter(){var qEl=document.getElementById('q');var q=(qEl?qEl.value:'').
  var nr=document.getElementById('nores');if(nr)nr.style.display=any?'none':'block';}
 function setToh(){var t=document.querySelector('.toolbar');document.documentElement.style.setProperty('--toh',(t?t.offsetHeight:0)+'px');}
 document.getElementById('theme').innerHTML=SUN;window.addEventListener('resize',setToh);setToh();render();
-</script></body></html>`;
+</script>{{ACCEPT_BLOCK}}</body></html>`;
 
 export default STANDARD_TEMPLATE;

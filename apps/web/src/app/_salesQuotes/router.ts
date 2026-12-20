@@ -1,5 +1,6 @@
 import { createTRPCRouter } from '@/lib/trpc/trpc';
 
+import adminCreateQuoteDraft from './controller/adminCreateQuoteDraft';
 import adminDeleteSalesQuote from './controller/adminDeleteSalesQuote';
 import adminGetLinePrices from './controller/adminGetLinePrices';
 import adminGetSalesQuote from './controller/adminGetSalesQuote';
@@ -29,6 +30,8 @@ const salesQuotesRouter = createTRPCRouter({
     save: adminSaveSalesQuote,
     setStatus: adminSetSalesQuoteStatus,
     delete: adminDeleteSalesQuote,
+    // staff turn a client's acceptance into a Zoho draft; never automatic
+    createZohoDraft: adminCreateQuoteDraft,
   }),
 });
 

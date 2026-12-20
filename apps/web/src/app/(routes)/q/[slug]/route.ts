@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 
 import getCurrentUser from '@/app/_auth/data/getCurrentUser';
 import renderQuote from '@/app/_salesQuotes/template/renderQuote';
+import { acceptRefusal } from '@/app/_salesQuotes/utils/buildAcceptance';
 import formatQuoteDate from '@/app/_salesQuotes/utils/formatQuoteDate';
 import isTeamMember from '@/app/_teamTasks/utils/isTeamMember';
 import db from '@/database/client';
@@ -97,6 +98,8 @@ export const GET = async (
     options: quote.options,
     validUntil: quote.validUntil,
     promoUntil: quote.promoUntil,
+    // only a live offer can be accepted; a proof or a closed one renders as before
+    acceptUrl: acceptRefusal(quote, todayUae) ? null : `/q/${encodeURIComponent(quote.slug)}/accept`,
   });
 
   return new Response(html, {

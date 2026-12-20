@@ -6,6 +6,7 @@ import type {
 
 import { DEFAULT_REGION_ORDER, INBOUND } from '../constants';
 import type { QuoteLabels } from '../types';
+import acceptBlock from './acceptBlock';
 import STANDARD_TEMPLATE from './standardTemplate';
 import escapeHtml from '../utils/escapeHtml';
 import escapeQuoteText from '../utils/escapeQuoteText';
@@ -26,6 +27,12 @@ export interface RenderableQuote
   options: SalesQuoteOptions;
   validUntil?: Date | string | null;
   promoUntil?: Date | string | null;
+  /**
+   * Where the page's "Accept quotation" form posts. Left out for a quote that
+   * cannot be accepted (a draft being proofed, an expired or closed offer),
+   * which then renders exactly as before.
+   */
+  acceptUrl?: string | null;
 }
 
 /**
@@ -56,9 +63,11 @@ const renderQuote = (quote: RenderableQuote) => {
   const orderUnit = options.orderUnit === 'case' ? 'case' : 'bottle';
   const perBottle = orderUnit === 'bottle';
 
-  const items = (quote.lines ?? []).map((line) =>
-    prepareQuoteLine(line, orderUnit),
-  );
+  // the position as stored travels with the row, so an acceptance names lines
+  const items = (quote.lines ?? []).map((line, index) => ({
+    ...prepareQuoteLine(line, orderUnit),
+    index,
+  }));
 
   const order = options.regionOrder?.length
     ? options.regionOrder
@@ -179,6 +188,7 @@ const renderQuote = (quote: RenderableQuote) => {
     '{{ROWS}}': rows,
     '{{EXTRA_TERMS}}': extraTerms,
     '{{BODY_CLASS}}': bodyClass,
+    '{{ACCEPT_BLOCK}}': quote.acceptUrl ? acceptBlock(quote.acceptUrl) : '',
     '{{AVAIL_HEAD}}': labels.offered ? 'Offered' : 'Available',
     '{{LEAD_NOTE}}': leadNote,
     '{{UNIT_HEAD}}': perBottle ? 'Bottles' : 'Cases',

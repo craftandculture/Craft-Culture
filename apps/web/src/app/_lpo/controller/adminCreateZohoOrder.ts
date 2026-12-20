@@ -78,7 +78,7 @@ const toZohoDate = (value: string | null) => {
  * makes this worth automating: a client taking three bottles of a six needs a
  * three-pack code, and thirteen of those on one order is an hour of typing.
  */
-const createZohoOrderInput = z.object({
+export const createZohoOrderInput = z.object({
   client: z.string().min(1),
   /**
    * The Zoho customer, chosen rather than matched.
@@ -133,9 +133,17 @@ const createZohoOrderInput = z.object({
 /** Orders being created right now on this server, to stop a double click */
 const inFlight = new Set<string>();
 
-type CreateOrderInput = z.infer<typeof createZohoOrderInput>;
+export type CreateOrderInput = z.infer<typeof createZohoOrderInput>;
 
-const createOrder = async (input: CreateOrderInput) => {
+/**
+ * Create the draft in Zoho: the customer, any pack codes the order needs, then
+ * the order itself. Shared with the Quote Builder's "Create Zoho draft", so an
+ * accepted quote goes through exactly the checks an LPO does.
+ *
+ * @param input - The order, validated
+ * @param options.notes - Replaces the LPO wording on the order's notes
+ */
+export const createOrder = async (input: CreateOrderInput, options: { notes?: string } = {}) => {
 
     /*
       Chosen from the Zoho list, which is the whole of the question answered.
@@ -410,6 +418,7 @@ const createOrder = async (input: CreateOrderInput) => {
         priced at.
       */
       notes:
+        options.notes ??
         `Created from ${input.poNumber ?? 'client LPO'} — check before confirming.` +
         (input.billingCurrency === 'AED'
           ? ''

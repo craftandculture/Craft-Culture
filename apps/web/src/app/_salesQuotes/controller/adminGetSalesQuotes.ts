@@ -43,6 +43,8 @@ const adminGetSalesQuotes = adminProcedure
         totalBottles: salesQuotes.totalBottles,
         totalUsd: salesQuotes.totalUsd,
         publishedAt: salesQuotes.publishedAt,
+        // small: sent, viewed, accepted, lost and the Zoho draft
+        options: salesQuotes.options,
         createdAt: salesQuotes.createdAt,
         updatedAt: salesQuotes.updatedAt,
       })

@@ -15,6 +15,7 @@ import useTRPC from '@/lib/trpc/browser';
 
 import { BELOW_COST_PREFIX, DEFAULT_VALID_DAYS } from '../constants';
 import type { QuoteFormState, QuoteLineDraft } from '../types';
+import QuoteDraftDialog from './QuoteDraftDialog';
 import QuoteLinePicker from './QuoteLinePicker';
 import QuoteLinesTable from './QuoteLinesTable';
 import QuoteSettingsPanel from './QuoteSettingsPanel';
@@ -157,6 +158,10 @@ const QuoteBuilderClient = () => {
     },
     onError: (error) => toast.error(describeSaveError(error.message, lines)),
   });
+
+  // the accepted quote whose Zoho draft is being created
+  const [draftFor, setDraftFor] = useState<string | null>(null);
+  const draftQuote = quotesQuery.data?.find((quote) => quote.id === draftFor);
 
   // a quote refused for a below-cost line, waiting on a typed reason
   const [belowCost, setBelowCost] = useState<{ id: string; message: string } | null>(null);
@@ -333,7 +338,22 @@ const QuoteBuilderClient = () => {
           onSetStatus={(id, status) => setStatus.mutate({ id, status })}
           onDelete={(id) => remove.mutate({ id })}
           onCopyLink={copyLink}
+          onCreateDraft={(id) => setDraftFor(id)}
         />
+
+        {draftQuote?.options?.acceptance ? (
+          <QuoteDraftDialog
+            quoteId={draftQuote.id}
+            quoteRef={draftQuote.quoteRef}
+            customerName={draftQuote.clientCompany || draftQuote.client}
+            acceptance={draftQuote.options.acceptance}
+            onDone={() => {
+              setDraftFor(null);
+              void invalidate();
+            }}
+            onClose={() => setDraftFor(null)}
+          />
+        ) : null}
 
         {belowCost ? (
           <ReasonDialog

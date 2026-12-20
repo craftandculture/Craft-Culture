@@ -12,6 +12,7 @@ import {
 import Badge from '@/app/_ui/components/Badge/Badge';
 import Button from '@/app/_ui/components/Button/Button';
 import Typography from '@/app/_ui/components/Typography/Typography';
+import type { SalesQuoteOptions } from '@/database/schema';
 
 export interface SalesQuoteRow {
   id: string;
@@ -24,6 +25,7 @@ export interface SalesQuoteRow {
   totalBottles: number;
   totalUsd: number;
   updatedAt: Date | string;
+  options: SalesQuoteOptions;
 }
 
 export interface SalesQuotesListProps {
@@ -33,6 +35,8 @@ export interface SalesQuotesListProps {
   onSetStatus: (id: string, status: 'draft' | 'published') => void;
   onDelete: (id: string) => void;
   onCopyLink: (slug: string) => void;
+  /** Open the acceptance and create its Zoho draft */
+  onCreateDraft: (id: string) => void;
 }
 
 const STATUS_COLOR = {
@@ -54,6 +58,7 @@ const SalesQuotesList = ({
   onSetStatus,
   onDelete,
   onCopyLink,
+  onCreateDraft,
 }: SalesQuotesListProps) => {
   if (!quotes.length) {
     return (
@@ -69,6 +74,8 @@ const SalesQuotesList = ({
     <div className="divide-y divide-border-muted rounded-lg border border-border-muted">
       {quotes.map((quote) => {
         const isPublished = quote.status === 'published';
+        const accepted = quote.options?.acceptance;
+        const draft = quote.options?.zohoDraft;
 
         return (
           <div
@@ -101,6 +108,15 @@ const SalesQuotesList = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-1">
+              {accepted && !draft ? (
+                <Button size="sm" colorRole="brand" onClick={() => onCreateDraft(quote.id)}>
+                  Create Zoho draft
+                </Button>
+              ) : null}
+              {draft ? (
+                <Badge colorRole="muted">{draft.salesOrderNumber ?? 'Zoho draft'}</Badge>
+              ) : null}
+
               <Button
                 size="sm"
                 colorRole="muted"

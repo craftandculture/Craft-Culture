@@ -178,7 +178,7 @@ const renderQuoteRow = (line: PreparedLine, labels: QuoteLabels) => {
   }
 
   return (
-    `<tr class="item" data-reg="${escapeHtml(line.region)}" data-s="${search}" data-maxc="${units}" data-unit="${line.unit}" ` +
+    `<tr class="item" data-reg="${escapeHtml(line.region)}" data-s="${search}" data-maxc="${units}" data-unit="${line.unit}"${line.index != null ? ` data-idx="${line.index}"` : ''} ` +
     `data-wine="${escapeHtml(line.wine)}" data-vtg="${escapeHtml(vintageText)}" data-fmt="${escapeHtml(formatText)}" data-note="${escapeHtml(note)}" data-avail="${units}" ` +
     `data-baed="${line.bottleAed}" data-busd="${line.bottleUsd}" data-caed="${unitAed}" data-cusd="${unitUsd}"${extraAttrs}${exportAttrs} onclick="rowClick(event,this)">` +
     `<td class="cb"><div class="qty"><button class="qb" onclick="event.stopPropagation();chg(event,-1)">&minus;</button>` +

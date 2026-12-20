@@ -47,6 +47,8 @@ export interface PreparedLine {
   unitUsdExact: number;
   baseKey: string;
   vintageYear: number;
+  /** The line's position in the quote as stored, for the accept form */
+  index?: number;
 }
 
 /** A quote line as held in the builder's local editing state. */
