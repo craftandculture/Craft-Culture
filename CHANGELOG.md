@@ -1,3 +1,9 @@
+## [2.1.302](https://github.com/craftandculture/Craft-Culture/compare/v2.1.301...v2.1.302) (2026-12-20)
+
+### Bug Fixes
+
+* **wms:** batch 3 of the warehouse review — what slows and confuses the floor ([a037127](https://github.com/craftandculture/Craft-Culture/commit/a037127b6417b159f0401f1afe829465b957e63b))
+
 ## [2.1.301](https://github.com/craftandculture/Craft-Culture/compare/v2.1.300...v2.1.301) (2026-12-20)
 
 ### Bug Fixes
