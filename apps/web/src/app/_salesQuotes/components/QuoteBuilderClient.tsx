@@ -5,17 +5,25 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
+import dubaiToday from '@/app/_teamTasks/utils/dubaiToday';
 import Button from '@/app/_ui/components/Button/Button';
 import Card from '@/app/_ui/components/Card/Card';
 import CardContent from '@/app/_ui/components/Card/CardContent';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import useTRPC from '@/lib/trpc/browser';
 
+
+import { DEFAULT_VALID_DAYS } from '../constants';
 import type { QuoteFormState, QuoteLineDraft } from '../types';
 import QuoteLinePicker from './QuoteLinePicker';
 import QuoteLinesTable from './QuoteLinesTable';
 import QuoteSettingsPanel from './QuoteSettingsPanel';
 import SalesQuotesList from './SalesQuotesList';
+import quoteTotals from '../utils/quoteTotals';
+
+/** Today plus `days` in the UAE, as the date input wants it */
+const uaeDatePlus = (days: number) =>
+  dubaiToday(new Date(Date.now() + days * 24 * 60 * 60 * 1000));
 
 /** Matches how the recent hand-built quotes were configured. */
 const emptyForm = (): QuoteFormState => ({
@@ -28,7 +36,8 @@ const emptyForm = (): QuoteFormState => ({
   eyebrow: 'Indicative Quotation',
   h1: 'Fine Wine Quotation',
   subtitle: '',
-  validUntil: '',
+  // a quote cannot be published without one, so start with the standard term
+  validUntil: uaeDatePlus(DEFAULT_VALID_DAYS),
   promoUntil: '',
   orderUnit: 'bottle',
   bottlesOnly: false,
@@ -270,14 +279,11 @@ const QuoteBuilderClient = () => {
     [lines],
   );
 
-  const totals = useMemo(() => {
-    const bottles = lines.reduce((sum, line) => sum + (line.avail || 0), 0);
-    const usd = lines.reduce(
-      (sum, line) => sum + (line.qty || 0) * (line.busd || 0),
-      0,
-    );
-    return { bottles, usd };
-  }, [lines]);
+  // the same sum the dashboard stores, so the two can never disagree
+  const totals = useMemo(
+    () => quoteTotals(lines, form.orderUnit),
+    [lines, form.orderUnit],
+  );
 
   if (!isEditing) {
     return (
@@ -392,6 +398,7 @@ const QuoteBuilderClient = () => {
           </Typography>
           <QuoteLinesTable
             lines={lines}
+            orderUnit={form.orderUnit}
             london={londonQuery.data?.prices ?? {}}
             askingLondon={askLondon.isPending ? askLondon.variables?.lwin18 : undefined}
             onAskLondon={(lwin18) => askLondon.mutate({ lwin18 })}

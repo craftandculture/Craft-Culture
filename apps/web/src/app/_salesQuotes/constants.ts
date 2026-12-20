@@ -1,3 +1,5 @@
+import USD_TO_AED from '@/lib/currency/usdToAed';
+
 /**
  * Shared constants for the sales-quote renderer.
  *
@@ -5,8 +7,19 @@
  * Python builder and this renderer produce identical markup.
  */
 
-/** Rate used to derive AED when a line carries no sheet-native AED price. */
-export const AED_PER_USD = 3.6725;
+/**
+ * Rate used to derive AED when a line carries no sheet-native AED price.
+ *
+ * The app's one dirham peg, not a copy of it, so a quote converts at the same
+ * rate as every other screen.
+ */
+export const AED_PER_USD = USD_TO_AED;
+
+/** The Bottle Store's onward UAE price column, standard on every TBS quote */
+export const TBS_EXTRA_COL = { label: 'TBS UAE × 1.18', multiplier: 1.18 };
+
+/** Days a new quote stays valid unless the builder changes it */
+export const DEFAULT_VALID_DAYS = 14;
 
 /** Pseudo-region always rendered as the last section of a quote. */
 export const INBOUND = 'Inbound — In Transit';

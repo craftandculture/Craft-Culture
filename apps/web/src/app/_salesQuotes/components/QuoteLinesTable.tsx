@@ -13,6 +13,8 @@ import LondonCheck, { type LondonMarket } from './LondonCheck';
 
 export interface QuoteLinesTableProps {
   lines: QuoteLineDraft[];
+  /** On a case quote the client orders whole cases only */
+  orderUnit: 'bottle' | 'case';
   /** London in-bond market per LWIN18, for 75cl lines already priced */
   london: Record<string, LondonMarket>;
   askingLondon?: string;
@@ -32,6 +34,7 @@ export interface QuoteLinesTableProps {
  */
 const QuoteLinesTable = ({
   lines,
+  orderUnit,
   london,
   askingLondon,
   onAskLondon,
@@ -51,7 +54,10 @@ const QuoteLinesTable = ({
   return (
     <div className="space-y-2">
       {lines.map((line, index) => {
-        const repack = !!(line.qty && line.pack > 1 && line.qty % line.pack);
+        const partCase = !!(line.qty && line.pack > 1 && line.qty % line.pack);
+        // a case quote offers whole cases, so a part case is rounded down
+        const repack = orderUnit === 'bottle' && partCase;
+        const wholeCases = orderUnit === 'case' && partCase;
 
         return (
           <div
@@ -84,6 +90,12 @@ const QuoteLinesTable = ({
               </div>
 
               {repack ? <Badge colorRole="warning">Repack</Badge> : null}
+              {wholeCases ? (
+                <Badge colorRole="warning">
+                  Offered as {Math.floor(line.qty / line.pack)} case
+                  {Math.floor(line.qty / line.pack) === 1 ? '' : 's'}
+                </Badge>
+              ) : null}
 
               <Button
                 size="sm"

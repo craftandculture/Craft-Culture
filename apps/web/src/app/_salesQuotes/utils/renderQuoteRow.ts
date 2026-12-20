@@ -156,8 +156,10 @@ const renderQuoteRow = (line: PreparedLine, labels: QuoteLabels) => {
   let extraCell = '';
   let extraAttrs = '';
   if (labels.extraCol) {
-    const extraAed = Math.round(unitAed * labels.extraCol.multiplier);
-    const extraUsd = Math.round(unitUsd * labels.extraCol.multiplier);
+    // multiplied before rounding: rounding first, then again, drifted by up to
+    // a dirham a bottle against the TBS sheet
+    const extraAed = Math.round(line.unitAedExact * labels.extraCol.multiplier);
+    const extraUsd = Math.round(line.unitUsdExact * labels.extraCol.multiplier);
     extraAttrs = ` data-xaed="${extraAed}" data-xusd="${extraUsd}"`;
     extraCell =
       `<td class="p xc" data-label="${escapeHtml(labels.extraCol.label)}" ` +
@@ -167,8 +169,8 @@ const renderQuoteRow = (line: PreparedLine, labels: QuoteLabels) => {
   let scenarioCells = '';
   if (labels.gpScenarios?.length) {
     const multiplier = labels.extraCol?.multiplier ?? 1;
-    const baseAed = Math.round(unitAed * multiplier);
-    const baseUsd = Math.round(unitUsd * multiplier);
+    const baseAed = Math.round(line.unitAedExact * multiplier);
+    const baseUsd = Math.round(line.unitUsdExact * multiplier);
     extraAttrs += ` data-saed="${baseAed}" data-susd="${baseUsd}"`;
     scenarioCells =
       '<td class="sc sell first" data-label="Sell"></td>' +

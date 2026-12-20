@@ -39,6 +39,12 @@ export interface PreparedLine {
   bottleUsd: number;
   caseAed: number;
   caseUsd: number;
+  /**
+   * The price of one ordering unit before rounding, which a derived column
+   * (TBS × 1.18, a GP scenario) multiplies so it rounds once, not twice
+   */
+  unitAedExact: number;
+  unitUsdExact: number;
   baseKey: string;
   vintageYear: number;
 }
