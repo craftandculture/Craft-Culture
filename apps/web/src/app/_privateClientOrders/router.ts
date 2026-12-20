@@ -1,4 +1,5 @@
 import adminGetWarehouseUpdateSettings from '@/app/_warehouseUpdates/controller/adminGetWarehouseUpdateSettings';
+import adminSendPartnerSummaryCopy from '@/app/_warehouseUpdates/controller/adminSendPartnerSummaryCopy';
 import adminSendPartnerSummaryNow from '@/app/_warehouseUpdates/controller/adminSendPartnerSummaryNow';
 import adminSetWarehouseUpdateSettings from '@/app/_warehouseUpdates/controller/adminSetWarehouseUpdateSettings';
 import { createTRPCRouter } from '@/lib/trpc/trpc';
@@ -172,6 +173,7 @@ const privateClientOrdersRouter = createTRPCRouter({
   adminGetWarehouseUpdateSettings,
   adminSetWarehouseUpdateSettings,
   adminSendPartnerSummaryNow,
+  adminSendPartnerSummaryCopy,
   // Manual invoicing of delivered lines
   adminGetOrderInvoicing,
   adminMarkDeliveredInvoicePending,

@@ -62,19 +62,29 @@ const boxLabel = (tier: string | null) => (tier ? `${tier.charAt(0).toUpperCase(
  * @param now - The moment
  * @param options.resend - Send one partner's summary live now, as it stood at
  *   `now` (a summary that went to Kevin's shadow inbox instead): see
- *   adminSendPartnerSummaryNow
+ *   adminSendPartnerSummaryNow. With `copy`, rebuild it for Kevin only: see
+ *   adminSendPartnerSummaryCopy
  * @returns What happened this run
  */
 const sendPartnerSummaries = async (
   now: Date = new Date(),
-  options: { resend?: { partnerId: string; dedupeKey: string } } = {},
+  options: {
+    resend?: {
+      partnerId: string;
+      dedupeKey: string;
+      /** Kevin's inbox only, logged as info so it never counts as a partner's summary */
+      copy?: boolean;
+      /** Leave out moves after this, to rebuild a summary as it was sent */
+      until?: Date;
+    };
+  } = {},
 ) => {
   const { resend } = options;
   const result = { due: false, sent: 0, failed: 0, skipped: 0 };
   if (!resend && !isSummaryTime(now)) return result;
   result.due = true;
 
-  const mode = resend ? 'live' : await getPartnerSummaryMode();
+  const mode = resend ? (resend.copy ? 'shadow' : 'live') : await getPartnerSummaryMode();
   const today = gulfTime(now);
   const dayStart = new Date(Date.UTC(today.year, today.month, today.date, -4));
   const day = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Dubai' }).format(now);
@@ -138,6 +148,7 @@ const sendPartnerSummaries = async (
     const stage = RANK[move.newStatus];
     if (!move.partnerId || !stage) continue;
     if (resend && move.partnerId !== resend.partnerId) continue;
+    if (resend?.until && move.at > resend.until) continue;
     if (move.at <= (coveredUntil.get(move.partnerId) ?? dayStart)) continue;
     const orders = byPartner.get(move.partnerId) ?? new Map();
     const seen = orders.get(move.orderId);
@@ -224,7 +235,7 @@ const sendPartnerSummaries = async (
       mode,
     );
     await finish({
-      status: outcome.status,
+      status: resend?.copy && outcome.status !== 'failed' ? 'info' : outcome.status,
       sentMode: mode,
       sentTo: outcome.sentTo,
       sentAt: outcome.status === 'failed' ? null : new Date(),
