@@ -1,3 +1,9 @@
+## [2.1.306](https://github.com/craftandculture/Craft-Culture/compare/v2.1.305...v2.1.306) (2026-12-20)
+
+### Features
+
+* Home shows "From your agents", and the agent team gets its own key ([9907e8e](https://github.com/craftandculture/Craft-Culture/commit/9907e8e993facf978e3203afd58b80134046b0f0))
+
 ## [2.1.305](https://github.com/craftandculture/Craft-Culture/compare/v2.1.304...v2.1.305) (2026-12-20)
 
 ### Features
