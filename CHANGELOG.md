@@ -1,3 +1,9 @@
+## [2.1.311](https://github.com/craftandculture/Craft-Culture/compare/v2.1.310...v2.1.311) (2026-12-21)
+
+### Bug Fixes
+
+* cold room humidity now warns in [#warehouse](https://github.com/craftandculture/Craft-Culture/issues/warehouse)-data at 50% or less (was below 55%) ([880535c](https://github.com/craftandculture/Craft-Culture/commit/880535c648a734e83e9633d6be211af39fe57c22))
+
 ## [2.1.310](https://github.com/craftandculture/Craft-Culture/compare/v2.1.309...v2.1.310) (2026-12-20)
 
 ### Tests
