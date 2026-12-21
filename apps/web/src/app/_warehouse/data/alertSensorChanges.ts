@@ -66,7 +66,7 @@ const alertSensorChanges = async (
           now === 'high'
             ? `⚠️ *${limits.name}* is ${value}, above ${limits.max} ${limits.unit}`
             : now === 'low'
-              ? `⚠️ *${limits.name}* is ${value}, below ${limits.min} ${limits.unit}`
+              ? `⚠️ *${limits.name}* is ${value}, at or below ${limits.min} ${limits.unit}`
               : `✅ *${limits.name}* is back in range: ${value}`,
         );
       }

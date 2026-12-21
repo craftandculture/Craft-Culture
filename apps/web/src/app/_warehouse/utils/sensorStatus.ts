@@ -13,7 +13,7 @@ import { SENSOR_LIMITS } from '../constants/sensorLimits';
 const sensorStatus = (sensorId: string, value: number) => {
   const limits = SENSOR_LIMITS[sensorId];
   if (limits?.max !== undefined && value > limits.max) return 'high' as const;
-  if (limits?.min !== undefined && value < limits.min) return 'low' as const;
+  if (limits?.min !== undefined && value <= limits.min) return 'low' as const;
   return 'ok' as const;
 };
 

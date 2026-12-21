@@ -55,7 +55,7 @@ const sendDailySensorSummary = async () => {
     const outside = (r.values ?? []).filter(
       (v) =>
         (limits.max !== undefined && v > limits.max) ||
-        (limits.min !== undefined && v < limits.min),
+        (limits.min !== undefined && v <= limits.min),
     ).length;
     const range = `${fmt(r.low)}–${fmt(r.high)} ${limits.unit} (avg ${fmt(r.avg)})`;
 
