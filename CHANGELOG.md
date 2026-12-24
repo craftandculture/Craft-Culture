@@ -1,3 +1,9 @@
+## [2.1.312](https://github.com/craftandculture/Craft-Culture/compare/v2.1.311...v2.1.312) (2026-12-24)
+
+### Features
+
+* City Drinks records the payment date and their invoice number when a client has paid, and every order shows Paid or Hold ([3ca4c87](https://github.com/craftandculture/Craft-Culture/commit/3ca4c87542a6406cf9d8a771f2a266341538024e))
+
 ## [2.1.311](https://github.com/craftandculture/Craft-Culture/compare/v2.1.310...v2.1.311) (2026-12-21)
 
 ### Bug Fixes
