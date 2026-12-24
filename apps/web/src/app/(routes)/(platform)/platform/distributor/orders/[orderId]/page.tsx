@@ -30,6 +30,9 @@ import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import ActivityTimeline from '@/app/_privateClientOrders/components/ActivityTimeline';
+import ClientPaymentFields from '@/app/_privateClientOrders/components/ClientPaymentFields';
+import type { ClientPaymentDetails } from '@/app/_privateClientOrders/components/ClientPaymentFields';
+import ClientPaymentStrip from '@/app/_privateClientOrders/components/ClientPaymentStrip';
 import DeliveryPhotoUpload from '@/app/_privateClientOrders/components/DeliveryPhotoUpload';
 import DistributorSkuCard from '@/app/_privateClientOrders/components/DistributorSkuCard';
 import OrderNoteComposer from '@/app/_privateClientOrders/components/OrderNoteComposer';
@@ -40,7 +43,9 @@ import StockStatusSection from '@/app/_privateClientOrders/components/StockStatu
 import WorkflowStepper from '@/app/_privateClientOrders/components/WorkflowStepper';
 import { DELIVERY_STAGE_STATUSES } from '@/app/_privateClientOrders/constants';
 import describePcoLine from '@/app/_privateClientOrders/utils/describePcoLine';
+import isClientPaymentComplete from '@/app/_privateClientOrders/utils/isClientPaymentComplete';
 import summarisePcoQuantities from '@/app/_privateClientOrders/utils/summarisePcoQuantities';
+import todayInDubai from '@/app/_privateClientOrders/utils/todayInDubai';
 import AlertDialog from '@/app/_ui/components/AlertDialog/AlertDialog';
 import AlertDialogAction from '@/app/_ui/components/AlertDialog/AlertDialogAction';
 import AlertDialogCancel from '@/app/_ui/components/AlertDialog/AlertDialogCancel';
@@ -106,6 +111,8 @@ interface PendingConfirm {
   body: string;
   confirmLabel: string;
   run: () => void;
+  /** Ask for the payment date and invoice number before confirming */
+  asksClientPayment?: boolean;
 }
 
 /**
@@ -122,6 +129,10 @@ const DistributorOrderDetailPage = () => {
   const queryClient = useQueryClient();
   const [currency, setCurrency] = useState<Currency>('AED');
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
+  const [clientPayment, setClientPayment] = useState<ClientPaymentDetails>({
+    paidOn: todayInDubai(),
+    reference: '',
+  });
 
   const { data: order, isLoading, error, refetch } = useQuery({
     ...api.privateClientOrders.distributorGetOne.queryOptions({ id: orderId }),
@@ -142,6 +153,9 @@ const DistributorOrderDetailPage = () => {
     mutationFn: (status: string) =>
       trpcClient.privateClientOrders.distributorUpdateStatus.mutate({
         orderId,
+        ...(status === 'client_paid'
+          ? { paidOn: clientPayment.paidOn, paymentReference: clientPayment.reference.trim() }
+          : {}),
         status: status as
           | 'awaiting_client_payment'
           | 'client_paid'
@@ -446,9 +460,9 @@ const DistributorOrderDetailPage = () => {
           label: 'Confirm Client Payment',
           status: 'client_paid',
           icon: IconCheck,
-          hint: 'When the client has paid you in full, confirm it here.',
+          hint: 'When the client has paid you in full, confirm it here with the payment date and your invoice number.',
           confirm:
-            'Confirm that the client has paid you in full. This cannot be undone from the portal.',
+            'Confirm that the client has paid you in full. The order then shows as paid and ready for collection and delivery. This cannot be undone from the portal.',
         };
       // The same payment steps the order list offers, so the Pay C&C task can be done here.
       // Delivery scheduling for these statuses stays in the delivery card below.
@@ -546,6 +560,7 @@ const DistributorOrderDetailPage = () => {
             hint: nextAction.hint,
             confirm: nextAction.confirm,
             run: () => updateStatus.mutate(nextAction.status),
+            asksClientPayment: nextAction.status === 'client_paid',
             isPending: updateStatus.isPending,
           }
         : (DELIVERY_STAGE_STATUSES as readonly string[]).includes(order.status) &&
@@ -737,6 +752,9 @@ const DistributorOrderDetailPage = () => {
           </div>
         </div>
 
+        {/* Paid or hold, so whoever collects or delivers knows at a glance */}
+        <ClientPaymentStrip order={order} />
+
         {/* Next step: the one status change waiting on the distributor, first on the page */}
         {nextStep && (
           <Card className="border-2 border-fill-warning/50 bg-fill-warning/5">
@@ -765,14 +783,16 @@ const DistributorOrderDetailPage = () => {
                 className="w-full shrink-0 sm:w-auto"
                 disabled={nextStep.isPending}
                 isDisabled={nextStep.isPending}
-                onClick={() =>
+                onClick={() => {
+                  setClientPayment({ paidOn: todayInDubai(), reference: '' });
                   setPendingConfirm({
                     title: nextStep.label,
                     body: nextStep.confirm,
                     confirmLabel: nextStep.label,
                     run: nextStep.run,
-                  })
-                }
+                    asksClientPayment: 'asksClientPayment' in nextStep && !!nextStep.asksClientPayment,
+                  });
+                }}
               >
                 <ButtonContent iconLeft={nextStep.icon} isLoading={nextStep.isPending}>
                   {nextStep.label}
@@ -1845,6 +1865,9 @@ const DistributorOrderDetailPage = () => {
               {pendingConfirm?.title} · {order.orderNumber}
             </AlertDialogTitle>
             <AlertDialogDescription>{pendingConfirm?.body}</AlertDialogDescription>
+            {pendingConfirm?.asksClientPayment && (
+              <ClientPaymentFields value={clientPayment} onChange={setClientPayment} />
+            )}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
@@ -1856,6 +1879,9 @@ const DistributorOrderDetailPage = () => {
               <Button
                 type="button"
                 colorRole="brand"
+                disabled={
+                  !!pendingConfirm?.asksClientPayment && !isClientPaymentComplete(clientPayment)
+                }
                 onClick={() => {
                   pendingConfirm?.run();
                   setPendingConfirm(null);

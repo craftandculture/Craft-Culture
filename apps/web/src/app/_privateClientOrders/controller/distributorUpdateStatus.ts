@@ -13,6 +13,7 @@ import { distributorProcedure } from '@/lib/trpc/procedures';
 import assertDistributorSku from '../utils/assertDistributorSku';
 import distributorOrderView from '../utils/distributorOrderView';
 import ensureClientVerified from '../utils/ensureClientVerified';
+import paymentDateFromDay from '../utils/paymentDateFromDay';
 
 
 type PrivateClientOrderStatus = (typeof privateClientOrderStatus.enumValues)[number];
@@ -57,6 +58,10 @@ const updateStatusSchema = z.object({
     'delivered',
   ]),
   notes: z.string().optional(),
+  /** Client paid: the day the client paid (YYYY-MM-DD); today when left out */
+  paidOn: z.string().optional(),
+  /** Client paid: the distributor's invoice or receipt number for the payment */
+  paymentReference: z.string().trim().max(120).optional(),
 });
 
 /**
@@ -74,7 +79,7 @@ const updateStatusSchema = z.object({
 const distributorUpdateStatus = distributorProcedure
   .input(updateStatusSchema)
   .mutation(async ({ input, ctx: { partnerId, user } }) => {
-    const { orderId, status, notes } = input;
+    const { orderId, status, notes, paidOn, paymentReference } = input;
 
     // Get current order
     const [orderResult] = await db
@@ -124,7 +129,24 @@ const distributorUpdateStatus = distributorProcedure
       });
     }
 
+    // Client paid: when the client paid and against which invoice, so collection
+    // and C&C's payment request can rely on the portal instead of chat
+    let clientPaidAt: Date | null = null;
     if (status === 'client_paid') {
+      if (!paymentReference || paymentReference.length < 2) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Enter your invoice or receipt number for the client payment.',
+        });
+      }
+      clientPaidAt = paidOn ? paymentDateFromDay(paidOn) : new Date();
+      if (!clientPaidAt) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'The payment date must be today or earlier.',
+        });
+      }
+
       // The distributor's bundle SKU must be on the order (City Drinks)
       await assertDistributorSku(orderId);
 
@@ -142,7 +164,9 @@ const distributorUpdateStatus = distributorProcedure
     // Add specific timestamp based on status
     const now = new Date();
     if (status === 'client_paid') {
-      updateData.clientPaidAt = now;
+      updateData.clientPaidAt = clientPaidAt ?? now;
+      updateData.clientPaymentReference = paymentReference;
+      updateData.clientPaymentConfirmedBy = user.id;
     } else if (status === 'distributor_paid') {
       updateData.distributorPaidAt = now;
     } else if (status === 'with_distributor') {
@@ -187,7 +211,15 @@ const distributorUpdateStatus = distributorProcedure
       action: `Status changed to ${status}`,
       previousStatus: order.status,
       newStatus: status,
-      notes,
+      notes:
+        status === 'client_paid' && clientPaidAt
+          ? [
+              `Client paid on ${clientPaidAt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Dubai' })} · ref ${paymentReference}`,
+              notes,
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : notes,
     });
 
     /*

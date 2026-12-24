@@ -47,8 +47,13 @@ import {
   DISTRIBUTOR_SKU_LOCKED_STATUSES,
   DISTRIBUTOR_STAGES,
 } from '../constants';
+import ClientPaymentChip from './ClientPaymentChip';
+import ClientPaymentFields from './ClientPaymentFields';
+import type { ClientPaymentDetails } from './ClientPaymentFields';
 import PrivateOrderStatusBadge from './PrivateOrderStatusBadge';
 import type { DistributorOrder } from '../utils/distributorOrderView';
+import isClientPaymentComplete from '../utils/isClientPaymentComplete';
+import todayInDubai from '../utils/todayInDubai';
 
 type Currency = 'USD' | 'AED';
 
@@ -114,7 +119,7 @@ const nextStepFor = (status: string): { label: string; yours: boolean } | null =
 /** What each quick action records, shown before it is confirmed */
 const actionConfirmCopy: Record<string, string> = {
   client_paid:
-    'Confirm that the client has paid you in full. Your invoice must already be on the order. This cannot be undone from the portal.',
+    'Confirm that the client has paid you in full. The order then shows as paid and ready for collection and delivery. This cannot be undone from the portal.',
   awaiting_distributor_payment:
     'Record that your payment to Craft & Culture is being raised.',
   distributor_paid:
@@ -198,6 +203,10 @@ const DistributorOrdersList = () => {
     label: string;
     status: string;
   } | null>(null);
+  const [clientPayment, setClientPayment] = useState<ClientPaymentDetails>({
+    paidOn: todayInDubai(),
+    reference: '',
+  });
 
   // Tab counts come from the dashboard, which counts the same status groups
   const { data: counts } = useQuery({
@@ -246,9 +255,12 @@ const DistributorOrdersList = () => {
     stageFilter !== 'all' || !!queueFilter || skuMissingFilter || idleFilter || !!search;
 
   const updateStatus = useMutation({
-    mutationFn: (params: { orderId: string; status: string }) =>
+    mutationFn: (params: { orderId: string; status: string; payment?: ClientPaymentDetails }) =>
       trpcClient.privateClientOrders.distributorUpdateStatus.mutate({
         orderId: params.orderId,
+        ...(params.payment
+          ? { paidOn: params.payment.paidOn, paymentReference: params.payment.reference.trim() }
+          : {}),
         status: params.status as
           | 'awaiting_client_payment'
           | 'client_paid'
@@ -508,7 +520,10 @@ const DistributorOrdersList = () => {
         const next = nextStepFor(row.original.status);
         return (
           <div className="flex flex-col items-start gap-1">
-            <PrivateOrderStatusBadge status={row.original.status} />
+            <div className="flex flex-wrap items-center gap-1">
+              <PrivateOrderStatusBadge status={row.original.status} />
+              <ClientPaymentChip order={row.original} />
+            </div>
             {next && (
               <Typography
                 variant="bodyXs"
@@ -563,14 +578,15 @@ const DistributorOrdersList = () => {
                   {availableActions.map((action) => (
                     <DropdownMenuItem
                       key={action.status}
-                      onSelect={() =>
+                      onSelect={() => {
+                        setClientPayment({ paidOn: todayInDubai(), reference: '' });
                         setPendingAction({
                           orderId: row.original.id,
                           orderNumber: row.original.orderNumber,
                           label: action.label,
                           status: action.status,
-                        })
-                      }
+                        });
+                      }}
                       disabled={updateStatus.isPending}
                     >
                       <Icon icon={action.icon} size="sm" className="mr-2" />
@@ -883,7 +899,10 @@ const DistributorOrdersList = () => {
                           </span>
                         )}
                       </div>
-                      <PrivateOrderStatusBadge status={order.status} />
+                      <div className="flex flex-col items-end gap-1">
+                        <PrivateOrderStatusBadge status={order.status} />
+                        <ClientPaymentChip order={order} />
+                      </div>
                     </div>
                     <div className="flex min-w-0 items-center gap-1.5">
                       <Typography variant="bodySm" className="truncate font-medium">
@@ -992,6 +1011,13 @@ const DistributorOrdersList = () => {
             <AlertDialogDescription>
               {pendingAction ? actionConfirmCopy[pendingAction.status] ?? '' : ''}
             </AlertDialogDescription>
+            {pendingAction?.status === 'client_paid' && (
+              <ClientPaymentFields
+                value={clientPayment}
+                onChange={setClientPayment}
+                disabled={updateStatus.isPending}
+              />
+            )}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
@@ -1003,7 +1029,11 @@ const DistributorOrdersList = () => {
               <Button
                 type="button"
                 colorRole="brand"
-                disabled={updateStatus.isPending}
+                disabled={
+                  updateStatus.isPending ||
+                  (pendingAction?.status === 'client_paid' &&
+                    !isClientPaymentComplete(clientPayment))
+                }
                 onClick={(event) => {
                   // Stay open until the change lands, so a failure is seen here
                   event.preventDefault();
@@ -1011,6 +1041,8 @@ const DistributorOrdersList = () => {
                     updateStatus.mutate({
                       orderId: pendingAction.orderId,
                       status: pendingAction.status,
+                      payment:
+                        pendingAction.status === 'client_paid' ? clientPayment : undefined,
                     });
                   }
                 }}
