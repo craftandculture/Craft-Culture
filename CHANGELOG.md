@@ -1,3 +1,9 @@
+## [2.1.313](https://github.com/craftandculture/Craft-Culture/compare/v2.1.312...v2.1.313) (2026-12-28)
+
+### Features
+
+* nightly stock checker scans Stock Explorer, fixes safe blanks on its own (shadow mode first) and queues the rest for one-click review ([1b8e3da](https://github.com/craftandculture/Craft-Culture/commit/1b8e3da82490fae7710671189fc6f85ff919075d))
+
 ## [2.1.312](https://github.com/craftandculture/Craft-Culture/compare/v2.1.311...v2.1.312) (2026-12-24)
 
 ### Features
