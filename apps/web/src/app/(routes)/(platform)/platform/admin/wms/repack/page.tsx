@@ -27,6 +27,7 @@ import CardContent from '@/app/_ui/components/Card/CardContent';
 import Icon from '@/app/_ui/components/Icon/Icon';
 import Typography from '@/app/_ui/components/Typography/Typography';
 import LocationBadge from '@/app/_wms/components/LocationBadge';
+import PhotoCapture from '@/app/_wms/components/PhotoCapture';
 import ScanInput from '@/app/_wms/components/ScanInput';
 import useLabelOwner from '@/app/_wms/hooks/useLabelOwner';
 import usePrint from '@/app/_wms/hooks/usePrint';
@@ -157,6 +158,8 @@ const WMSRepackPage = () => {
   const [error, setError] = useState<string>('');
   const [isSourceScanning, setIsSourceScanning] = useState(false);
   const [repackResult, setRepackResult] = useState<RepackResult | null>(null);
+  // Optional photos of the finished repack (added after it is saved)
+  const [repackPhotos, setRepackPhotos] = useState<string[]>([]);
 
   /*
     One key per attempt, kept until the repack succeeds or is reset: a reply
@@ -165,6 +168,23 @@ const WMSRepackPage = () => {
   */
   const attemptKeyRef = useRef<string | null>(null);
   const attemptKey = () => (attemptKeyRef.current ??= crypto.randomUUID());
+
+  const addRepackPhoto = useMutation({
+    ...api.wms.admin.operations.addRepackPhoto.mutationOptions(),
+  });
+
+  /** Upload an optional photo against the repack just saved */
+  const handleUploadRepackPhoto = async (file: string, filename: string, fileType: string) => {
+    if (!repackResult) throw new Error('No repack to add a photo to');
+    const result = await addRepackPhoto.mutateAsync({
+      repackNumber: repackResult.repackNumber,
+      file,
+      filename,
+      fileType: fileType as 'image/png' | 'image/jpeg' | 'image/jpg' | 'image/webp',
+    });
+    setRepackPhotos((photos) => [...photos, result.url]);
+    return result.url;
+  };
 
   // Repack mutation
   const { mutate: executeRepack, isPending: isRepacking } = useMutation({
@@ -357,6 +377,7 @@ const WMSRepackPage = () => {
 
   const handleReset = () => {
     attemptKeyRef.current = null;
+    setRepackPhotos([]);
     setStep('scan-source-bay');
     setSourceLocation(null);
     setDestinationLocation(null);
@@ -1345,6 +1366,25 @@ const WMSRepackPage = () => {
                 Print {getTotalLabels()} Labels
               </ButtonContent>
             </Button>
+
+            {/* Optional: a photo of the repacked case, after everything else */}
+            <Card>
+              <CardContent className="p-4">
+                <Typography variant="headingSm" className="mb-1">
+                  Add photo (optional)
+                </Typography>
+                <Typography variant="bodyXs" colorRole="muted" className="mb-3">
+                  A photo of the repacked case, for the record. Skip if not needed.
+                </Typography>
+                <PhotoCapture
+                  photos={repackPhotos}
+                  onPhotosChange={setRepackPhotos}
+                  onUpload={handleUploadRepackPhoto}
+                  addsUploadedPhoto
+                  maxPhotos={3}
+                />
+              </CardContent>
+            </Card>
 
             <div className="flex gap-3">
               <Button variant="outline" size="lg" className="flex-1" asChild>

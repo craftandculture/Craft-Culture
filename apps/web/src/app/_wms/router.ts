@@ -9,6 +9,7 @@ import { createTRPCRouter } from '@/lib/trpc/trpc';
 import adminAddBay from './controller/adminAddBay';
 import adminAddCaseToPallet from './controller/adminAddCaseToPallet';
 import adminAddOrdersToBatch from './controller/adminAddOrdersToBatch';
+import adminAddRepackPhoto from './controller/adminAddRepackPhoto';
 import adminAddToStock from './controller/adminAddToStock';
 import adminAddZohoOrdersToBatch from './controller/adminAddZohoOrdersToBatch';
 import adminAdjustStockQuantity from './controller/adminAdjustStockQuantity';
@@ -202,6 +203,8 @@ const operationsRouter = createTRPCRouter({
   getStockAtLocation: adminGetStockAtLocation,
   transfer: adminTransferStock,
   repack: adminRepack,
+  // Optional photo after a repack is saved
+  addRepackPhoto: adminAddRepackPhoto,
   reverseRepack: adminReverseRepack,
 });
 

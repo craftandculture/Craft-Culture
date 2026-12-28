@@ -11,7 +11,7 @@
  */
 
 import { TRPCError } from '@trpc/server';
-import { and, eq, inArray, isNull, like, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, isNull, like, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import db from '@/database/client';
@@ -30,8 +30,10 @@ const adminReverseRepack = wmsOperatorProcedure
   .mutation(async ({ input, ctx }) => {
     const { repackNumber } = input;
 
+    // Every column but the photos, which a deploy whose migration has not run lacks
+    const { photos: _photos, ...repackColumns } = getTableColumns(wmsRepacks);
     const [repack] = await db
-      .select()
+      .select(repackColumns)
       .from(wmsRepacks)
       .where(eq(wmsRepacks.repackNumber, repackNumber));
 

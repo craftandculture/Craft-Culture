@@ -38,6 +38,10 @@
       "schedule": "*/15 * * * *"
     },
     {
+      "path": "/api/cron/stock-check",
+      "schedule": "0 22 * * *"
+    },
+    {
       "path": "/api/cron/end-of-day",
       "schedule": "0 14 * * 1-5"
     },

@@ -352,6 +352,56 @@ and until then the line drops out of the consumer catalogue feeds as unpriced.
 
 ---
 
+### 7c. Stock checker (nightly, Dec 2026)
+**Where**: the **Stock checks** card above the Stock Explorer tiles → **Review**
+(one finding at a time) and **Fixed overnight** (with Undo). Code in
+`_stockCheck/`; cron `/api/cron/stock-check` at 22:00 UTC (02:00 Dubai).
+
+Deterministic checks, not an LLM. `planStockChecks` is pure and unit-tested;
+`loadStockCheckInputs` reads the data once per run and reuses the same rules
+as the screens (`describePackMismatch`, `findStockCounterDrift`,
+`planLedgerReconcile`, `pricingRowFlags` × `onPriceListConditions`,
+`getCollectorStockHolds`, `planSkuCleanup`), so counts agree with them.
+
+**Fixes on its own** (each logged in `stock_check_fixes` with before/after;
+Undo restores the old value only if nobody has changed it since):
+- Dashes a raw 18-digit LWIN (unless a dashed twin already sits in the bay)
+- Fills a blank producer from `lwin_wines`, and a blank region/country on the
+  product record
+- Copies the shipment's re-export BOE onto a blank line; a repacked line takes
+  the BOE (and lot) of the line it came from first
+- Merges exact duplicate rows (`mergeDuplicateStockRows`; a merge cannot be
+  undone automatically — its log line lists the lines joined)
+- Puts reserved/available back in line with active holds where the holds fit
+  on the shelf (`repairStockCounters`)
+
+**Never touched automatically**: LWIN re-keys, pack, owner, quantity, for-sale,
+price. Those go to review, with the existing staff action on the card (Fix
+pack, Update BOE, Set wine details, Hold for the owner, or a link to the
+Pricing Manager / shipment / Zoho Codes).
+
+**Shadow mode** is on unless `STOCK_CHECK_SHADOW=off`: fixes are recorded as
+"would fix" and nothing is written. **Cap**: more than 200 safe fixes in one
+run and none are applied (recorded as would-fix, flagged in Slack).
+
+**Findings** live in `stock_check_findings`, one per check + record. Dismiss
+needs a reason and holds until the row's fingerprint changes; a finding no
+longer detected is resolved. Open findings feed Team Tasks through
+`runOpsChecks` (one job per check: warehouse + Laraine for pack/BOE/repack,
+Kevin for identity/owner, Sophie for price). Slack summary to
+`SLACK_AGENT_STOCK_WEBHOOK_URL` (skipped with a log line when unset); a report
+for the Home "From your agents" card as `stock-checker`.
+
+**Repack photo**: optional "Add photo" card at the end of the repack screen
+(`wms.admin.operations.addRepackPhoto` → `wms_repacks.photos`). Nothing else in
+the repack flow changed. Repacks with no photo are one count, for information.
+
+After a deploy, confirm the migration ran: `stock_check_findings`,
+`stock_check_fixes` and `wms_repacks.photos` must exist. Until they do, the
+card stays hidden and the cron does nothing.
+
+---
+
 ### 8. Picking (✅ Tested)
 **Path**: `/platform/admin/wms/pick` (desktop) and `/platform/admin/wms/pick/[pickListId]` (mobile picking)
 

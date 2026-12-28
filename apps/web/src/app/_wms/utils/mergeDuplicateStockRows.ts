@@ -34,10 +34,13 @@ export interface MergedDuplicate {
  * removes them, each group in its own transaction. Nothing is lost: the total
  * in the bay is the same before and after, so no ledger entry is needed.
  *
+ * @param options.keepIds - Merge only the groups whose kept (oldest) row is one
+ *   of these, so the stock checker can log and cap each merge; every group
+ *   when omitted
  * @returns The groups merged, and the wines whose merge was rolled back
  */
-const mergeDuplicateStockRows = async () => {
-  const groups = rowsOf(
+const mergeDuplicateStockRows = async (options?: { keepIds?: string[] }) => {
+  const allGroups = rowsOf(
     await db.execute(sql`
       SELECT lwin18, MAX(product_name) AS product_name, MAX(owner_name) AS owner_name,
              ARRAY_AGG(id::text ORDER BY created_at, id) AS stock_ids
@@ -46,6 +49,11 @@ const mergeDuplicateStockRows = async () => {
       HAVING COUNT(*) > 1
     `),
   );
+
+  const keepIds = options?.keepIds ? new Set(options.keepIds) : null;
+  const groups = keepIds
+    ? allGroups.filter((group) => keepIds.has(String((group.stock_ids as string[])?.[0])))
+    : allGroups;
 
   if (groups.length === 0)
     return { merged: [] as MergedDuplicate[], skipped: [] as string[] };

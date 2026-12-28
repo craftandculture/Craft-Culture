@@ -5591,6 +5591,77 @@ const runMigrations = async () => {
     );
     console.log('✅ warehouse daily summary notification type ready');
 
+    /*
+      Stock checker (28 Dec 2026, plan rustling-toasting-book). The nightly
+      scan's findings (one row per problem, kept across runs so a dismissal
+      sticks until the row changes) and its fix log (before and after, so
+      each automatic change can be undone). Plus an optional photo on a
+      repack. Additive only; Stock Explorer checks the tables exist before
+      reading them.
+    */
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "stock_check_findings" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "check_key" text NOT NULL,
+        "record_key" text NOT NULL,
+        "check_group" text NOT NULL,
+        "severity" text NOT NULL,
+        "stock_id" uuid,
+        "title" text NOT NULL,
+        "what" text NOT NULL,
+        "advice" text,
+        "actions" jsonb,
+        "context" jsonb,
+        "status" text DEFAULT 'open' NOT NULL,
+        "reason" text,
+        "dismissed_by" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+        "dismissed_at" timestamp,
+        "row_fingerprint" text,
+        "first_seen" timestamp DEFAULT now() NOT NULL,
+        "last_seen" timestamp DEFAULT now() NOT NULL,
+        "resolved_at" timestamp,
+        "created_at" timestamp DEFAULT now() NOT NULL,
+        "updated_at" timestamp DEFAULT now() NOT NULL
+      )
+    `);
+    await client.unsafe(
+      `CREATE UNIQUE INDEX IF NOT EXISTS "stock_check_findings_check_record_idx" ON "stock_check_findings" ("check_key", "record_key")`,
+    );
+    await client.unsafe(
+      `CREATE INDEX IF NOT EXISTS "stock_check_findings_status_idx" ON "stock_check_findings" ("status")`,
+    );
+    await client.unsafe(`
+      CREATE TABLE IF NOT EXISTS "stock_check_fixes" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "run_id" uuid NOT NULL,
+        "check_key" text NOT NULL,
+        "check_group" text NOT NULL,
+        "target_table" text NOT NULL,
+        "target_id" uuid NOT NULL,
+        "stock_id" uuid,
+        "field" text NOT NULL,
+        "before" text,
+        "after" text,
+        "what" text NOT NULL,
+        "shadow" boolean DEFAULT false NOT NULL,
+        "applied_at" timestamp,
+        "skipped_reason" text,
+        "undone_at" timestamp,
+        "undone_by" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+        "created_at" timestamp DEFAULT now() NOT NULL,
+        "updated_at" timestamp DEFAULT now() NOT NULL
+      )
+    `);
+    await client.unsafe(`CREATE INDEX IF NOT EXISTS "stock_check_fixes_run_idx" ON "stock_check_fixes" ("run_id")`);
+    await client.unsafe(
+      `CREATE INDEX IF NOT EXISTS "stock_check_fixes_created_idx" ON "stock_check_fixes" ("created_at")`,
+    );
+    for (const table of ['stock_check_findings', 'stock_check_fixes']) {
+      await client.unsafe(`ALTER TABLE "${table}" ENABLE ROW LEVEL SECURITY`);
+    }
+    await client.unsafe(`ALTER TABLE "wms_repacks" ADD COLUMN IF NOT EXISTS "photos" jsonb`);
+    console.log('✅ stock checker tables and repack photos ready');
+
     await client.end();
     process.exit(0);
   } catch (error) {

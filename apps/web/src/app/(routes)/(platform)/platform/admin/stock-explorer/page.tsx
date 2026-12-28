@@ -53,6 +53,7 @@ import { toast } from 'sonner';
 
 import AdminPageHeader from '@/app/_admin/components/AdminPageHeader';
 import ShipmentStatusBadge from '@/app/_logistics/components/ShipmentStatusBadge';
+import StockChecksCard from '@/app/_stockCheck/components/StockChecksCard';
 import Button from '@/app/_ui/components/Button/Button';
 import ButtonContent from '@/app/_ui/components/Button/ButtonContent';
 import Card from '@/app/_ui/components/Card/Card';
@@ -3214,6 +3215,9 @@ const StockExplorerPage = () => {
             </div>
           </div>
         )}
+
+        {/* Stock checker: what it fixed overnight and what needs a decision */}
+        <StockChecksCard />
 
         {/* KPI Cards */}
         {overview && (

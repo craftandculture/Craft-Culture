@@ -26,6 +26,8 @@ export const AGENT_KEY_PERMISSIONS = [AGENT_READ_PERMISSION, AGENT_DRAFT_PERMISS
 export const TEAM_AGENTS = {
   'chief-of-staff': 'Chief of staff',
   finance: 'Finance',
+  // Runs inside the Index (the nightly stock-check cron), not as a routine
+  'stock-checker': 'Stock checker',
 } as const;
 
 export type TeamAgentId = keyof typeof TEAM_AGENTS;

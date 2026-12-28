@@ -1,14 +1,8 @@
-import { TRPCError } from '@trpc/server';
-import { fileTypeFromBuffer } from 'file-type';
 import { z } from 'zod';
 
-/** Image types accepted for uploaded photos. */
-const ALLOWED_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
-
-import { putPrivateFile } from '@/lib/blob/privateFiles';
 import { wmsOperatorProcedure } from '@/lib/trpc/procedures';
 
-const MAX_FILE_SIZE = 4 * 1024 * 1024; // 4MB (client compresses before upload; stays under Vercel 4.5MB body limit after base64)
+import storeWmsPhoto from '../data/storeWmsPhoto';
 
 const uploadReceivingPhotoSchema = z.object({
   shipmentId: z.string().uuid(),
@@ -38,42 +32,14 @@ const adminUploadReceivingPhoto = wmsOperatorProcedure
   .mutation(async ({ input }) => {
     const { shipmentId, itemId, file, filename } = input;
 
-    // Extract base64 data
-    const base64Data = file.split(',')[1];
-    if (!base64Data) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Invalid file format. Expected base64 data URL.',
-      });
-    }
-
-    // Convert to buffer
-    const buffer = Buffer.from(base64Data, 'base64');
-
-    // Validate file size
-    if (buffer.length > MAX_FILE_SIZE) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: `File size exceeds maximum of ${MAX_FILE_SIZE / 1024 / 1024}MB`,
-      });
-    }
-
-    // Verify the ACTUAL file type from magic bytes (not the client's claim)
-    const detected = await fileTypeFromBuffer(buffer);
-    if (!detected || !ALLOWED_IMAGE_MIMES.includes(detected.mime)) {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'Unsupported image type' });
-    }
-
-    // Sanitize filename
-    const sanitizedFilename = filename.replace(/[^a-zA-Z0-9.-]/g, '_');
-    const timestamp = Date.now();
-    const blobFilename = `wms/receiving/${shipmentId}/${itemId}/${timestamp}-${sanitizedFilename}`;
-
-    // Upload to Vercel Blob (using the verified content type)
-    const blob = await putPrivateFile(blobFilename, buffer, detected.mime);
+    const { url } = await storeWmsPhoto({
+      file,
+      filename,
+      folder: `wms/receiving/${shipmentId}/${itemId}`,
+    });
 
     return {
-      url: blob.url,
+      url,
       shipmentId,
       itemId,
       uploadedAt: new Date().toISOString(),

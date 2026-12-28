@@ -5090,6 +5090,11 @@ export const wmsRepacks = pgTable(
     // twice and the UI can show its state.
     reversedAt: timestamp('reversed_at', { mode: 'date' }),
     reversedBy: uuid('reversed_by').references(() => users.id),
+    /**
+     * Photos of the repacked case, taken at the optional last step of the
+     * repack screen. Null or empty when none was taken.
+     */
+    photos: jsonb('photos').$type<string[]>(),
     ...timestamps,
   },
   (table) => [
@@ -7961,6 +7966,85 @@ export const opsCheckItems = pgTable(
     ...timestamps,
   },
   (table) => [uniqueIndex('ops_check_items_check_record_idx').on(table.checkKey, table.recordKey)],
+);
+
+/**
+ * What the nightly stock checker found for a person to decide on
+ *
+ * One row per problem (check + record), kept across runs: `open` while it
+ * stands, `dismissed` with a reason until the row's fingerprint changes, and
+ * `resolved` once a run no longer finds it. Read only after checking the
+ * table exists, so a migration that did not run cannot break Stock Explorer.
+ */
+export const stockCheckFindings = pgTable(
+  'stock_check_findings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Which check found it, e.g. pack-vs-lwin */
+    checkKey: text('check_key').notNull(),
+    /** The record it is about: a stock row, a wine, a shipment */
+    recordKey: text('record_key').notNull(),
+    /** identity | pack | owner | price | boe | repack */
+    checkGroup: text('check_group').notNull(),
+    /** red | amber | info */
+    severity: text('severity').notNull(),
+    /** No foreign key: a merged-away row is deleted, the finding outlives it */
+    stockId: uuid('stock_id'),
+    title: text('title').notNull(),
+    what: text('what').notNull(),
+    advice: text('advice'),
+    actions: jsonb('actions').$type<unknown[]>(),
+    context: jsonb('context').$type<Record<string, unknown>>(),
+    /** open | dismissed | resolved */
+    status: text('status').notNull().default('open'),
+    reason: text('reason'),
+    dismissedBy: uuid('dismissed_by').references(() => users.id, { onDelete: 'set null' }),
+    dismissedAt: timestamp('dismissed_at', { mode: 'date' }),
+    rowFingerprint: text('row_fingerprint'),
+    firstSeen: timestamp('first_seen', { mode: 'date' }).notNull().defaultNow(),
+    lastSeen: timestamp('last_seen', { mode: 'date' }).notNull().defaultNow(),
+    resolvedAt: timestamp('resolved_at', { mode: 'date' }),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('stock_check_findings_check_record_idx').on(table.checkKey, table.recordKey),
+    index('stock_check_findings_status_idx').on(table.status),
+  ],
+);
+
+/**
+ * Every change the stock checker made on its own, or would have made in
+ * shadow mode, with the value before and after so each can be undone
+ */
+export const stockCheckFixes = pgTable(
+  'stock_check_fixes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    runId: uuid('run_id').notNull(),
+    checkKey: text('check_key').notNull(),
+    checkGroup: text('check_group').notNull(),
+    /** wms_stock | products */
+    targetTable: text('target_table').notNull(),
+    targetId: uuid('target_id').notNull(),
+    stockId: uuid('stock_id'),
+    /** The one field written; see StockCheckFixField */
+    field: text('field').notNull(),
+    before: text('before'),
+    after: text('after'),
+    what: text('what').notNull(),
+    /** Recorded as "would fix" only: shadow mode, or the run's cap held */
+    shadow: boolean('shadow').notNull().default(false),
+    appliedAt: timestamp('applied_at', { mode: 'date' }),
+    /** Why a fix due to apply did not (the value had changed, a clash) */
+    skippedReason: text('skipped_reason'),
+    undoneAt: timestamp('undone_at', { mode: 'date' }),
+    undoneBy: uuid('undone_by').references(() => users.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (table) => [
+    index('stock_check_fixes_run_idx').on(table.runId),
+    index('stock_check_fixes_created_idx').on(table.createdAt),
+  ],
 );
 
 /**

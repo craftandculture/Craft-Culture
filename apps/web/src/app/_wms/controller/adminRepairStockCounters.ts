@@ -1,10 +1,9 @@
-import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 
-import db from '@/database/client';
 import { staffAdminProcedure } from '@/lib/trpc/procedures';
 
 import findStockCounterDrift from '../data/findStockCounterDrift';
+import repairStockCounters from '../data/repairStockCounters';
 
 /**
  * Put each stock row's reserved and available counts back in line with the
@@ -30,24 +29,7 @@ const adminRepairStockCounters = staffAdminProcedure
   .mutation(async ({ input }) => {
     const rows = await findStockCounterDrift();
 
-    if (!input.dryRun && rows.length > 0) {
-      await db.execute(sql`
-        UPDATE wms_stock s
-           SET reserved_cases = COALESCE(h.held, 0),
-               available_cases = GREATEST(s.quantity_cases - COALESCE(h.held, 0), 0),
-               updated_at = NOW()
-          FROM wms_stock s2
-          LEFT JOIN (
-            SELECT stock_id, SUM(quantity_cases)::int AS held
-              FROM wms_stock_reservations
-             WHERE status = 'active'
-             GROUP BY stock_id
-          ) h ON h.stock_id = s2.id
-         WHERE s.id = s2.id
-           AND (s.reserved_cases IS DISTINCT FROM COALESCE(h.held, 0)
-             OR s.available_cases IS DISTINCT FROM GREATEST(s.quantity_cases - COALESCE(h.held, 0), 0))
-      `);
-    }
+    if (!input.dryRun && rows.length > 0) await repairStockCounters();
 
     return {
       dryRun: input.dryRun,

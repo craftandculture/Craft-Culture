@@ -9,6 +9,7 @@ import {
   PCO_STAGES,
 } from '@/app/_privateClientOrders/constants';
 import quoteFollowUps from '@/app/_salesQuotes/utils/quoteFollowUps';
+import getStockCheckOpsResults from '@/app/_stockCheck/data/getStockCheckOpsResults';
 import findStockCounterDrift from '@/app/_wms/data/findStockCounterDrift';
 import db, { client } from '@/database/client';
 import type { PrivateClientOrder } from '@/database/schema';
@@ -28,6 +29,7 @@ import {
   zohoSalesOrders,
 } from '@/database/schema';
 
+import OPS_CHECK_OWNERS from '../constants/opsCheckOwners';
 import dubaiToday from '../utils/dubaiToday';
 
 /** One record a check found: becomes one part on that check's job */
@@ -61,11 +63,7 @@ export interface OpsCheckResult {
   complete: boolean;
 }
 
-const LARAINE = 'laraine@craftculture.xyz';
-const JYOTHI = 'jyothi@craftculture.xyz';
-const SOPHIE = 'sophie@craftculture.xyz';
-const KEVIN = 'kevin@craftculture.xyz';
-const WAREHOUSE = 'warehouse@craftculture.xyz';
+const { LARAINE, JYOTHI, SOPHIE, KEVIN, WAREHOUSE } = OPS_CHECK_OWNERS;
 
 const DAY = 24 * 60 * 60 * 1000;
 const PCO_LIST = '/platform/admin/private-orders';
@@ -973,6 +971,8 @@ const runOpsChecks = async (now = new Date()) => {
     quoteChecks(now),
     leadCheck().then((r) => [r]),
     paymentChecks().then((r) => [r]),
+    // The nightly stock checker's open findings, one job per check
+    getStockCheckOpsResults(),
   ]);
 
   const failed = settled.filter((s) => s.status === 'rejected').map((s) => String((s as PromiseRejectedResult).reason));

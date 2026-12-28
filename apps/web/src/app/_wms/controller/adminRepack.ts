@@ -345,7 +345,7 @@ const adminRepack = wmsOperatorProcedure
             performedAt: new Date(),
             notes,
           })
-          .returning();
+          .returning({ id: wmsRepacks.id });
 
         // Create movement records (numbers pre-generated above)
         await tx.insert(wmsStockMovements).values({
@@ -595,7 +595,7 @@ const adminRepack = wmsOperatorProcedure
           performedAt: new Date(),
           notes,
         })
-        .returning();
+        .returning({ id: wmsRepacks.id });
 
       // Create 3 movements (numbers pre-generated above)
       await tx.insert(wmsStockMovements).values({

@@ -29,6 +29,7 @@ import quotesRouter from '@/app/_quotes/router';
 import salesQuotesRouter from '@/app/_salesQuotes/router';
 import settingsRouter from '@/app/_settings/router';
 import sourceRouter from '@/app/_source/router';
+import stockCheckRouter from '@/app/_stockCheck/router';
 import teamTasksRouter from '@/app/_teamTasks/router';
 import triangulationRouter from '@/app/_triangulation/router';
 import warehouseRouter from '@/app/_warehouse/router';
@@ -70,6 +71,7 @@ export const appRouter = createTRPCRouter({
   margins: marginsRouter,
   productUpdates: productUpdatesRouter,
   source: sourceRouter,
+  stockCheck: stockCheckRouter,
   triangulation: triangulationRouter,
   warehouse: warehouseRouter,
   cellar: cellarRouter,
