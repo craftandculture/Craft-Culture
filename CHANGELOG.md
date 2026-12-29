@@ -1,3 +1,9 @@
+## [2.1.314](https://github.com/craftandculture/Craft-Culture/compare/v2.1.313...v2.1.314) (2026-12-29)
+
+### Features
+
+* stock checks retire leftover case labels and hold members' unoffered wine on their own, and show each person only their own decisions ([b78a415](https://github.com/craftandculture/Craft-Culture/commit/b78a415e633e62d0c08fc9ffdf9ab7ea9ae4adac))
+
 ## [2.1.313](https://github.com/craftandculture/Craft-Culture/compare/v2.1.312...v2.1.313) (2026-12-28)
 
 ### Features
