@@ -29,8 +29,9 @@ const describeRun = (iso: string) => {
  * The Stock checks card above the Stock Explorer tiles: counts only
  *
  * When the nightly checker last ran, what it fixed on its own (or would have,
- * in shadow mode) with a way to undo, and how many findings wait for a
- * decision by group, with Review. Hidden until the checker's tables exist.
+ * in shadow mode) with a way to undo, and how many findings are the signed-in
+ * person's to decide, with Review. Other people's groups (the warehouse and
+ * Laraine's pack and BOE work, Sophie's prices) show as a quiet count. Hidden until the checker's tables exist.
  * Opens straight into the review with `?review=1`, or the fixes with
  * `?fixes=1` (the Slack post and the Home card link there).
  *
@@ -70,6 +71,25 @@ const StockChecksCard = () => {
 
   const groups = summary.groups as Partial<Record<StockCheckGroup, { open: number; worst: StockCheckSeverity }>>;
   const fixedCount = summary.shadow ? summary.wouldFixRecently : summary.fixedRecently;
+  const myGroups = summary.myGroups as StockCheckGroup[];
+  const mine = summary.mine;
+  const othersGroups = STOCK_CHECK_GROUP_ORDER.filter((g) => groups[g]?.open && !myGroups.includes(g));
+
+  const groupChip = (g: StockCheckGroup, small = false) => (
+    <button
+      key={g}
+      type="button"
+      onClick={() => {
+        setReviewGroup(g);
+        setReviewOpen(true);
+      }}
+      title={small ? `Looked after by ${STOCK_CHECK_GROUPS[g].owners.map((o) => o.split('@')[0]).join(' and ')}` : undefined}
+      className="flex items-center gap-1.5 text-text-muted hover:text-text-primary"
+    >
+      <StockCheckSeverityDot severity={groups[g]!.worst} />
+      {STOCK_CHECK_GROUPS[g].label} <span className="tabular-nums">{groups[g]!.open}</span>
+    </button>
+  );
 
   return (
     <div className="rounded-xl border border-border-muted bg-surface-primary px-4 py-3 shadow-sm">
@@ -105,24 +125,17 @@ const StockChecksCard = () => {
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <span className="text-text-muted">
-            Needs a decision <span className="font-semibold text-text-primary tabular-nums">{summary.needsDecision}</span>
+            For you <span className="font-semibold text-text-primary tabular-nums">{mine}</span>
           </span>
-          {STOCK_CHECK_GROUP_ORDER.filter((g) => groups[g]?.open).map((g) => (
-            <button
-              key={g}
-              type="button"
-              onClick={() => {
-                setReviewGroup(g);
-                setReviewOpen(true);
-              }}
-              className="flex items-center gap-1.5 text-text-muted hover:text-text-primary"
-            >
-              <StockCheckSeverityDot severity={groups[g]!.worst} />
-              {STOCK_CHECK_GROUPS[g].label} <span className="tabular-nums">{groups[g]!.open}</span>
-            </button>
-          ))}
+          {myGroups.filter((g) => groups[g]?.open).map((g) => groupChip(g))}
+          {othersGroups.length ? (
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1 border-l border-border-muted pl-3 text-xs text-text-muted">
+              <span>With the team</span>
+              {othersGroups.map((g) => groupChip(g, true))}
+            </span>
+          ) : null}
         </div>
-        {summary.needsDecision > 0 ? (
+        {mine > 0 ? (
           <button
             type="button"
             onClick={() => {
@@ -131,12 +144,20 @@ const StockChecksCard = () => {
             }}
             className="h-8 rounded-lg border border-text-primary bg-text-primary px-3 text-sm font-medium text-surface-primary"
           >
-            Review {summary.needsDecision}
+            Review {mine}
           </button>
-        ) : null}
+        ) : (
+          <span className="text-xs text-text-muted">Nothing for you to decide</span>
+        )}
       </div>
 
-      <StockCheckReview open={reviewOpen} onOpenChange={setReviewOpen} initialGroup={reviewGroup} />
+      <StockCheckReview
+        open={reviewOpen}
+        onOpenChange={setReviewOpen}
+        initialGroup={reviewGroup}
+        initialMine
+        mineLabel={`Yours ${mine}`}
+      />
       <StockCheckFixesSheet open={fixesOpen} onOpenChange={setFixesOpen} />
     </div>
   );

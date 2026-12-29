@@ -1,8 +1,8 @@
 import { TRPCError } from '@trpc/server';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import db from '@/database/client';
-import { stockCheckFixes, wmsStock } from '@/database/schema';
+import { stockCheckFixes, wmsCaseLabels, wmsStock } from '@/database/schema';
 
 import writeStockCheckField from './writeStockCheckField';
 
@@ -57,6 +57,23 @@ const undoStockCheckFix = async (fixId: string, userId: string) => {
             eq(wmsStock.availableCases, after.available),
           ),
         )
+        .returning({ id: wmsStock.id });
+      restored = rows.length > 0;
+    } else if (fix.field === 'retire_labels') {
+      const ids = JSON.parse(fix.before ?? '[]') as string[];
+      const rows = ids.length
+        ? await tx
+            .update(wmsCaseLabels)
+            .set({ isActive: true, updatedAt: new Date() })
+            .where(and(inArray(wmsCaseLabels.id, ids), eq(wmsCaseLabels.isActive, false)))
+            .returning({ id: wmsCaseLabels.id })
+        : [];
+      restored = rows.length > 0;
+    } else if (fix.field === 'not_for_sale') {
+      const rows = await tx
+        .update(wmsStock)
+        .set({ notForSale: false, updatedAt: new Date() })
+        .where(and(eq(wmsStock.id, fix.targetId), eq(wmsStock.notForSale, true)))
         .returning({ id: wmsStock.id });
       restored = rows.length > 0;
     } else {

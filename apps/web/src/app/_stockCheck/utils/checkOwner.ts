@@ -6,6 +6,7 @@ import openInStockExplorer from './openInStockExplorer';
 import rowContext from './rowContext';
 import type {
   StockCheckFinding,
+  StockCheckFix,
   StockCheckInputs,
   StockCheckOutcome,
   StockCheckStockRow,
@@ -16,18 +17,20 @@ const IN_TRANSIT = new Set<string>(IN_TRANSIT_SHIPMENT_STATUSES);
 /**
  * Owner and status: is each row held for the right owner, in the right state?
  *
- * Never fixes anything: whose wine it is, and whether it is for sale, are
- * always a person's decision. Reports stock whose owner differs from the
- * shipment's partner with no ownership transfer on record, a member's wine on
- * the price list with no live offer behind it (getCollectorStockHolds ×
- * onPriceListConditions), and shipments still marked in transit whose stock
- * has already been received.
+ * Whose wine it is stays a person's decision. Reports stock whose owner
+ * differs from the shipment's partner with no ownership transfer on record,
+ * and shipments still marked in transit whose stock has already been
+ * received. The one fix: a member's wine on the price list with no live offer
+ * behind it (getCollectorStockHolds × onPriceListConditions) is held for the
+ * member, the same change as Hold for the owner, since it can only go on sale
+ * through their offer.
  *
  * @param inputs - The run's loaded data
- * @returns Findings for review (never fixes)
+ * @returns Findings for review and the member holds
  */
 const checkOwner = (inputs: StockCheckInputs): StockCheckOutcome => {
   const findings: StockCheckFinding[] = [];
+  const fixes: StockCheckFix[] = [];
   const shipments = new Map(inputs.shipments.map((s) => [s.id, s]));
   const transfers = new Set(inputs.ownershipTransfers);
   const unoffered = new Set(inputs.unofferedCollectorStockIds);
@@ -59,19 +62,19 @@ const checkOwner = (inputs: StockCheckInputs): StockCheckOutcome => {
     // On the price list (onPriceListConditions) yet a member's own wine
     const listed =
       row.availableCases > 0 && row.quantityCases > 0 && !row.notForSale;
+    // Held for the member on its own: the safe direction, since a member's
+    // wine only goes on sale through their offer, which clears the hold
     if (listed && row.ownerType === 'private_collector' && unoffered.has(row.id)) {
-      findings.push({
-        checkKey: 'member-wine-for-sale',
+      fixes.push({
+        checkKey: 'member-wine-hold',
         group: 'owner',
-        severity: 'red',
-        recordKey: row.id,
+        targetTable: 'wms_stock',
+        targetId: row.id,
         stockId: row.id,
-        title: "Member's wine showing for sale",
-        what: `${row.ownerName}'s wine is on the price list, with no sale offer from them behind it.`,
-        advice: 'Hold it for the member, unless they have agreed to sell (then record their offer).',
-        actions: [{ kind: 'holdForOwner', stockId: row.id }, openInStockExplorer(row.lwin18)],
-        context: rowContext(row),
-        fingerprint: `${row.notForSale}|${row.availableCases}`,
+        field: 'not_for_sale',
+        before: 'false',
+        after: 'true',
+        what: `${row.productName} at ${row.locationCode ?? '?'}: held for ${row.ownerName} (on the price list with no sale offer from them)`,
       });
     }
   }
@@ -102,7 +105,7 @@ const checkOwner = (inputs: StockCheckInputs): StockCheckOutcome => {
     });
   }
 
-  return { findings, fixes: [] };
+  return { findings, fixes };
 };
 
 export default checkOwner;

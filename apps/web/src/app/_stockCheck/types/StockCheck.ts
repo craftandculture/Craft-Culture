@@ -60,13 +60,15 @@ export type StockCheckFixField =
   | 're_export_boe_number'
   | 'lot_number'
   | 'counters'
-  | 'merge';
+  | 'merge'
+  | 'not_for_sale'
+  | 'retire_labels';
 
 /** One change the checker makes on its own, logged with before and after */
 export interface StockCheckFix {
   checkKey: string;
   group: StockCheckGroup;
-  targetTable: 'wms_stock' | 'products';
+  targetTable: 'wms_stock' | 'products' | 'wms_case_labels';
   targetId: string;
   stockId: string | null;
   field: StockCheckFixField;
@@ -133,6 +135,8 @@ export interface StockCheckLabelCount {
   lwin18: string;
   locationId: string;
   active: number;
+  /** The labels themselves, so a retirement can be logged and undone */
+  labelIds: string[];
 }
 
 export interface StockCheckCounterDrift {

@@ -4,7 +4,7 @@ import checkOwner from './checkOwner';
 import checkPack from './checkPack';
 import checkPrice from './checkPrice';
 import checkRepacks from './checkRepacks';
-import { MAX_SAFE_FIXES } from '../constants/stockCheckSettings';
+import { MAX_LABEL_RETIREMENTS, MAX_SAFE_FIXES } from '../constants/stockCheckSettings';
 import type { StockCheckFix, StockCheckInputs } from '../types/StockCheck';
 
 /**
@@ -14,6 +14,7 @@ import type { StockCheckFix, StockCheckInputs } from '../types/StockCheck';
  * Pure, so every rule can be tested against fixtures. A field is fixed once
  * per run (the repack check goes before the plain BOE copy, so a repacked
  * line takes its own source's BOE first). More than `MAX_SAFE_FIXES` fixes
+ * (leftover-label retirements counted apart, against `MAX_LABEL_RETIREMENTS`)
  * and none are offered for applying: a rule gone wrong must not rewrite the
  * cellar overnight, so the run reports instead.
  *
@@ -48,7 +49,9 @@ const planStockChecks = (inputs: StockCheckInputs) => {
     fixes.push(fix);
   }
 
-  const capped = fixes.length > MAX_SAFE_FIXES;
+  const retirements = fixes.filter((fix) => fix.field === 'retire_labels').length;
+  const capped =
+    fixes.length - retirements > MAX_SAFE_FIXES || retirements > MAX_LABEL_RETIREMENTS;
 
   return {
     findings,

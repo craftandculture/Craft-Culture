@@ -1,7 +1,16 @@
+import { and, eq, inArray, isNull } from 'drizzle-orm';
+
+import { SELLABLE_STATUSES } from '@/app/_consignment/utils/mandateStatuses';
 import repairStockCounters from '@/app/_wms/data/repairStockCounters';
 import mergeDuplicateStockRows from '@/app/_wms/utils/mergeDuplicateStockRows';
 import db from '@/database/client';
-import { stockCheckFixes } from '@/database/schema';
+import {
+  saleMandateLots,
+  saleMandates,
+  stockCheckFixes,
+  wmsCaseLabels,
+  wmsStock,
+} from '@/database/schema';
 import logger from '@/utils/logger';
 
 import writeStockCheckField from './writeStockCheckField';
@@ -34,7 +43,8 @@ const RANK: Record<string, number> = { counters: 1, merge: 2 };
  * change made since is never overwritten. Counters are repaired by
  * repairStockCounters and duplicates merged by mergeDuplicateStockRows, each
  * for that one row. A fix that cannot land is logged with the reason and the
- * rest carry on.
+ * rest carry on. Leftover case labels are retired only while still active
+ * and sealed; a member's line is held only while no offer of theirs covers it.
  *
  * @example
  *   await applyStockCheckFixes(runId, plan.fixes, { apply: !shadow && !plan.capped });
@@ -89,6 +99,66 @@ const applyStockCheckFixes = async (
         }
         await db.insert(stockCheckFixes).values({ ...logRow(runId, fix), appliedAt: new Date() });
         applied += 1;
+        continue;
+      }
+
+      if (fix.field === 'retire_labels') {
+        const ids = JSON.parse(fix.before ?? '[]') as string[];
+        const retired = ids.length
+          ? await db
+              .update(wmsCaseLabels)
+              .set({ isActive: false, updatedAt: new Date() })
+              .where(
+                and(
+                  inArray(wmsCaseLabels.id, ids),
+                  eq(wmsCaseLabels.isActive, true),
+                  isNull(wmsCaseLabels.openBottles),
+                ),
+              )
+              .returning({ id: wmsCaseLabels.id })
+          : [];
+        if (!retired.length) {
+          await logSkip(fix, 'The labels had already been retired or moved');
+          continue;
+        }
+        await db.insert(stockCheckFixes).values({
+          ...logRow(runId, fix),
+          before: JSON.stringify(retired.map((label) => label.id)),
+          appliedAt: new Date(),
+        });
+        applied += 1;
+        continue;
+      }
+
+      if (fix.field === 'not_for_sale') {
+        // An offer made since the scan wins: the member has chosen to sell
+        const [listed] = await db
+          .select({ id: saleMandateLots.id })
+          .from(saleMandateLots)
+          .innerJoin(saleMandates, eq(saleMandates.id, saleMandateLots.mandateId))
+          .where(
+            and(
+              eq(saleMandateLots.stockId, fix.targetId),
+              inArray(saleMandates.status, [...SELLABLE_STATUSES]),
+            ),
+          )
+          .limit(1);
+        if (listed) {
+          await logSkip(fix, 'The member has offered this wine for sale since the scan');
+          continue;
+        }
+        const held = await db.transaction(async (tx) => {
+          const rows = await tx
+            .update(wmsStock)
+            .set({ notForSale: true, updatedAt: new Date() })
+            .where(and(eq(wmsStock.id, fix.targetId), eq(wmsStock.notForSale, false)))
+            .returning({ id: wmsStock.id });
+          if (!rows.length) return false;
+          await tx.insert(stockCheckFixes).values({ ...logRow(runId, fix), appliedAt: new Date() });
+          return true;
+        });
+        if (held) applied += 1;
+        else await logSkip(fix, 'Already held for the member');
         continue;
       }
 

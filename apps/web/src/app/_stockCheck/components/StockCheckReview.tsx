@@ -27,7 +27,13 @@ export interface StockCheckReviewProps {
   onOpenChange: (open: boolean) => void;
   /** Start filtered to one group */
   initialGroup?: StockCheckGroup;
+  /** Start on the groups the signed-in person looks after */
+  initialMine?: boolean;
+  /** Label for the person's own chip, e.g. "Yours 14" */
+  mineLabel?: string;
 }
+
+type Scope = 'mine' | 'all' | StockCheckGroup;
 
 /**
  * The stock checker's review: one finding at a time
@@ -40,20 +46,32 @@ export interface StockCheckReviewProps {
  * @example
  *   <StockCheckReview open={open} onOpenChange={setOpen} />
  */
-const StockCheckReview = ({ open, onOpenChange, initialGroup }: StockCheckReviewProps) => {
+const StockCheckReview = ({
+  open,
+  onOpenChange,
+  initialGroup,
+  initialMine,
+  mineLabel = 'Yours',
+}: StockCheckReviewProps) => {
   const api = useTRPC();
   const queryClient = useQueryClient();
-  const [group, setGroup] = useState<StockCheckGroup | undefined>(initialGroup);
+  const startScope: Scope = initialGroup ?? (initialMine ? 'mine' : 'all');
+  const [scope, setScope] = useState<Scope>(startScope);
   const [index, setIndex] = useState(0);
   const [dismissing, setDismissing] = useState(false);
   const [reason, setReason] = useState('');
 
   useEffect(() => {
-    if (open) setGroup(initialGroup);
-  }, [open, initialGroup]);
+    if (open) {
+      setScope(startScope);
+      setIndex(0);
+    }
+  }, [open, startScope]);
 
   const { data: queue = [], isLoading } = useQuery({
-    ...api.stockCheck.getQueue.queryOptions(group ? { group } : undefined),
+    ...api.stockCheck.getQueue.queryOptions(
+      scope === 'mine' ? { mine: true } : scope === 'all' ? undefined : { group: scope },
+    ),
     enabled: open,
   });
 
@@ -87,21 +105,21 @@ const StockCheckReview = ({ open, onOpenChange, initialGroup }: StockCheckReview
         </DialogHeader>
         <DialogBody className="space-y-3">
           <div className="flex flex-wrap gap-1.5">
-            {[undefined, ...STOCK_CHECK_GROUP_ORDER].map((g) => (
+            {(['mine', 'all', ...STOCK_CHECK_GROUP_ORDER] as Scope[]).map((g) => (
               <button
-                key={g ?? 'all'}
+                key={g}
                 type="button"
                 onClick={() => {
-                  setGroup(g);
+                  setScope(g);
                   setIndex(0);
                 }}
                 className={`h-7 rounded-full border px-2.5 text-xs font-medium ${
-                  group === g
+                  scope === g
                     ? 'border-text-primary bg-text-primary text-surface-primary'
                     : 'border-border-primary bg-surface-primary text-text-muted hover:text-text-primary'
                 }`}
               >
-                {g ? STOCK_CHECK_GROUPS[g].label : 'All'}
+                {g === 'mine' ? mineLabel : g === 'all' ? 'All' : STOCK_CHECK_GROUPS[g].label}
               </button>
             ))}
           </div>
@@ -109,7 +127,9 @@ const StockCheckReview = ({ open, onOpenChange, initialGroup }: StockCheckReview
           {isLoading ? (
             <p className="text-sm text-text-muted">Loading…</p>
           ) : !item ? (
-            <p className="py-6 text-center text-sm text-text-muted">Nothing to decide here.</p>
+            <p className="py-6 text-center text-sm text-text-muted">
+              {scope === 'mine' ? 'Nothing for you to decide.' : 'Nothing to decide here.'}
+            </p>
           ) : (
             <div className="space-y-3 rounded-xl border border-border-muted bg-surface-primary p-4">
               <div className="flex items-start justify-between gap-3">
@@ -178,7 +198,7 @@ const StockCheckReview = ({ open, onOpenChange, initialGroup }: StockCheckReview
                   >
                     Dismiss…
                   </button>
-                  {item.context.lwin18 ? (
+                  {item.context.lwin18 && !item.actions.some((a) => a.kind === 'link' && a.href.startsWith(STOCK_EXPLORER_URL)) ? (
                     <Link
                       href={`${STOCK_EXPLORER_URL}?q=${encodeURIComponent(item.context.lwin18)}`}
                       className="font-medium text-text-muted hover:text-text-primary"

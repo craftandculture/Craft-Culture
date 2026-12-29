@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import db from '@/database/client';
@@ -7,6 +7,7 @@ import { staffAdminProcedure } from '@/lib/trpc/procedures';
 
 import stockCheckTablesReady from '../data/stockCheckTablesReady';
 import type { StockCheckAction, StockCheckContext, StockCheckGroup, StockCheckSeverity } from '../types/StockCheck';
+import getMyStockCheckGroups from '../utils/getMyStockCheckGroups';
 
 /**
  * The open findings, worst first, for the one-card-at-a-time review
@@ -17,11 +18,17 @@ import type { StockCheckAction, StockCheckContext, StockCheckGroup, StockCheckSe
 const getQueue = staffAdminProcedure
   .input(
     z
-      .object({ group: z.enum(['identity', 'pack', 'owner', 'price', 'boe', 'repack']).optional() })
+      .object({
+        group: z.enum(['identity', 'pack', 'owner', 'price', 'boe', 'repack']).optional(),
+        /** Only the groups the signed-in person looks after */
+        mine: z.boolean().optional(),
+      })
       .optional(),
   )
-  .query(async ({ input }) => {
+  .query(async ({ ctx, input }) => {
     if (!(await stockCheckTablesReady())) return [];
+    const myGroups = input?.mine ? getMyStockCheckGroups(ctx.user.email) : null;
+    if (myGroups && !myGroups.length) return [];
 
     const rows = await db
       .select({
@@ -42,6 +49,7 @@ const getQueue = staffAdminProcedure
         and(
           eq(stockCheckFindings.status, 'open'),
           input?.group ? eq(stockCheckFindings.checkGroup, input.group) : undefined,
+          myGroups ? inArray(stockCheckFindings.checkGroup, myGroups) : undefined,
         ),
       )
       .orderBy(

@@ -6,7 +6,8 @@ import type { StockCheckGroup, StockCheckSeverity } from '../types/StockCheck';
 const RANK: Record<string, number> = { red: 3, amber: 2, info: 1 };
 
 /**
- * Open findings per group: how many, how many new since a moment, the worst
+ * Open findings per group: how many, how many need a decision (everything
+ * but the for-information ones), how many new since a moment, the worst
  * severity, and the check with the most
  *
  * The one count the Stock Explorer card, the Slack post and the agent report
@@ -32,13 +33,24 @@ const getOpenFindingCounts = async (newSince?: Date) => {
   `;
 
   const groups: Partial<
-    Record<StockCheckGroup, { open: number; new: number; worst: StockCheckSeverity; top: string | null; topCount: number }>
+    Record<
+      StockCheckGroup,
+      { open: number; decide: number; new: number; worst: StockCheckSeverity; top: string | null; topCount: number }
+    >
   > = {};
 
   for (const row of rows) {
     const group = row.checkGroup as StockCheckGroup;
-    const entry = groups[group] ?? { open: 0, new: 0, worst: 'info' as StockCheckSeverity, top: null, topCount: 0 };
+    const entry = groups[group] ?? {
+      open: 0,
+      decide: 0,
+      new: 0,
+      worst: 'info' as StockCheckSeverity,
+      top: null,
+      topCount: 0,
+    };
     entry.open += row.open;
+    if (row.severity !== 'info') entry.decide += row.open;
     entry.new += row.fresh;
     if ((RANK[row.severity] ?? 0) > (RANK[entry.worst] ?? 0)) entry.worst = row.severity as StockCheckSeverity;
     if (row.open > entry.topCount) {

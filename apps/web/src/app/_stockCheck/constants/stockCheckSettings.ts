@@ -11,6 +11,13 @@ export const STOCK_CHECK_AGENT_ID = 'stock-checker';
  */
 export const MAX_SAFE_FIXES = 200;
 
+/**
+ * Bays whose leftover case labels may be retired in one run, counted apart
+ * from MAX_SAFE_FIXES: the first run clears a backlog of several hundred, and
+ * retiring a label changes no count of wine
+ */
+export const MAX_LABEL_RETIREMENTS = 1000;
+
 /** The #agent-stock incoming webhook */
 export const STOCK_CHECK_SLACK_ENV = 'SLACK_AGENT_STOCK_WEBHOOK_URL';
 
@@ -65,6 +72,8 @@ export const STOCK_CHECKS: Record<
   'producer-spellings': { group: 'identity', title: 'One wine, several producer spellings', bridge: true },
   'internal-code-no-details': { group: 'identity', title: 'Internal code with no details', bridge: true },
   'missing-vintage': { group: 'identity', title: 'Wine with no vintage', bridge: true },
+  'labels-stale': { group: 'pack', title: 'Leftover case labels retired', bridge: false },
+  'member-wine-hold': { group: 'owner', title: "Member's wine held for them", bridge: false },
   'pack-vs-lwin': { group: 'pack', title: 'Pack disagrees with the LWIN', bridge: true },
   'labels-vs-cases': { group: 'pack', title: 'Case labels and cases on hand disagree', bridge: true },
   'ledger-needs-count': { group: 'pack', title: 'Ledger needs a count', bridge: true },

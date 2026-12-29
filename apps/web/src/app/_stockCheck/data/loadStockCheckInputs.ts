@@ -190,7 +190,8 @@ const loadStockCheckInputs = async (now = new Date()): Promise<StockCheckInputs>
        )
     `,
     client<StockCheckLabelCount[]>`
-      SELECT lwin18, current_location_id AS "locationId", COUNT(*)::int AS active
+      SELECT lwin18, current_location_id AS "locationId", COUNT(*)::int AS active,
+             ARRAY_AGG(id::text ORDER BY id) AS "labelIds"
         FROM wms_case_labels
        WHERE is_active IS TRUE AND open_bottles IS NULL AND current_location_id IS NOT NULL
        GROUP BY lwin18, current_location_id

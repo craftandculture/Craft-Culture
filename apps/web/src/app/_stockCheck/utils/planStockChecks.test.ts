@@ -158,16 +158,56 @@ describe('planStockChecks', () => {
     expect(plan.findings.some((f) => f.checkKey === 'boe-no-shipment')).toBe(false);
   });
 
-  it('flags a member’s wine on the price list with no offer behind it', () => {
+  it('holds a member’s wine on the price list with no offer behind it, without asking', () => {
     const member = row({ id: 'm1', ownerId: 'member', ownerName: 'A member', ownerType: 'private_collector' });
     const offered = row({ id: 'm2', ownerId: 'member', ownerName: 'A member', ownerType: 'private_collector', locationId: 'loc-b' });
     const held = row({ id: 'm3', ownerId: 'member', ownerName: 'A member', ownerType: 'private_collector', locationId: 'loc-c', notForSale: true });
     const plan = planStockChecks(
       inputs({ stock: [member, offered, held], unofferedCollectorStockIds: ['m1', 'm3'] }),
     );
-    const flagged = plan.findings.filter((f) => f.checkKey === 'member-wine-for-sale');
-    expect(flagged.map((f) => f.recordKey)).toEqual(['m1']);
-    expect(flagged[0]!.actions[0]).toEqual({ kind: 'holdForOwner', stockId: 'm1' });
+    const holds = plan.fixes.filter((f) => f.checkKey === 'member-wine-hold');
+    expect(holds.map((f) => [f.targetId, f.field, f.before, f.after])).toEqual([['m1', 'not_for_sale', 'false', 'true']]);
+    expect(plan.findings.some((f) => f.group === 'owner')).toBe(false);
+  });
+
+  it('retires case labels left behind once a wine has left the building', () => {
+    const gone = row({ id: 'g1', quantityCases: 0, availableCases: 0 });
+    const plan = planStockChecks(
+      inputs({
+        stock: [gone],
+        labelCounts: [{ lwin18: gone.lwin18, locationId: 'loc-a', active: 2, labelIds: ['l1', 'l2'] }],
+      }),
+    );
+    const retire = plan.fixes.filter((f) => f.field === 'retire_labels');
+    expect(retire.map((f) => f.before)).toEqual([JSON.stringify(['l1', 'l2'])]);
+    expect(plan.findings.some((f) => f.checkKey === 'labels-vs-cases')).toBe(false);
+  });
+
+  it('asks about leftover labels when the wine is still held in another bay', () => {
+    const empty = row({ id: 'e1', quantityCases: 0, availableCases: 0 });
+    const elsewhere = row({ id: 'e2', locationId: 'loc-b', locationCode: 'B-01-01', quantityCases: 2, availableCases: 2 });
+    const plan = planStockChecks(
+      inputs({
+        stock: [empty, elsewhere],
+        labelCounts: [{ lwin18: empty.lwin18, locationId: 'loc-a', active: 2, labelIds: ['l1', 'l2'] }],
+      }),
+    );
+    expect(plan.fixes.some((f) => f.field === 'retire_labels')).toBe(false);
+    expect(plan.findings.map((f) => f.checkKey)).toContain('labels-vs-cases');
+  });
+
+  it('counts label retirements apart from the 200-fix cap', () => {
+    const stock = Array.from({ length: 300 }, (_, i) =>
+      row({ id: `z${i}`, lwin18: `1012781-20${String(10 + (i % 15)).padStart(2, '0')}-12-${String(i).padStart(5, '0')}`, locationId: `loc-${i}`, quantityCases: 0, availableCases: 0 }),
+    );
+    const plan = planStockChecks(
+      inputs({
+        stock,
+        labelCounts: stock.map((r) => ({ lwin18: r.lwin18, locationId: r.locationId, active: 1, labelIds: [`lab-${r.id}`] })),
+      }),
+    );
+    expect(plan.fixes.filter((f) => f.field === 'retire_labels')).toHaveLength(300);
+    expect(plan.capped).toBe(false);
   });
 
   it('applies none when more than 200 safe fixes are due', () => {

@@ -154,6 +154,13 @@ const checkPack = (inputs: StockCheckInputs): StockCheckOutcome => {
     bayCases.set(key, entry);
   }
 
+  // Cases and loose bottles of each wine anywhere in our own building
+  const inBuilding = new Map<string, number>();
+  for (const row of inputs.stock) {
+    if (!isOnHand(row)) continue;
+    inBuilding.set(row.lwin18, (inBuilding.get(row.lwin18) ?? 0) + row.quantityCases + row.openBottles);
+  }
+
   for (const label of inputs.labelCounts) {
     if (label.active <= 0) continue;
     const key = `${label.lwin18}@${label.locationId}`;
@@ -162,6 +169,25 @@ const checkPack = (inputs: StockCheckInputs): StockCheckOutcome => {
     if (onHand === label.active || !held) continue;
 
     const first = held.rows[0]!;
+    const looseInBay = held.rows.reduce((sum, row) => sum + row.openBottles, 0);
+
+    // The wine has left the building entirely: its labels are leftovers, and
+    // retiring them changes no count of wine (undo puts them back)
+    if (onHand === 0 && looseInBay === 0 && !inBuilding.get(label.lwin18) && label.labelIds.length) {
+      fixes.push({
+        checkKey: 'labels-stale',
+        group: 'pack',
+        targetTable: 'wms_case_labels',
+        targetId: label.labelIds[0]!,
+        stockId: first.id,
+        field: 'retire_labels',
+        before: JSON.stringify(label.labelIds),
+        after: null,
+        what: `${first.productName} at ${first.locationCode ?? '?'}: ${label.labelIds.length} case label${label.labelIds.length === 1 ? '' : 's'} retired (none of this wine is left in the building)`,
+      });
+      continue;
+    }
+
     findings.push({
       checkKey: 'labels-vs-cases',
       group: 'pack',
