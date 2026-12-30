@@ -1,15 +1,11 @@
-import { and, eq, inArray, lt } from 'drizzle-orm';
+import { and, eq, lt } from 'drizzle-orm';
 
+import releasePurchaseHolds from '@/app/_consignment/utils/releasePurchaseHolds';
 import createNotification from '@/app/_notifications/utils/createNotification';
 import db from '@/database/client';
-import {
-  cellarPurchaseItems,
-  cellarPurchases,
-  partnerMembers,
-  partners,
-  wmsStockReservations,
-} from '@/database/schema';
+import { cellarPurchases, partnerMembers, partners } from '@/database/schema';
 import logger from '@/utils/logger';
+import tryCatch from '@/utils/tryCatch';
 
 /**
  * Release purchases whose 48 hours ran out
@@ -59,54 +55,58 @@ const expireCellarReservations = async () => {
   }
 
   let expired = 0;
+  let failed = 0;
 
   for (const purchase of lapsed) {
     /*
-      Closed first, and only if it is still merely reserved. A member who
-      marks the transfer sent in the same moment keeps their purchase and its
-      holds; releasing first and checking second left them marked paid with
-      nothing held.
+      Closed and released together, one purchase per transaction. Closed
+      first, and only if it is still merely reserved: a member who marks the
+      transfer sent in the same moment keeps their purchase and its holds.
+      Releasing in a separate write left a purchase `expired` with its holds
+      still active whenever that second write failed, and since only
+      `reserved` purchases are picked up here, no later run could repair it.
     */
-    const [closed] = await db
-      .update(cellarPurchases)
-      .set({ status: 'expired', updatedAt: now })
-      .where(
-        and(
-          eq(cellarPurchases.id, purchase.id),
-          eq(cellarPurchases.status, 'reserved'),
-        ),
-      )
-      .returning({ id: cellarPurchases.id });
+    const [result, error] = await tryCatch(
+      db.transaction(async (tx) => {
+        const [closed] = await tx
+          .update(cellarPurchases)
+          .set({ status: 'expired', updatedAt: now })
+          .where(
+            and(
+              eq(cellarPurchases.id, purchase.id),
+              eq(cellarPurchases.status, 'reserved'),
+            ),
+          )
+          .returning({ id: cellarPurchases.id });
 
-    if (!closed) continue;
+        if (!closed) return null;
+
+        const released = await releasePurchaseHolds(
+          tx,
+          purchase.id,
+          `${purchase.purchaseNumber} expired unpaid`,
+        );
+
+        return { released };
+      }),
+    );
+
+    /*
+      One purchase failing must not hold up the rest of the batch. It is still
+      `reserved`, so the next hourly run tries it again.
+    */
+    if (error) {
+      logger.error('Could not expire a cellar purchase', {
+        purchaseNumber: purchase.purchaseNumber,
+        error,
+      });
+      failed += 1;
+      continue;
+    }
+
+    if (!result) continue;
 
     expired += 1;
-
-    const items = await db
-      .select({ reservationId: cellarPurchaseItems.reservationId })
-      .from(cellarPurchaseItems)
-      .where(eq(cellarPurchaseItems.purchaseId, purchase.id));
-
-    const reservationIds = items
-      .map((item) => item.reservationId)
-      .filter(Boolean) as string[];
-
-    if (reservationIds.length > 0) {
-      await db
-        .update(wmsStockReservations)
-        .set({
-          status: 'released',
-          releasedAt: now,
-          releaseReason: `${purchase.purchaseNumber} expired unpaid`,
-        })
-        .where(
-          and(
-            inArray(wmsStockReservations.id, reservationIds),
-            /* Only ones still live, so a re-run cannot rewrite history. */
-            eq(wmsStockReservations.status, 'active'),
-          ),
-        );
-    }
 
     /*
       Told, not silently dropped. A member who sent the transfer late needs to
@@ -114,50 +114,73 @@ const expireCellarReservations = async () => {
 
       Everyone attached to the account, the same way a mandate notifies —
       a partner can be an owner, a membership, or both.
+
+      After the commit, and on its own: the holds are already released, so a
+      lookup that fails here is logged rather than stopping the batch.
     */
-    const [owner] = await db
-      .select({ userId: partners.userId })
-      .from(partners)
-      .where(eq(partners.id, purchase.buyerPartnerId))
-      .limit(1);
+    const [, notifyError] = await tryCatch(async () => {
+      const [owner] = await db
+        .select({ userId: partners.userId })
+        .from(partners)
+        .where(eq(partners.id, purchase.buyerPartnerId))
+        .limit(1);
 
-    const members = await db
-      .select({ userId: partnerMembers.userId })
-      .from(partnerMembers)
-      .where(eq(partnerMembers.partnerId, purchase.buyerPartnerId));
+      const members = await db
+        .select({ userId: partnerMembers.userId })
+        .from(partnerMembers)
+        .where(eq(partnerMembers.partnerId, purchase.buyerPartnerId));
 
-    const recipients = [
-      ...new Set(
-        [...members.map((member) => member.userId), owner?.userId].filter(
-          Boolean,
-        ) as string[],
-      ),
-    ];
+      const recipients = [
+        ...new Set(
+          [...members.map((member) => member.userId), owner?.userId].filter(
+            Boolean,
+          ) as string[],
+        ),
+      ];
 
-    for (const userId of recipients) {
-      /* A notification that fails must not leave the hold in place. */
-      await createNotification({
-        userId,
-        type: 'cellar_purchase_expired',
-        title: `${purchase.purchaseNumber} has expired`,
-        message:
-          'We did not see your transfer within 48 hours, so the wine has gone back on the list. You can order it again if it is still there.',
-        actionUrl: '/platform/cellar/purchases',
-      }).catch((error) =>
-        logger.error('Could not notify an expired cellar purchase', {
+      for (const userId of recipients) {
+        /* A notification that fails must not leave the hold in place. */
+        await createNotification({
+          userId,
+          type: 'cellar_purchase_expired',
+          title: `${purchase.purchaseNumber} has expired`,
+          message:
+            'We did not see your transfer within 48 hours, so the wine has gone back on the list. You can order it again if it is still there.',
+          actionUrl: '/platform/cellar/purchases',
+        }).catch((error) =>
+          logger.error('Could not notify an expired cellar purchase', {
+            purchaseNumber: purchase.purchaseNumber,
+            error,
+          }),
+        );
+      }
+    });
+
+    if (notifyError) {
+      logger.error(
+        'Could not look up who to tell about an expired cellar purchase',
+        {
           purchaseNumber: purchase.purchaseNumber,
-          error,
-        }),
+          error: notifyError,
+        },
       );
     }
 
     logger.info('Expired a cellar purchase', {
       purchaseNumber: purchase.purchaseNumber,
-      reservations: reservationIds.length,
+      reservations: result.released,
     });
   }
 
-  return { expired };
+  /* One line per run that monitoring can alert on, not just per purchase. */
+  if (failed > 0) {
+    logger.error('Cellar holds run left purchases to retry next hour', {
+      failed,
+      expired,
+    });
+  }
+
+  return { expired, failed };
 };
 
 export default expireCellarReservations;
