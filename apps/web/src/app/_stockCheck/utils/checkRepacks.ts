@@ -1,3 +1,4 @@
+import boeFromSameWine from './boeFromSameWine';
 import isBlank from './isBlank';
 import isOnHand from './isOnHand';
 import openInStockExplorer from './openInStockExplorer';
@@ -14,7 +15,8 @@ import type {
  *
  * A repack copies the source line's BOE and lot, so a split case inherits
  * nothing where the original carried nothing. Fixes on its own a blank BOE
- * from the source line or, failing that, the shipment, and a blank lot from
+ * from the source line, the shipment, or another pack of the same wine the
+ * owner holds, and a blank lot from
  * the source line. A repacked line still with no BOE goes to review. Photos
  * are optional, so repacks with none are one count for information.
  *
@@ -27,6 +29,7 @@ const checkRepacks = (inputs: StockCheckInputs): StockCheckOutcome & { targetIds
   const stock = new Map(inputs.stock.map((row) => [row.id, row]));
   const shipments = new Map(inputs.shipments.map((s) => [s.id, s]));
   const targetIds = new Set<string>();
+  const sameWine = boeFromSameWine(inputs.stock);
 
   for (const repack of inputs.repacks) {
     if (repack.reversed) continue;
@@ -41,7 +44,9 @@ const checkRepacks = (inputs: StockCheckInputs): StockCheckOutcome & { targetIds
         const shipment = target.shipmentId ? shipments.get(target.shipmentId) : undefined;
         const fromSource = !isBlank(source?.reExportBoeNumber) ? source!.reExportBoeNumber!.trim() : null;
         const fromShipment = !isBlank(shipment?.reExportBoeNumber) ? shipment!.reExportBoeNumber!.trim() : null;
-        const boe = fromSource ?? fromShipment;
+        // The original line may be gone (repacked in full): any pack of the same wine will do
+        const fromSameWine = sameWine(target)?.boe ?? null;
+        const boe = fromSource ?? fromShipment ?? fromSameWine;
 
         if (boe) {
           fixes.push({
@@ -53,7 +58,7 @@ const checkRepacks = (inputs: StockCheckInputs): StockCheckOutcome & { targetIds
             field: 're_export_boe_number',
             before: target.reExportBoeNumber,
             after: boe,
-            what: `${target.productName} (${repack.repackNumber}): BOE ${boe} copied from the ${fromSource ? 'line it was repacked from' : 'shipment'}`,
+            what: `${target.productName} (${repack.repackNumber}): BOE ${boe} copied from the ${fromSource ? 'line it was repacked from' : fromShipment ? 'shipment' : 'same wine in another pack'}`,
           });
         } else {
           findings.push({

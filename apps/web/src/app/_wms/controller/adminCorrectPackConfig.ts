@@ -266,6 +266,8 @@ const adminCorrectPackConfig = wmsOperatorProcedure
             .set({
               quantityCases: sql`${wmsStock.quantityCases} + ${cases}`,
               availableCases: sql`${wmsStock.availableCases} + ${cases}`,
+              // The same wine: a line with no customs record takes this one's
+              reExportBoeNumber: existing.reExportBoeNumber ?? stock.reExportBoeNumber,
               updatedAt: new Date(),
             })
             .where(eq(wmsStock.id, existing.id));
@@ -302,6 +304,7 @@ const adminCorrectPackConfig = wmsOperatorProcedure
             reservedCases: sql`COALESCE(${wmsStock.reservedCases}, 0) + ${stock.reservedCases ?? 0}`,
             // A cracked case's open bottles go with the cases
             openBottles: sql`COALESCE(${wmsStock.openBottles}, 0) + ${stock.openBottles ?? 0}`,
+            reExportBoeNumber: existing.reExportBoeNumber ?? stock.reExportBoeNumber,
             updatedAt: new Date(),
           })
           .where(eq(wmsStock.id, existing.id));

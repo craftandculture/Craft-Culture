@@ -119,6 +119,37 @@ describe('planStockChecks', () => {
     ]);
   });
 
+  it('copies the BOE from another pack of the same wine the owner holds', () => {
+    const plan = planStockChecks(
+      inputs({
+        stock: [
+          row({ id: 'six', lwin18: '1164939-2018-06-00750', caseConfig: 6, reExportBoeNumber: '20260503000037' }),
+          row({ id: 'one', lwin18: '1164939-2018-01-00750', caseConfig: 1, reExportBoeNumber: null, shipmentId: null }),
+        ],
+      }),
+    );
+    expect(plan.fixes).toContainEqual(
+      expect.objectContaining({ checkKey: 'boe-from-same-wine', targetId: 'one', after: '20260503000037' }),
+    );
+    expect(plan.findings.filter((f) => f.group === 'boe')).toEqual([]);
+  });
+
+  it('asks a person when the same wine came in under two BOEs, or belongs to someone else', () => {
+    const plan = planStockChecks(
+      inputs({
+        stock: [
+          row({ id: 'a', lwin18: '1164939-2018-06-00750', reExportBoeNumber: 'BOE-A' }),
+          row({ id: 'b', lwin18: '1164939-2018-12-00750', reExportBoeNumber: 'BOE-B' }),
+          row({ id: 'one', lwin18: '1164939-2018-01-00750', reExportBoeNumber: null, shipmentId: null }),
+          row({ id: 'theirs', lwin18: '9999999-2018-06-00750', ownerId: 'owner-x', reExportBoeNumber: 'BOE-X' }),
+          row({ id: 'mine', lwin18: '9999999-2018-01-00750', reExportBoeNumber: null, shipmentId: null }),
+        ],
+      }),
+    );
+    expect(plan.fixes.filter((f) => f.field === 're_export_boe_number')).toEqual([]);
+    expect(plan.findings.filter((f) => f.checkKey === 'boe-no-shipment').map((f) => f.stockId).sort()).toEqual(['mine', 'one']);
+  });
+
   it('asks for the BOE once per shipment when the shipment has none either', () => {
     const plan = planStockChecks(
       inputs({
@@ -136,13 +167,17 @@ describe('planStockChecks', () => {
   it('inherits a repacked line’s BOE and lot from its source, else asks', () => {
     const source = row({ id: 'src', reExportBoeNumber: 'BOE-SRC', lotNumber: 'LOT-SRC', quantityCases: 0 });
     const target = row({ id: 'tgt', lwin18: '1012781-2016-06-00750', caseConfig: 6, reExportBoeNumber: null, lotNumber: null });
+    // Its original line gone, but the same wine in another pack carries the BOE
     const orphan = row({ id: 'tgt2', lwin18: '1012781-2016-03-00750', caseConfig: 3, reExportBoeNumber: null, locationId: 'loc-b' });
+    // A different wine with nothing to copy from anywhere
+    const lost = row({ id: 'tgt3', lwin18: '1099999-2016-03-00750', caseConfig: 3, reExportBoeNumber: null, locationId: 'loc-b' });
     const plan = planStockChecks(
       inputs({
-        stock: [source, target, orphan],
+        stock: [source, target, orphan, lost],
         repacks: [
           { id: 'r1', repackNumber: 'RP-1', sourceStockId: 'src', targetStockIds: ['tgt'], performedAt: '2026-12-20T00:00:00.000Z', hasPhoto: true, reversed: false },
           { id: 'r2', repackNumber: 'RP-2', sourceStockId: null, targetStockIds: ['tgt2'], performedAt: '2026-12-20T00:00:00.000Z', hasPhoto: true, reversed: false },
+          { id: 'r3', repackNumber: 'RP-3', sourceStockId: null, targetStockIds: ['tgt3'], performedAt: '2026-12-20T00:00:00.000Z', hasPhoto: true, reversed: false },
         ],
       }),
     );
@@ -150,10 +185,11 @@ describe('planStockChecks', () => {
       expect.arrayContaining([
         expect.objectContaining({ targetId: 'tgt', field: 're_export_boe_number', after: 'BOE-SRC' }),
         expect.objectContaining({ targetId: 'tgt', field: 'lot_number', after: 'LOT-SRC' }),
+        expect.objectContaining({ targetId: 'tgt2', field: 're_export_boe_number', after: 'BOE-SRC' }),
       ]),
     );
     const noBoe = plan.findings.filter((f) => f.checkKey === 'repack-no-boe');
-    expect(noBoe.map((f) => f.recordKey)).toEqual(['tgt2']);
+    expect(noBoe.map((f) => f.recordKey)).toEqual(['tgt3']);
     // The repack check owns repacked lines: no second BOE card for them
     expect(plan.findings.some((f) => f.checkKey === 'boe-no-shipment')).toBe(false);
   });

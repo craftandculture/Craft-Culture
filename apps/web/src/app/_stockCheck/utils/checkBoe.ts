@@ -1,3 +1,4 @@
+import boeFromSameWine from './boeFromSameWine';
 import isBlank from './isBlank';
 import isOnHand from './isOnHand';
 import openInStockExplorer from './openInStockExplorer';
@@ -14,7 +15,8 @@ import type {
  * Re-export BOE: does every line on hand carry its customs record?
  *
  * Fixes on its own a blank BOE whose shipment has one (backfillStockDetails'
- * rule). A line with no shipment is a card of its own; lines whose shipment
+ * rule), else one the same owner's other pack of the same wine carries: a
+ * split or repacked case is the wine that came in under that BOE. A line with no shipment is a card of its own; lines whose shipment
  * itself has no BOE are one card per shipment, since entering it there fills
  * every line on the next run. Repacked lines are left to the repack check.
  *
@@ -27,6 +29,7 @@ const checkBoe = (inputs: StockCheckInputs, repackTargets: Set<string>): StockCh
   const fixes: StockCheckFix[] = [];
   const shipments = new Map(inputs.shipments.map((s) => [s.id, s]));
   const blankShipments = new Map<string, StockCheckStockRow[]>();
+  const sameWine = boeFromSameWine(inputs.stock);
 
   for (const row of inputs.stock) {
     if (!isOnHand(row) || !isBlank(row.reExportBoeNumber) || repackTargets.has(row.id)) continue;
@@ -44,6 +47,22 @@ const checkBoe = (inputs: StockCheckInputs, repackTargets: Set<string>): StockCh
         before: row.reExportBoeNumber,
         after: boe,
         what: `${row.productName} at ${row.locationCode ?? '?'}: BOE ${boe} copied from shipment ${shipment.shipmentNumber ?? ''}`.trim(),
+      });
+      continue;
+    }
+
+    const sibling = sameWine(row);
+    if (sibling) {
+      fixes.push({
+        checkKey: 'boe-from-same-wine',
+        group: 'boe',
+        targetTable: 'wms_stock',
+        targetId: row.id,
+        stockId: row.id,
+        field: 're_export_boe_number',
+        before: row.reExportBoeNumber,
+        after: sibling.boe,
+        what: `${row.productName} at ${row.locationCode ?? '?'}: BOE ${sibling.boe} copied from ${sibling.from}, the same wine in another pack`,
       });
       continue;
     }
