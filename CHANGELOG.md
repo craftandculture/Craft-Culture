@@ -1,3 +1,9 @@
+## [2.1.315](https://github.com/craftandculture/Craft-Culture/compare/v2.1.314...v2.1.315) (2026-12-30)
+
+### Bug Fixes
+
+* repacked and split lines take the BOE of the same wine's original pack ([44cbc37](https://github.com/craftandculture/Craft-Culture/commit/44cbc3742c96ac2823b2035778ee635b7f361511))
+
 ## [2.1.314](https://github.com/craftandculture/Craft-Culture/compare/v2.1.313...v2.1.314) (2026-12-29)
 
 ### Features
